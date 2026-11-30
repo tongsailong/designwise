@@ -90,6 +90,48 @@ class CheckUiTest(unittest.TestCase):
         self.assertTrue(data["allPass"])
         self.assertTrue(data["reports"][0]["pass"])
 
+    def test_structure_reports_template_signals_without_changing_pass(self):
+        """--structure 只报结构事实：卡片、全宽实心按钮、重复动作、首屏图片、固定栏。"""
+        style = (
+            ".hero{height:300px;background:#eee;border-radius:16px;padding:12px}"
+            ".card{height:120px;width:400px;margin:8px 30px;background:#f3f3f3;"
+            "border-radius:16px;display:flex;gap:8px;align-items:center}"
+            ".full{display:block;width:420px;height:48px;margin:8px 20px;border:0;"
+            "border-radius:24px;background:#075e46;color:#fff;font-size:16px}"
+            ".bar{position:fixed;left:0;right:0;bottom:0;height:60px;background:#fff;"
+            "border-top:1px solid #ccc}"
+            ".bar button{height:48px;width:80px;font-size:16px}"
+        )
+        body = (
+            "<div class='hero'><h1 style='font-size:32px;margin:0'>今日</h1></div>"
+            "<img src='data:image/png;base64," + base64.b64encode(PNG_1PX).decode() + "'"
+            " alt='封面' style='width:400px;height:300px;display:block'>"
+            + "".join("<div class='card'><b>项目%s</b><span>说明</span></div>" % i
+                      for i in range(4))
+            + "<button class='full'>添加</button><button class='full'>添加</button>"
+            "<nav class='bar'><button>首页</button></nav>"
+        )
+        url = self.clean_page("structure.html", body, style)
+        proc, data = self.run_check(url, extra=("--structure",))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        report = data["reports"][0]
+        self.assertTrue(report["pass"])
+        st = report["structure"]
+        self.assertEqual(st["cards"], 4)
+        self.assertEqual(len(st["fullWidthFilledButtons"]), 2)
+        self.assertGreaterEqual(st["pills"], 2)
+        self.assertIn("添加", [d["label"] for d in st["duplicateActions"]])
+        self.assertGreater(st["foldImageRatio"], 0.2)
+        self.assertTrue(st["fixedBars"])
+        self.assertGreaterEqual(st["maxFontSize"], 32)
+        self.assertIn("16px", [r["value"] for r in st["radii"]])
+
+    def test_structure_is_opt_in(self):
+        url = self.clean_page("plain.html", "<p>正文</p>")
+        proc, data = self.run_check(url)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("structure", data["reports"][0])
+
     def test_bad_page_reports_all_blockers(self):
         url = self.write(
             "bad.html",

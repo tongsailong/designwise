@@ -78,6 +78,12 @@ class PacketTests(unittest.TestCase):
             self.assertIn(question, text)
         self.assertIn("不构成设计批准", text)
 
+    def test_structure_choice_reaches_the_packet(self):
+        """结构选择（屏幕原型/首眼对象/主动作/拒绝的网页默认）必须出现在交接包正文。"""
+        spec = self.spec(structure="P1 入口原型；首眼=今天第一项；主动作=开始（行内实心）；拒绝卡片墙")
+        text = RP.render(spec, RP.image_rows(spec, self.dir))
+        self.assertIn("结构选择：P1 入口原型；首眼=今天第一项", text)
+
     def test_relative_paths_resolve_against_spec_dir(self):
         spec_path = self.write_spec(self.spec())
         spec = RP.load_spec(spec_path)

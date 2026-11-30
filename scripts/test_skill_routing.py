@@ -927,11 +927,84 @@ class NativeExperienceContractTests(unittest.TestCase):
             self.assertTrue(block.strip(), "阶段 %d 细则为空" % num)
         self.assertIn("视觉定位与资产计划", stage_block(self.skill, 0))
         self.assertIn("体验基调", stage_block(self.skill, 0))
-        self.assertIn("原生平台语法与动效", stage_block(self.skill, 2))
+        self.assertIn("原生平台语法", stage_block(self.skill, 2))
+        self.assertIn("构图配重", stage_block(self.skill, 2))
         self.assertIn("原生质感与动效", stage_block(self.skill, 3))
         self.assertIn("动效与体验交接", stage_block(self.skill, 4))
         self.assertIn("动效与体验落地", stage_block(self.skill, 5))
         self.assertIn("动效与反馈", stage_block(self.skill, 6))
+
+
+class NativeCompositionContractTests(unittest.TestCase):
+    """屏幕原型、视觉配重与结构替代：网页感必须先在结构层处理。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.skill = read("SKILL.md")
+        cls.composition = read("references/native-composition.md")
+        cls.workflow = read("references/app-visual-workflow.md")
+        cls.routing = read("references/routing-table.md")
+        cls.critique = read("references/critique-guide.md")
+        cls.native = read("references/native-platform.md")
+        cls.direction = read("references/direction-strategy.md")
+
+    def test_01_reference_exists_and_is_wired_into_the_flow(self):
+        self.assertIn("references/native-composition.md", self.skill)
+        for text in (self.workflow, self.routing, self.critique, self.native):
+            self.assertIn("native-composition.md", text)
+        self.assertIn("屏幕原型", stage_block(self.skill, 0))
+        self.assertIn("屏幕原型", stage_block(self.skill, 1))
+        self.assertIn("--structure", stage_block(self.skill, 2))
+        self.assertIn("native-composition.md", stage_block(self.skill, 3))
+
+    def test_02_seven_screen_archetypes_are_defined(self):
+        for phrase in ("A 入口 / 概览", "B 浏览 / 列表 / 搜索", "C 详情 / 阅读 / 播放",
+                       "D 采集 / 编辑 / 输入", "E 统计 / 进度 / 健康",
+                       "F 设置 / 工具 / 账户", "G 空 / 错 / 权限 / 引导"):
+            self.assertIn(phrase, self.composition)
+        self.assertIn("一屏一个主原型", self.composition)
+
+    def test_03_weight_budget_is_not_a_style_ban(self):
+        for phrase in ("首屏只允许一个主角", "一屏一个主动作", "同屏 ≤2 个",
+                       "≤ 35%", "等权块", "空态", "一致性不是"):
+            self.assertIn(phrase, self.composition)
+        # 不是一律禁用卡片/渐变/圆角/留白，而是要求产品理由
+        for phrase in ("不是禁用", "理由", "任务"):
+            self.assertIn(phrase, self.composition)
+
+    def test_04_structure_decision_is_recorded_before_pages(self):
+        for phrase in ("design-brief.md", "direction-approved.md",
+                       "prototype-notes.md", "verification-report.md"):
+            self.assertIn(phrase, self.composition)
+        self.assertIn("默认答案测试", self.composition)
+        self.assertIn("默认答案测试", self.direction)
+        self.assertIn("拒绝的网页默认", self.workflow)
+        self.assertIn("12 项", self.composition)
+
+    def test_05_structure_facts_do_not_become_a_score(self):
+        self.assertIn("不判定设计好坏", self.composition)
+        self.assertIn("不改退出码", self.composition)
+        self.assertIn("--structure", read("scripts/check-ui.mjs"))
+        self.assertIn("结构/配重", self.critique)
+
+    def test_06_data_expression_is_checkable(self):
+        """第二轮真实评审暴露的读数缺陷要成为规则：口径、几何同比例、总计可加、颜色冗余。"""
+        for phrase in ("数字要有口径", "同序同比例", "总计必须等于分项之和",
+                       "非颜色冗余", "读数测试", "首眼测试", "NOT TESTED"):
+            self.assertIn(phrase, self.composition)
+        self.assertIn("同序同比例", self.critique)
+        self.assertIn("读数与首眼事实检查", self.skill)
+
+    def test_07_readout_gate_can_fail_per_bar(self):
+        """第三轮评审指出“排序对、比例错”仍能通过；规则要给出可判失败的逐根核对与口径。"""
+        for phrase in ("同一零基线", "同一比例尺", "逐根核对", "±1px", "±2px",
+                       "同一日期窗口", "同一统计截止时间", "缺失日",
+                       "进行中的今天", "日均分母", "贴在对象上",
+                       "期望像素高度与容差", "首屏可读", "首屏可独立核对", "已见矛盾",
+                       "不做\"整体看起来对\"的主观判断"):
+            self.assertIn(phrase, self.composition)
+        for phrase in ("±1px 容差", "同口径同时点", "贴在对象上", "先写预期答案"):
+            self.assertIn(phrase, self.skill)
 
 
 class ForbiddenSubstitutionContractTests(unittest.TestCase):
@@ -1355,8 +1428,8 @@ class CopilotIntegrationContractTests(unittest.TestCase):
     def test_11_the_four_collaboration_cases_are_decidable(self):
         # B 简单任务：局部调色 → 就地，不入管。
         self.assertIn("一只按钮按既定规范调色、验收标准不变 → 就地做，不入管", self.text)
-        # A/治理：同一改动改变验收标准 → 入管，方案明确则不调 Astra。
-        self.assertIn("需要协调复验 → 入管；方案明确则**不调 Astra**", self.text)
+        # A/治理：同一改动改变验收标准 → 入管，方案明确则不默认发起认知咨询。
+        self.assertIn("需要协调复验 → 入管；方案明确则**不默认发起认知咨询**", self.text)
         # C 方向被验证否定：SG1 行的治理语境是 C，不是自动重开流程。
         sg1 = [row for row in self.sg_rows() if row[0].startswith("1 ")][0]
         self.assertIn("C", sg1[2])

@@ -47,8 +47,9 @@ REQUIRED_FILES = [
     "references/critique-guide.md",
     "references/verification.md",
     "references/app-prototype.md",
-    # 原生质感 / 动效 / 视觉深度 / 完整体验
+    # 原生质感 / 动效 / 视觉深度 / 完整体验 / 屏幕原型与配重
     "references/native-platform.md",
+    "references/native-composition.md",
     "references/motion-design.md",
     "references/visual-depth.md",
     "references/experience-states.md",

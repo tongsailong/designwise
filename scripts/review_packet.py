@@ -15,6 +15,7 @@ spec（JSON）：
       "goal": "地铁碎片时间读完长文",
       "audience": "通勤族",
       "direction": "采用方向 B：纸面阅读",
+      "structure": "P1 入口原型；首眼=今天第一项；主动作=开始（行内实心）；拒绝卡片墙",
       "dna": "暖白底 / 近黑正文 / 单一进度刻度 / 无卡片边框",
       "device": "Android 1080x2400 @3x（460dp 宽）",
       "version": "prototype 2026-11-24",
@@ -154,6 +155,8 @@ def render(spec: dict, rows: list[dict]) -> str:
     if spec.get("version"):
         lines.append(f"- 版本：{spec['version']}")
     lines += ["", "## 2. 方向与视觉 DNA", "", f"- 方向：{spec['direction']}"]
+    if spec.get("structure"):
+        lines.append(f"- 结构选择：{spec['structure']}")
     if spec.get("dna"):
         lines.append(f"- 视觉 DNA：{spec['dna']}")
     lines += ["", "## 3. 本轮改动", "",

@@ -14,6 +14,7 @@
  *   node scripts/check-ui.mjs --url file:///path/index.html \
  *     --click "#tab-profile" --expect "#profile-panel" --click "#tab-home" --expect "#home-panel"
  *   node scripts/check-ui.mjs --url "file:///...?fs=13" --reach "#primary-cta"  # 滚动可达 + 无遮挡
+ *   node scripts/check-ui.mjs --url file:///path/index.html --structure        # 只报结构事实，不改退出码
  *   node scripts/check-ui.mjs --url file:///path/index.html --record /tmp/frames
  *   node scripts/check-ui.mjs --url file:///path/index.html --ledger-add 项目名 [--ledger-check 10]
  *   node scripts/check-ui.mjs --ledger 20            # 只查账本，不做页面检查
@@ -26,6 +27,9 @@
  * （elementFromPoint 命中自身或子节点）。用于固定底栏遮住操作、最大字号下主操作落在首屏之外这类
  * 横向溢出查不到的缺陷；按目标选择器显式启用，不默认对所有元素跑去重。
  * `--record` 用 CDP screencast 落连续帧（jpg），供动效首/中/末帧评审；不依赖 Playwright。
+ * `--structure` 输出可确定的结构事实（card-like 容器、全宽实心按钮、胶囊、重复动作文案、
+ * 首屏图片面积占比、圆角/阴影档位、固定底栏、最大字号），用于定位网页模板化结构；
+ * **只给事实，不判定设计好坏，也不改退出码**。
  *
  * 红灯（进 pass / 退出码 1，客观事实）：触控/字号/溢出/控制台错误/图片加载失败/正文对比度不足/
  * 交互断言失败/可达性失败。黄灯（只提示，不改退出码）：相对路径引图、对比度无法自动判定（渐变或图片背景）、
@@ -63,6 +67,7 @@ let ledgerAdd = '';
 let ledgerQuery = false;
 let ledgerCheck = false;
 let ledgerWindow = 10;
+let structureFlag = false;
 
 for (let i = 0; i < args.length; i += 1) {
   const a = args[i];
@@ -88,6 +93,7 @@ for (let i = 0; i < args.length; i += 1) {
     if (!last || last.expect !== null) fail('--expect 必须紧跟一个 --click（先点击，再断言结果可见）');
     last.expect = next();
   } else if (a === '--allow-static-expect') allowStaticExpect = true;
+  else if (a === '--structure') structureFlag = true;
   else if (a === '--reach') reachSelectors.push(next());
   else if (a === '--record') recordDir = path.resolve(next());
   else if (a === '--ledger-add') ledgerAdd = next();
@@ -121,6 +127,7 @@ function usage(code) {
     + '[--font-min 14] [--font-ignore <selector>]... [--width 460] [--height 960] '
     + '[--settle 300] [--chrome <path>]\n'
     + '       [--shot <png> [--full]] [--click <selector> [--expect <selector>]]... [--reach <selector>]... [--record <dir>]\n'
+    + '       [--structure]（只输出卡片/按钮/胶囊/重复动作/首屏图片占比/固定栏等结构事实，不改退出码）\n'
     + '       [--allow-static-expect]（--expect 默认要求可观察状态变化）\n'
     + '       [--ledger-add <项目名>] [--ledger-check [N]] [--ledger [N]]\n',
   );
@@ -592,6 +599,88 @@ const EVALUATE = `(() => {
       bodyFamily = fam;
     }
   }
+  // ---- 结构事实（--structure；只报可确定属性，不判决设计好坏）----
+  let structure = null;
+  if (STRUCTURE) {
+    const cardLike = [];
+    const radiusCounts = new Map();
+    const shadowCounts = new Map();
+    const filledButtons = [];
+    let pills = 0;
+    const pillSamples = [];
+    const actionLabels = new Map();
+    const fixedBars = [];
+    let foldImageArea = 0;
+    let maxFontSize = 0;
+    const rectInFold = (r) => Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0))
+      * Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0));
+    for (const el of all) {
+      if (!isVisible(el)) continue;
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      const radius = parseFloat(cs.borderTopLeftRadius) || 0;
+      const bgc = parseCss(cs.backgroundColor);
+      const hasBg = !!(bgc && bgc[3] >= 0.5);
+      const tag = el.tagName.toLowerCase();
+      const role = (el.getAttribute('role') || '').toLowerCase();
+      const txt = label(el);
+      if (radius > 0) {
+        const key = Math.round(radius) + 'px';
+        radiusCounts.set(key, (radiusCounts.get(key) || 0) + 1);
+      }
+      const shadow = (cs.boxShadow || '').trim();
+      if (shadow && shadow !== 'none') {
+        shadowCounts.set(shadow, (shadowCounts.get(shadow) || 0) + 1);
+      }
+      const interactive = tag === 'button' || tag === 'a' || role === 'button';
+      if (interactive) {
+        const key = txt.replace(/\\s+/g, '');
+        actionLabels.set(key, (actionLabels.get(key) || 0) + 1);
+        if ((tag === 'button' || role === 'button') && r.width >= vw * 0.8 && hasBg) {
+          filledButtons.push({ label: txt, width: Math.round(r.width) });
+        }
+      }
+      if (radius >= Math.max(12, r.height / 2 - 1) && r.height >= 20 && r.height <= 56
+          && r.width > r.height) {
+        pills += 1;
+        if (pillSamples.length < 5) pillSamples.push(txt);
+      }
+      if (hasBg && radius >= 4 && el.children.length >= 2 && el.children.length <= 12
+          && r.width >= vw * 0.25 && r.height >= 40 && r.height <= vh * 0.9
+          && tag !== 'body' && tag !== 'html') {
+        cardLike.push({
+          label: txt.slice(0, 24), width: Math.round(r.width),
+          height: Math.round(r.height), radius: Math.round(radius),
+        });
+      }
+      if ((cs.position === 'fixed' || cs.position === 'sticky') && r.width >= vw * 0.6
+          && r.height <= 160 && Math.abs(r.bottom - vh) <= 12) {
+        fixedBars.push({ label: txt.slice(0, 24), top: Math.round(r.top), height: Math.round(r.height) });
+      }
+      if (tag === 'img' && el.complete && el.naturalWidth > 0) foldImageArea += rectInFold(r);
+      const fs = parseFloat(cs.fontSize);
+      if (Number.isFinite(fs) && fs > maxFontSize && (el.innerText || '').trim()) maxFontSize = fs;
+    }
+    const top = (m, n) => Array.from(m.entries()).sort((a, b) => b[1] - a[1])
+      .slice(0, n).map(([value, count]) => ({ value, count }));
+    structure = {
+      cards: cardLike.length,
+      cardSamples: cardLike.slice(0, 6),
+      fullWidthFilledButtons: filledButtons.slice(0, 8),
+      pills,
+      pillSamples,
+      duplicateActions: Array.from(actionLabels.entries())
+        .filter(([text, count]) => count >= 2 && text.length >= 2 && text.length <= 12)
+        .map(([text, count]) => ({ label: text, count }))
+        .slice(0, 10),
+      foldImageRatio: Math.round((foldImageArea / (vw * vh)) * 1000) / 1000,
+      radii: top(radiusCounts, 8),
+      shadows: top(shadowCounts, 6).map((s) => ({ value: s.value.slice(0, 60), count: s.count })),
+      fixedBars,
+      maxFontSize: Math.round(maxFontSize * 10) / 10,
+      viewport: vw + 'x' + vh,
+    };
+  }
   const pageBg = document.body ? resolveBg(document.body) : { color: [255, 255, 255] };
 
   const de = document.documentElement;
@@ -638,6 +727,7 @@ const EVALUATE = `(() => {
       viewport: vw + 'x' + vh,
     },
     warnings: pageWarnings,
+    ...(structure ? { structure } : {}),
     overflow: {
       document: de.scrollWidth - de.clientWidth,
       body: b ? b.scrollWidth - b.clientWidth : 0,
@@ -762,7 +852,8 @@ async function checkUrl(chrome, url) {
       expression: EVALUATE.replaceAll('TAP_WIDTH', String(tapWidth))
         .replaceAll('TAP', String(tap))
         .replaceAll('FONT_MIN', String(fontMin))
-        .replaceAll('FONT_IGNORE', JSON.stringify(fontIgnore)),
+        .replaceAll('FONT_IGNORE', JSON.stringify(fontIgnore))
+        .replaceAll('STRUCTURE', structureFlag ? 'true' : 'false'),
       returnByValue: true,
       awaitPromise: false,
     };
@@ -929,6 +1020,7 @@ async function checkUrl(chrome, url) {
         unknown: contrastUnknown,
       },
       fingerprint: data.fingerprint || null,
+      ...(data.structure ? { structure: data.structure } : {}),
       warnings: data.warnings || [],
       shot,
       record: record
