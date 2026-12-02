@@ -360,16 +360,23 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
      "review": "reviewed",
      "native": "done", "device": {"1.0": "pass", "1.6": "pass", "2.0": "not-tested"},
      "notes": "2.0 未在真机验证：设备最大 1.6"}
+  ],
+  "defects": [
+    {"id": "D1", "item": "P1", "scale": "1.0", "kind": "interaction",
+     "summary": "成就奖章格被外层卡片拦截，点不到", "status": "fixed",
+     "evidence": "followup-closure.md §F2", "verified_version": "9b44bbb4 / after/achievements-1.0.png"}
   ]
 }
 ```
 
 规则：
 - `kind` ∈ `page|overlay|state`；`prototype` ∈ `rendered|deferred-native|not-applicable`；`native` ∈ `todo|done|not-applicable`；`device` 值只能是 `pass|fail|not-tested|not-applicable`；`review` ∈ `reviewed|not-reviewed|not-applicable`。
+- **`device` 只证明该档的布局事实**（裁切/重叠/溢出/字号/热区尺寸），不证明交互可达、内容口径或平台行为。同一 item 允许「布局 pass」与「交互 open」并存，但两者必须分别写进 `device` 与 `defects`，报告也要分开写。
 - `rendered` 项从阶段 3 起必须有 `review`；阶段 6 只能是 `reviewed`，否则整体不能 PASS。`not-reviewed` 必须有 `notes` 说明还差哪一屏/哪一档的评审。
 - `rendered` 项必须有非空 `scales_rendered`（**实际渲染过的档位**，不是计划档位；至少一档，高风险结构须含最大档）。
 - `deferred-native` 必须有 `defer_reason` 且 `native_verify: true`。
 - `not-applicable` 必须有 `notes` 说明为什么该页面/状态在这个产品里不存在；它是「本来就没有」，不是跳过必需状态的通道。
+- **已知缺陷不能只写 `notes`**：交互/内容/平台/视觉缺陷登记到顶层 `defects`（`id/item/scale/kind/summary/status`；`kind` ∈ `interaction|content|platform|visual|other`，`status` ∈ `open|fixed|accepted-risk`）。`open` 表示整体只能 `PARTIAL`，不得写无保留 PASS；`fixed` 必须带 `evidence` 与 `verified_version`（APK sha256 / 构建号 / 提交 / 截图集版本），**不能用修复前的旧 PASS 充当复验**；`accepted-risk` 必须写 `reason`。`defects` 可省略（无已知缺陷时）。
 - **阶段 6 状态自洽（交付完成门）**：`native` 仍为 `todo` 时阶段 6 **不通过**（`check-deliverables.py` 报 `coverage-native-incomplete`、退出非零）——阶段 6 只用来判「交付完成」。范围内没实现就如实保持 `todo`、把整体交付标 `PARTIAL` 并写清未实现范围，等实现后才过阶段 6；**不得把 `todo` 改标 `not-applicable` 凑齐**（`not-applicable` 只表示产品本身不存在该页/状态，理由见上一条）；`native: done` 必须有非空 `device`；`device` 全为 `not-tested` 只能支撑 `PARTIAL`，不得写成 PASS。
 - `not-tested` / `fail` 必须有 `notes`。
 - **不得出现地图里没有的 id，也不得让地图里的 id 消失**；`scripts/check-deliverables.py` 会校验。

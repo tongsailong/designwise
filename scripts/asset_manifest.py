@@ -23,6 +23,8 @@ from pathlib import Path
 REQUIRED_FIELDS = ("id", "file", "type", "source", "license", "status")
 VALID_STATUS = {"temp", "final"}
 VALID_SOURCE = {"real", "generated", "vector", "css", "user-provided"}
+RASTER_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+VECTOR_SUFFIXES = {".svg", ".xml"}
 SCHEME_PREFIXES = ("android:", "ios:", "web:", "native:")
 CREDENTIAL_KEY = re.compile(
     r"(?i)(api[_-]?key|authorization|bearer|access[_-]?token|refresh[_-]?token|"
@@ -81,6 +83,28 @@ def image_meta(path: Path) -> dict:
     except Exception as exc:  # 损坏/伪装成图片的文件
         meta["error"] = str(exc)
     return meta
+
+
+def asset_meta(path: Path) -> dict:
+    """按后缀分流：栅格走 Pillow，矢量只认 svg/xml 并核对根元素。
+
+    矢量的 ``format`` 由后缀给出，不伪造尺寸；``source=vector`` 合法，
+    但文件内容必须真的像矢量，避免用任意二进制改名绕过校验。
+    """
+    suffix = path.suffix.lower()
+    if suffix in VECTOR_SUFFIXES:
+        try:
+            head = path.read_text(encoding="utf-8", errors="ignore")[:4096]
+        except OSError as exc:
+            return {"error": f"vector unreadable: {exc}"}
+        if not head.strip():
+            return {"error": "vector file is empty"}
+        if "<svg" not in head and "<vector" not in head:
+            return {"error": "vector file has no <svg>/<vector> root"}
+        return {"format": suffix.lstrip("."), "vector": True}
+    if suffix in RASTER_SUFFIXES:
+        return image_meta(path)
+    return {"error": f"unsupported asset format {suffix or path.name!r}"}
 
 
 def credential_paths(obj, prefix="") -> list[str]:
@@ -188,7 +212,7 @@ def cmd_register(args: argparse.Namespace) -> int:
         for key, value in old.items():
             if key not in ("file", "sha256", "size", "format"):
                 entry[key] = value
-        vm = image_meta(vp)
+        vm = asset_meta(vp)
         entry.update({k: val for k, val in vm.items() if k in ("size", "format")})
         variants.append(entry)
     meta = {}
@@ -298,9 +322,9 @@ def cmd_verify(args: argparse.Namespace) -> int:
             if not fp.is_file():
                 errors.append(f"{label}: file missing: {fp}")
             else:
-                actual_meta = image_meta(fp)
+                actual_meta = asset_meta(fp)
                 if actual_meta.get("error"):
-                    errors.append(f"{label}: image unreadable: {actual_meta['error']}")
+                    errors.append(f"{label}: asset unreadable: {actual_meta['error']}")
                 if asset.get("sha256"):
                     checked += 1
                     actual = sha256_file(fp)

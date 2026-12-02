@@ -16,6 +16,7 @@ import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.dont_write_bytecode = True
 
@@ -480,7 +481,85 @@ class UsageTests(ManifestTestBase):
         self.assertEqual(code, 0)
         code, out, _ = self.run_cli("verify", "--manifest", self.manifest)
         self.assertEqual(code, 1)
-        self.assertIn("image unreadable", out)
+        self.assertIn("asset unreadable", out)
+
+
+class VectorAssetTests(ManifestTestBase):
+    """矢量主资产：source=vector 合法，但内容必须像矢量，且不能削弱栅格校验。"""
+
+    VECTOR_XML = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android" '
+        'android:width="24dp" android:height="24dp" '
+        'android:viewportWidth="24" android:viewportHeight="24">'
+        '<path android:fillColor="#FFFFFFFF" android:pathData="M0,0h24v24h-24z"/></vector>\n'
+    )
+    SVG = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path fill="#fff" d="M0 0h24v24H0z"/></svg>\n'
+    )
+
+    def test_01_vector_xml_is_a_valid_main_asset(self):
+        self.write("assets/icons/ic_notification.xml", self.VECTOR_XML.encode())
+        code, _, err = self.register(
+            file="assets/icons/ic_notification.xml", id="notif",
+            type="notification-small-icon", source="vector")
+        self.assertEqual(code, 0, err)
+        code, out, _ = self.run_cli("verify", "--manifest", self.manifest)
+        self.assertEqual(code, 0, out)
+        entry = self.load()["assets"][0]
+        self.assertEqual(entry["sha256"], hashlib.sha256(self.VECTOR_XML.encode()).hexdigest())
+        self.assertEqual(am.asset_meta(Path(entry["file"] if os.path.isabs(entry["file"])
+                                           else os.path.join(self.root, entry["file"])))["format"], "xml")
+
+    def test_02_svg_is_a_valid_main_asset(self):
+        self.write("assets/icons/mark.svg", self.SVG.encode())
+        code, _, err = self.register(
+            file="assets/icons/mark.svg", id="mark",
+            type="icon", source="vector")
+        self.assertEqual(code, 0, err)
+        code, out, _ = self.run_cli("verify", "--manifest", self.manifest)
+        self.assertEqual(code, 0, out)
+        svg_path = os.path.join(self.root, "assets/icons/mark.svg")
+        self.assertEqual(am.asset_meta(Path(svg_path))["format"], "svg")
+
+    def test_03_fake_vector_is_rejected(self):
+        self.write("assets/icons/fake.svg", b"this is not a vector\n")
+        code, _, _ = self.register(
+            file="assets/icons/fake.svg", id="fake", type="icon", source="vector")
+        self.assertEqual(code, 0)
+        code, out, _ = self.run_cli("verify", "--manifest", self.manifest)
+        self.assertEqual(code, 1)
+        self.assertIn("no <svg>/<vector> root", out)
+
+    def test_04_unsupported_extension_is_rejected(self):
+        self.write("assets/icons/spec.pdf", b"%PDF-1.4\n")
+        code, _, _ = self.register(
+            file="assets/icons/spec.pdf", id="spec", type="icon", source="vector")
+        self.assertEqual(code, 0)
+        code, out, _ = self.run_cli("verify", "--manifest", self.manifest)
+        self.assertEqual(code, 1)
+        self.assertIn("unsupported asset format", out)
+
+    def test_05_vector_output_format_mismatch_fails(self):
+        self.write("assets/icons/mark.svg", self.SVG.encode())
+        code, _, _ = self.register(
+            file="assets/icons/mark.svg", id="mark", type="icon", source="vector",
+            output_format="png")
+        self.assertEqual(code, 0)
+        code, out, _ = self.run_cli("verify", "--manifest", self.manifest)
+        self.assertEqual(code, 1)
+        self.assertIn("does not match actual svg", out)
+
+    def test_06_vector_variant_records_format(self):
+        self.write("assets/icons/ic.xml", self.VECTOR_XML.encode())
+        self.write("assets/icons/ic.svg", self.SVG.encode())
+        code, _, err = self.register(
+            file="assets/icons/ic.svg", id="ic", type="icon", source="vector",
+            variant=["assets/icons/ic.xml"])
+        self.assertEqual(code, 0, err)
+        variant = self.load()["assets"][0]["variants"][0]
+        self.assertEqual(variant["format"], "xml")
 
 
 if __name__ == "__main__":

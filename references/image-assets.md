@@ -190,6 +190,8 @@ python3 scripts/asset_manifest.py verify --manifest asset-manifest.json --strict
 
 `sha256` 只证明「文件没变」，**不证明许可正确、视觉正确或裁切正确**；这三件事分别记录。生成物缺 `provenance.model`/`created_at` 默认告警，`--strict-provenance` 下阻断；`output_format` 与实际文件格式不一致、manifest 中出现 `api_key`/`token`/`password` 等字段直接阻断。
 
+**矢量主资产**：`source: vector` 时 `file` 可以直接是 `.svg` 或 Android VectorDrawable `.xml`，格式由后缀判定，**不填伪造的像素尺寸**；同样校验 `sha256` 与根元素（`<svg>` / `<vector>`），空文件或无根元素阻断。实际交付的矢量就登记为主文件，**不要把它的预览 PNG 当主文件、把真正上线的 XML 藏进 `variants`**。`output_format` 对矢量写 `svg`/`xml`，与后缀不一致即阻断；栅格资产的尺寸/格式回读规则不变。
+
 ---
 
 ## 6. 变体、裁切与单位

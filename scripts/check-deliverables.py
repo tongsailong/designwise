@@ -49,6 +49,8 @@ COVERAGE_PROTOTYPE = ("rendered", "deferred-native", "not-applicable")
 COVERAGE_REVIEW = ("reviewed", "not-reviewed", "not-applicable")
 COVERAGE_NATIVE = ("todo", "done", "not-applicable")
 COVERAGE_DEVICE = ("pass", "fail", "not-tested", "not-applicable")
+COVERAGE_DEFECT_KINDS = ("interaction", "content", "platform", "visual", "other")
+COVERAGE_DEFECT_STATUS = ("open", "fixed", "accepted-risk")
 MAP_ID_RE = re.compile(r"(?<![A-Za-z0-9])([PSX]\d{1,3})(?![0-9])")
 
 EXIT_CHOICES = ("采用", "融合", "全部拒绝")
@@ -681,6 +683,75 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
                     rep.warn("coverage-device-untested", str(coverage_path),
                              f"{cid} 的 device 全部为 not-tested；只能支撑 PARTIAL，"
                              "不得在验证矩阵或报告里写成 PASS")
+
+    # 已知缺陷：device 只记录布局证据，交互/内容/平台缺陷不能只藏在 notes 里，
+    # 也不能在没有最终产物版本复验的情况下写「已修」。
+    defects = data.get("defects")
+    if defects is not None and not isinstance(defects, list):
+        rep.error("coverage-defects-invalid", str(coverage_path),
+                  "defects 必须是数组（没有已知缺陷可省略）")
+    elif isinstance(defects, list):
+        item_by_id = {str(it.get("id")).strip(): it for it in items
+                      if isinstance(it, dict) and it.get("id")}
+        seen_defects: set[str] = set()
+        for i, defect in enumerate(defects):
+            if not isinstance(defect, dict):
+                rep.error("coverage-defect-invalid", str(coverage_path),
+                          f"defects[{i}] 不是对象")
+                continue
+            did = defect.get("id")
+            if not isinstance(did, str) or not did.strip():
+                rep.error("coverage-defect-invalid", str(coverage_path),
+                          f"defects[{i}] 缺少非空 id")
+                did = f"#{i}"
+            else:
+                did = did.strip()
+                if did in seen_defects:
+                    rep.error("coverage-defect-duplicate", str(coverage_path),
+                              f"defect id 重复：{did}")
+                seen_defects.add(did)
+            item_id = defect.get("item")
+            if not isinstance(item_id, str) or item_id.strip() not in item_by_id:
+                rep.error("coverage-defect-item-missing", str(coverage_path),
+                          f"{did} 的 item={item_id!r} 不在 coverage.items 里")
+                target = None
+            else:
+                target = item_by_id[item_id.strip()]
+            kind = defect.get("kind")
+            if kind not in COVERAGE_DEFECT_KINDS:
+                rep.error("coverage-defect-kind", str(coverage_path),
+                          f"{did} 的 kind={kind!r}，只能是 {'/'.join(COVERAGE_DEFECT_KINDS)}")
+            if not isinstance(defect.get("summary"), str) or not defect["summary"].strip():
+                rep.error("coverage-defect-summary-missing", str(coverage_path),
+                          f"{did} 缺少 summary（一句话说清用户看到什么）")
+            scale = defect.get("scale")
+            if scale is not None and scale_set is not None and str(scale) not in scale_set:
+                rep.error("coverage-defect-scale", str(coverage_path),
+                          f"{did} 的 scale={scale!r} 未在 scales 声明")
+            status = defect.get("status")
+            if status not in COVERAGE_DEFECT_STATUS:
+                rep.error("coverage-defect-status", str(coverage_path),
+                          f"{did} 的 status={status!r}，只能是 {'/'.join(COVERAGE_DEFECT_STATUS)}")
+                continue
+            if status == "fixed":
+                evidence = defect.get("evidence")
+                version = defect.get("verified_version")
+                if not isinstance(evidence, str) or not evidence.strip():
+                    rep.error("coverage-defect-fixed-unverified", str(coverage_path),
+                              f"{did} 标为 fixed，但没有 evidence（复验证据路径/截图名）")
+                if not isinstance(version, str) or not version.strip():
+                    rep.error("coverage-defect-fixed-unverified", str(coverage_path),
+                              f"{did} 标为 fixed，但没有 verified_version"
+                              "（APK sha256 / 构建号 / 提交 / 截图集版本）；"
+                              "不能用修复前的旧 PASS 充当复验")
+            elif status == "accepted-risk":
+                if not isinstance(defect.get("reason"), str) or not defect["reason"].strip():
+                    rep.error("coverage-defect-risk-unapproved", str(coverage_path),
+                              f"{did} 标为 accepted-risk，但没有 reason 说明为什么接受")
+            elif status == "open" and target is not None:
+                rep.warn("coverage-open-defect", str(coverage_path),
+                         f"{did}（{item_id}{' @' + str(scale) if scale else ''}）仍为 open："
+                         "整体交付只能 PARTIAL，不得写无保留 PASS；修复后补 evidence 与 verified_version")
 
     if brief_ids:
         extra = coverage_ids - brief_ids

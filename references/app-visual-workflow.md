@@ -495,7 +495,7 @@ handoff/
 
 ### 7.4 SG6 核对口径
 
-按 `SKILL.md` §2 阶段 6 的证据门与 §6.3 自洽规则核对；**矩阵按本次改动范围取行与档位**，未受影响维度可引用上次有效证据并注明复用（复用不等于免检）。**未观测到的项只能写 `NOT TESTED`，`device` 全为 `not-tested` 只能收 `PARTIAL`**；全量 `native: done` 却没有真机截图/录屏，不得写成 PASS。
+按 `SKILL.md` §2 阶段 6 的证据门与 §6.3 自洽规则核对；**矩阵按本次改动范围取行与档位**，未受影响维度可引用上次有效证据并注明复用（复用不等于免检）。**未观测到的项只能写 `NOT TESTED`，`device` 全为 `not-tested` 只能收 `PARTIAL`**；全量 `native: done` 却没有真机截图/录屏，不得写成 PASS。**`device` 的 pass 只覆盖布局；交互/内容/平台缺陷必须进 `coverage.json` 的 `defects`**：`open` 不放行无保留 PASS，`fixed` 必须绑定最终产物版本复验，不能沿用修复前旧 PASS。
 
 ---
 

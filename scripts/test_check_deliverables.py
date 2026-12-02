@@ -537,6 +537,94 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, data)
         self.assertNotIn("coverage-notes-missing", self.codes(data))
 
+    def test_open_defect_is_explicit_and_does_not_block(self):
+        """device 只验布局；已知交互缺陷必须有缺陷条目，整体只能 PARTIAL（warning，不误杀交付）。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["defects"] = [{
+                "id": "D1", "item": "P1", "scale": "1.0", "kind": "interaction",
+                "summary": "奖章格被外层卡片拦截，点不到",
+                "status": "open",
+            }]
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertIn("coverage-open-defect", self.codes(data))
+
+    def test_fixed_defect_requires_evidence_and_verified_version(self):
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["defects"] = [{
+                "id": "D1", "item": "P1", "scale": "1.0", "kind": "interaction",
+                "summary": "奖章格点不到", "status": "fixed",
+            }]
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-defect-fixed-unverified", self.codes(data))
+
+    def test_fixed_defect_with_evidence_and_version_passes(self):
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["defects"] = [{
+                "id": "D1", "item": "P1", "scale": "1.0", "kind": "interaction",
+                "summary": "奖章格点不到", "status": "fixed",
+                "evidence": "followup-closure.md §F2",
+                "verified_version": "9b44bbb4 / after/C-achievements-1.0.png",
+            }]
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertNotIn("coverage-defect-fixed-unverified", self.codes(data))
+
+    def test_defect_must_reference_a_known_item_and_enums(self):
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["defects"] = [{
+                "id": "D1", "item": "P99", "scale": "9.9", "kind": "animation",
+                "summary": "", "status": "wip",
+            }]
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts")
+        self.assertEqual(proc.returncode, 1)
+        codes = self.codes(data)
+        for code in ("coverage-defect-item-missing", "coverage-defect-kind",
+                     "coverage-defect-summary-missing", "coverage-defect-status",
+                     "coverage-defect-scale"):
+            self.assertIn(code, codes)
+
+    def test_accepted_risk_requires_reason(self):
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["defects"] = [{
+                "id": "D1", "item": "P1", "kind": "platform",
+                "summary": "Android 13 主题图标未测", "status": "accepted-risk",
+            }]
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-defect-risk-unapproved", self.codes(data))
+
     def test_deferred_native_requires_reason_and_verify(self):
         self.write_brief(("P1", "X6"))
         self.write_concept_index()
