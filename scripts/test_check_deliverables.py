@@ -507,6 +507,71 @@ class CheckDeliverablesTest(unittest.TestCase):
                      "coverage-prototype-invalid", "coverage-native-invalid"):
             self.assertIn(code, codes)
 
+    def test_legacy_coverage_format_is_rejected(self):
+        """旧版 pages/overlays/global_states 不是交付覆盖，不能被静默当成通过。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        legacy = {
+            "pages": [{"id": "P1", "title": "今日"}],
+            "overlays": [{"id": "S1", "title": "纪念卡"}],
+            "global_states": [{"id": "X1", "title": "离线"}],
+        }
+        (self.task / "coverage.json").write_text(
+            json.dumps(legacy, ensure_ascii=False), encoding="utf-8")
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 1)
+        codes = self.codes(data)
+        self.assertIn("coverage-legacy-format", codes)
+        self.assertNotIn("coverage-schema", codes)
+        message = " ".join(e["message"] for e in data["errors"])
+        self.assertIn("items", message)
+
+    def test_native_first_coverage_passes_at_stage_one(self):
+        """既有产品直接改原生：没有 HTML 不等于没有覆盖证据。"""
+        self.write_brief(("P1",))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=[
+            {"id": "P1", "kind": "page", "title": "今日",
+             "prototype": "deferred-native", "screens": [],
+             "defer_reason": "既有 App 无 HTML 原型，直接在原生工程改",
+             "native_verify": True, "native": "todo", "device": {}},
+        ])
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertEqual(data["errors"], [])
+
+    def test_native_first_stage6_skips_html_artifacts(self):
+        """全部 deferred-native 且原生已验：不要求原型与七件套，但状态与真机证据仍要齐。"""
+        self.write_brief(("P1",))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=[
+            {"id": "P1", "kind": "page", "title": "今日",
+             "prototype": "deferred-native", "screens": [],
+             "defer_reason": "既有 App 无 HTML 原型，直接在原生工程改",
+             "native_verify": True, "native": "done",
+             "device": {"1.0": "pass", "1.6": "pass"}, "notes": "落地对照见验证报告"},
+        ])
+        (self.task / "verification-report.md").write_text(
+            "# 验证报告\n\n## 工程验收\n- 构建与真机通过\n\n## 设计验收\n- 设计意图逐项对照\n",
+            encoding="utf-8")
+        proc, data = self.run_check(stage="6")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertEqual(data["errors"], [])
+        self.assertIn("native-first-artifacts-skipped", self.codes(data))
+
+    def test_native_first_exemption_needs_a_valid_coverage(self):
+        """没有合法 coverage 时不能享受原生优先豁免：原型产物仍要求。"""
+        self.write_brief(("P1",))
+        self.write_concept_index()
+        self.write_direction()
+        proc, data = self.run_check(stage="2")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("missing-artifact", self.codes(data))
+        self.assertNotIn("native-first-artifacts-skipped", self.codes(data))
+
     def test_coverage_device_state_and_notes_are_checked(self):
         self.write_brief(("P1", "X6"))
         self.write_concept_index()

@@ -258,6 +258,8 @@ python3 scripts/direction_divergence.py --image concepts/A.png --image concepts/
 11. **动效与反馈**：motion token + 基础动效（按压/选中/tab/弹层/加载/内容入场/结果）+ 必要的转场/共享元素；可中断、可重复触发、减少动态有降级；动效矩阵写入 `prototype-notes.md`。
 12. **完整体验状态**：数据态 + 交互态 + 转场态可演；乐观更新失败回滚；完成态有下一步。状态切换不改布局骨架。
 
+**native-first（全部 `deferred-native` / `not-applicable`，既有产品直接改原生）**：不建 HTML 原型，本阶段原型产物与阶段 4 七件套按不适用处理；替代证据是 coverage 每项的理由与原生验证义务、验证报告的工程/设计双验收、逐项真机证据。`check-deliverables.py` 按 coverage 里有没有 `rendered` 项判定适用性并给出提示，不因缺原型放行，也不因缺原型误杀。
+
 ### 3.2 覆盖矩阵模板（写入 `prototype-notes.md`）
 
 | id | 类型 | 标题 | 去向 | 屏名/路由 | 已渲染档位 | 缺口与下一步 |
@@ -435,7 +437,7 @@ handoff/
 
 ### 5.7 SG4 核对口径
 
-按 `SKILL.md` §2 阶段 4 的证据门核对；判定标准是实现端看完不需要回来问"这个状态长什么样、这个按钮能不能替换"。**局部修正不重做七件套**，只补受影响规格。
+按 `SKILL.md` §2 阶段 4 的证据门核对；判定标准是实现端看完不需要回来问"这个状态长什么样、这个按钮能不能替换"。**局部修正不重做七件套**，只补受影响规格。**native-first 任务（阶段 2 全部 `deferred-native`/`not-applicable`）不重造七件套**：说明原生工程内哪些既有 token/组件与验证报告的落地对照替代了哪一件，不凭空补文件凑数。
 
 ---
 

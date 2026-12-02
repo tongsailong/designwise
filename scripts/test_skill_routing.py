@@ -690,6 +690,14 @@ class CoverageSourceContractTests(unittest.TestCase):
         doc = read("scripts/check-deliverables.py")
         self.assertIn("不判断覆盖去向是否合理", doc)
 
+    def test_06_native_first_path_is_declared_and_judged_by_coverage(self):
+        """全部 deferred-native 的既有产品任务不建 HTML 原型；豁免只由合法 coverage 触发。"""
+        self.assertIn("不建 HTML 原型", self.skill)
+        self.assertIn("不建 HTML 原型", read("references/app-visual-workflow.md"))
+        doc = read("scripts/check-deliverables.py")
+        self.assertIn("HTML_ONLY_ARTIFACTS", doc)
+        self.assertIn("html_prototype_applies", doc)
+
 
 class FailureHandlingContractTests(unittest.TestCase):
     @classmethod
@@ -1437,6 +1445,16 @@ class CopilotIntegrationContractTests(unittest.TestCase):
         deviated = [row for row in self.triage if row[0].startswith("原生实现偏离")][0]
         self.assertIn("ZCode", deviated[1])
         self.assertIn("DesignWise", deviated[1])
+
+
+    def test_12_delivery_gate_is_a_required_test_in_the_contract(self):
+        """机械门是合同的 required test，不是收口前的自觉动作。"""
+        self.assertIn("### 2.4 交付机械门必须进入合同", self.text)
+        self.assertIn("required test", self.text)
+        self.assertIn("check-deliverables.py --task-dir", self.text)
+        self.assertIn("--capture-cmd", self.text)
+        self.assertIn("不证明设计质量", self.text)
+        self.assertIn("不是豁免开关", self.text)
 
 
 if __name__ == "__main__":

@@ -43,6 +43,9 @@ STAGE_ARTIFACTS = {
     6: ["verification-report.md"],
 }
 
+# 只有存在 HTML 原型项时才成立的产物：原生优先任务（既有产品直接改原生）没有可交的原型与装订。
+HTML_ONLY_ARTIFACTS = frozenset(STAGE_ARTIFACTS[2] + STAGE_ARTIFACTS[4])
+
 COVERAGE_SCHEMA = "designwise-coverage/v1"
 COVERAGE_KINDS = ("page", "overlay", "state")
 COVERAGE_PROTOTYPE = ("rendered", "deferred-native", "not-applicable")
@@ -144,15 +147,48 @@ def resolve_artifact(root: Path, task: Path, rel: str, where: str, rep: Report) 
     return canonical
 
 
+def html_prototype_applies(task: Path) -> bool | None:
+    """coverage 是否声明了 HTML 原型项。
+
+    `False`：coverage 合法且每项都是 `deferred-native`/`not-applicable` —— 既有产品直接改原生
+    （native-first），阶段 2 原型与阶段 4 七件套不适用；`None`：没有可判定的 coverage
+    （缺失、旧格式、items 为空），保持原有产物要求，避免用「没写覆盖」换豁免。
+    """
+    path = task / "coverage.json"
+    try:
+        data = json.loads(read_text(path))
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    items = data.get("items")
+    if not isinstance(items, list) or not items:
+        return None
+    if not all(isinstance(item, dict) for item in items):
+        return None
+    return any(item.get("prototype") == "rendered" for item in items)
+
+
 def check_artifacts(root: Path, task: Path, stage: int, rep: Report) -> None:
+    native_first = html_prototype_applies(task) is False
+    skipped = []
     for s in sorted(STAGE_ARTIFACTS):
         if s > stage:
             continue
         for rel in STAGE_ARTIFACTS[s]:
+            if native_first and rel in HTML_ONLY_ARTIFACTS:
+                skipped.append(rel)
+                continue
             target = task / rel
             rep.mark(rel)
             if not target.exists():
                 rep.error("missing-artifact", str(target), f"阶段 {s} 声明要求的产物不存在")
+    if skipped:
+        rep.warn("native-first-artifacts-skipped", str(task / "coverage.json"),
+                 "coverage 声明无 HTML 原型项（全部 deferred-native / not-applicable），"
+                 "不要求原型与交接装订：" + "、".join(skipped)
+                 + "；替代证据是每项的 defer_reason/native_verify 与 verification-report 的"
+                 "工程/设计双验收，缺状态、缺实现或缺真机证据仍会失败")
 
 
 def check_concept_index(root: Path, task: Path, min_concepts: int, rep: Report) -> None:
@@ -532,6 +568,15 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
         return
     if not isinstance(data, dict):
         rep.error("coverage-invalid", str(coverage_path), "顶层必须是对象")
+        return
+    legacy_keys = [k for k in ("pages", "overlays", "global_states")
+                   if isinstance(data.get(k), list)]
+    if legacy_keys and "items" not in data:
+        rep.error("coverage-legacy-format", str(coverage_path),
+                  "检测到旧版覆盖记录（" + "/".join(legacy_keys)
+                  + "）；交付覆盖必须用 designwise-coverage/v1 的 items"
+                  "（schema 见 SKILL.md §6.3、最小合法形状见 references/state-map.md §7）。"
+                  "旧文件可只读保留，但不能作为本任务的交付覆盖证据")
         return
     schema = data.get("schema")
     if schema != COVERAGE_SCHEMA:

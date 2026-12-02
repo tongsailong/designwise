@@ -96,6 +96,21 @@
 不复制 Copilot 命令手册。命令与参数以 Copilot **当前版本**为准（`~/.zcode/skills/copilot/`），
 本文只约定接口语义。
 
+### 2.4 交付机械门必须进入合同
+
+设计任务进入 Copilot 时，交付一致性检查是**合同的 required test**，不是正文引用或收口前的自觉动作：
+
+- 命令：`python3 <designwise>/scripts/check-deliverables.py --task-dir <产物目录> --stage <N>`。
+- `N` 取本次真正到达的阶段；交付收口至少 `--stage 6`，局部迭代按实际阶段，不虚报阶段。
+- 证据绑定：用 `--capture-cmd` 记录该命令在**最终产物**上的真实输出；产物改动后重跑，
+  不复用早期绿灯。
+- 退出码 1 时不得把对应完成条件标 `met`；未测/未实现按 `PARTIAL` 如实登记。
+  `--skip-artifacts` 只用于局部迭代，不能用来掩盖全量任务缺失的原型/交接产物。
+- 适用性由 `coverage.json` 判定：全部 `deferred-native`/`not-applicable` 的 native-first 任务
+  不要求 HTML 原型与七件套；缺状态、缺实现或缺真机证据仍失败，`deferred-native` 不是豁免开关。
+- 它只证明声明、枚举、指纹与 id 集合一致，不证明设计质量；设计验收仍由 `verification-report.md`
+  的工程/设计双结论承担。
+
 ---
 
 ## 3. SG0–SG6 与 A/B/C/E
