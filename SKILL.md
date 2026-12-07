@@ -99,11 +99,11 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 **阶段 0 · 产品理解与设计目标**
 
 1. **事实先于假设**：涉及产品/技术/版本/规格/发布状态的断言先查权威来源（`deepseek_search` / `deepseek_fetch`，已知 URL 可用 `WebFetch`）；搜不到问用户。
-2. **读现场**：项目规则、现有设计系统与 token、**代码**、真实素材、既有截图与运行记录。设计从真实上下文长出来。**已有有效 brief/地图/设计系统时直接复用，只补本次变化部分，不重复收集已确认信息。** **开工 30 秒经验检索**：本项目上次 `verification-report.md` 经验节 → `references/aesthetic-cases.md` 索引 → 外观账本最近 10 条（`references/design-research.md` §7.3）；命中写进本次 `design-brief.md`「已知风险」，零命中不阻塞。
+2. **读现场**：项目规则、现有设计系统与 token、**代码**、真实素材、既有截图与运行记录。设计从真实上下文长出来。**已有有效 brief/地图/设计系统时直接复用，只补本次变化部分，不重复收集已确认信息。** **开工 30 秒经验检索**：本项目上次 `verification-report.md` 经验节 → `references/design-lessons.md` 的标题与「症状」→ `references/aesthetic-cases.md` 索引 → 外观账本最近 10 条（`references/design-research.md` §7.3）；命中写进本次 `design-brief.md`「已知风险」，零命中不阻塞。
 3. **页面-状态地图**（方法见 `references/state-map.md`）：用稳定 id 覆盖范围内全部用户可见页面 `P*`、弹层 `S*`、全局状态 `X*`（权限拒绝、离线、首装首启、空数据、错误、计费/广告不可用、额度用尽等）。每项写：用户目标、入口与出口、主要功能、关键信息与**数据/规则出处**、状态集合、平台约束、当前问题、值得保留的成熟体验（附依据）、确认要重构的部分。
    - **出处规则**：界面上展示的每个数值与业务规则，必须引用真实 UI 代码路径（`file:line`）或数据源；只找到文档/注释规则时，必须区分「文档规则」与「UI 实际路径」，两者冲突**列为待决**，不静默采用。
    - **深度按风险**：整机/多页面 → 全量地图；单页 → 该页 + 出入状态；只改 token → 不建地图。可复用现有清单与截图，但不得用数量或截图代替每页判断。
-4. **产品三问、屏幕原型与信息优先级**：谁在用、此刻要完成什么、系统替他承担了哪部分复杂性；范围内**每个页面写一行**：**屏幕原型**（`references/native-composition.md` §2：入口/浏览/详情/采集/统计/设置/空态）、第一眼看什么、主动作是什么及在哪、什么在下一层、什么不进首屏，并写一句系统替用户承担了什么。这一行在生图前写进 `design-brief.md`，是方向提示词与原则转译的稳定输入；没有它，方向只能靠感觉，也容易退回网页默认结构。
+4. **产品模型、三问、屏幕原型与信息优先级**：先按 `references/product-understanding.md` 写**一页产品模型卡**（定位/用户与核心任务/核心价值/信息架构/关键路径/商业与体验约束/视觉身份，逐条标 `VERIFIED|ASSUMPTION|UNKNOWN` 与出处；单页增量可只写本次相关事实）。再答三问：谁在用、此刻要完成什么、系统替他承担了哪部分复杂性；范围内**每个页面写一行**：**屏幕原型**（`references/native-composition.md` §2：入口/浏览/详情/采集/统计/设置/空态）、第一眼看什么、主动作是什么及在哪、什么在下一层、什么不进首屏，并写一句系统替用户承担了什么。这一行在生图前写进 `design-brief.md`，是方向提示词与原则转译的稳定输入；没有它，方向只能靠感觉，也容易退回网页默认结构。
 5. **原生可行性前置检查**（不得推迟到阶段 4）：平台与最低版本、字体缩放上限、系统栏与安全区、键盘、dp/sp、触控、导航惯例、权限、深色模式、性能、动效与触感、减少动态、素材格式。**做不到的设计不要画进方向。**
 6. **目标映射与范围冻结**：每个目标回指已识别的问题（`P*`/`S*`/`X*`）或有依据的保留项，成功标准可判定；记录本次不做什么。整机/多页面任务初始化 `coverage.json`（schema 与最小合法形状见 §6.3、`references/state-map.md` §7；旧版 `pages/overlays/global_states` 不是合法交付格式，`check-deliverables.py` 会拒绝）。
 7. **视觉定位与资产计划**：先按 `references/art-direction.md` §2–§3 写**论证链**：产品事实 → 情绪目标 → 视觉论点 → 母题与形式 → 具体决定；八个决定（论点/母题/色彩关系/字体声音/构图/材质光/图形语言/节奏签名）各写一句可检查的话。**「高级、简约、现代、科技感」不算艺术指导**；换到同类产品仍成立的答案要重写。再写清气质、色彩、材质、光影、字体、图形与动效人格（方法见 `references/visual-depth.md`），并按 `references/image-assets.md` §1.5 列出范围内每个图像槽位（位置/角色/内容职责/来源/尺寸/变体/消费者）。**计划里没有的图不临时加**；GPT 生成是正式候选，不是用户点名才考虑。论证链自身仍由 ZCode 判断；仅在影响面大、且自评仍有实质不确定时，按 `references/design-review-handoff.md` 发起**无图认知咨询**（Copilot 未看画面，不得评价视觉实现）。**产品视觉身份**：项目已有身份档案（`references/visual-identity.md`）时按它写定位与不变量；没有时，若本次涉及对外素材、与同开发者其他产品存在混淆风险、或需要跨端一致，先建**最小**身份档案（母题+不变量+反模式三栏即可，不填满全部维度）；否则沿用现有设计系统，不强制建档。
@@ -186,7 +186,7 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 2. token → 平台资源（Android `colors.xml`/`dimens.xml`/Compose；iOS Asset Catalog/SwiftUI）；**dp/sp 不照抄 CSS px**；触控 ≥48dp（iOS ≥44pt）；系统栏/安全区/键盘/字体缩放/深色模式按平台规范；图形优先矢量化；动效 token → 平台动画规范与 haptic，减少动态降级必须实现；**禁止把 HTML 嵌入 App**。
 3. **组件替换 diff（pre-device 自检，必做）**：逐个核对 `handoff/` 的组件等价表与实际实现，任何"用系统默认控件替代自绘控件"都要显式确认等价，否则按缺陷修。**这一步是 D2 类缺陷的唯一拦截点。**
 4. **自绘层级核对**：Canvas/自绘组件的绘制顺序、半径/尺寸状态分级、命中优先级按契约实现并在代码里可读。
-5. **pre-device 清单**（不通过不得进真机）：主题与系统栏不被 `SystemUiVisibility` 覆盖；深色语义色无黑白反色；旧资源已清；动态列表/下拉/弹层有 smoke 测试；最大字号下关键结构有替代形态；减少动态下无循环/位移动画残留；关键动效与触感可触发；`coverage.json` 中标记 `native` 的项都已实现。
+5. **pre-device 清单**（不通过不得进真机；实现成本、测量/滚动陷阱与偏差判定见 `references/android-implementation.md`）：主题与系统栏不被 `SystemUiVisibility` 覆盖；深色语义色无黑白反色；旧资源已清；动态列表/下拉/弹层有 smoke 测试；最大字号下关键结构有替代形态；减少动态下无循环/位移动画残留；关键动效与触感可触发；`coverage.json` 中标记 `native` 的项都已实现。
 6. **落地映射**：在 `verification-report.md` 维护对照表，列：页面/状态下、原有问题或保留依据、HTML 目标意图、原生实现方式（结构重写/重组/平台适配/有依据保留）、旧版·HTML·新版证据引用、结果与偏差。**构建成功、token 替换、全局换圆角都不能替代这张表。**
 7. **首批三方对照**（旧版 App ↔ HTML 目标 ↔ 新版真机）：本阶段建立，阶段 6 完成；核心任务、结构变化、独有页面/状态、已知问题必须直接对照。旧版基线缺失先复用既有截图，**不得为补基线擅自降级安装、清数据或恢复旧包**。
 8. 构建与安装用项目既有工具链；真机装包只走宿主授权入口（§11），禁止裸 `adb install`。真机取证记录设备型号、系统/API、密度、构建 hash。
@@ -199,7 +199,7 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 - **工程验收**：功能、业务规则、必要测试、构建与真实运行符合要求。
 - **设计验收**：产品目标达成、`P*`/`S*`/`X*` 覆盖完整、四原则落实、原型设计意图正确实现（三方对照）、真机体验达标。
 
-**验证矩阵**（每项只能是 PASS / FAIL / NOT TESTED / N/A，且必须有本轮真实证据）：
+**验证矩阵**（每项只能是 PASS / FAIL / NOT TESTED / N/A，且必须有本轮真实证据）。**有改版对照时按 `references/verification.md` §7 执行受控前后对照**：条件清单逐项相同、基线先于改动、一次只改一个变量、未改区域回归一致；不同条件不归因。
 
 | 维度 | 判据 |
 |---|---|
@@ -462,20 +462,21 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 ## 10. 参考入口
 
 - 流程细则/模板/证据格式/验收矩阵 → `references/app-visual-workflow.md`；入口与成熟度 → `references/routing-table.md`；开工顺序与提问 → `references/workflow.md`
-- 页面-状态地图、出处与覆盖 → `references/state-map.md`；方向策略、方向卡、差异实测 → `references/direction-strategy.md`
+- **产品理解与一页产品模型卡 → `references/product-understanding.md`**；页面-状态地图、出处与覆盖 → `references/state-map.md`；方向策略、方向卡、差异实测 → `references/direction-strategy.md`
+- **反复缺陷账本（开工/评审/收口检索） → `references/design-lessons.md`**
 - 判据与 0–10 档 → `references/critique-guide.md`（含「构成与视觉关系判据」与「数值口径（唯一权威）」）；艺术指导与视觉论证 → `references/art-direction.md`；打磨环 → `references/polish-loop.md`；验证口径与四态矩阵 → `references/verification.md`
 - **看图诊断（3 秒首眼 / 十条关系 / D1–D20 缺陷库 / 盲评） → `references/visual-diagnosis.md`**；跨项目审美案例与可迁移方法 → `references/aesthetic-cases.md`；**App 图标（识别物而非插画） → `references/app-icon.md`**
 - 产品视觉身份（母题/不变量/反模式/失效条件）与 Campaign 层 → `references/visual-identity.md`；跨产品差异化六项检查与触发条件 → `references/cross-product-differentiation.md`
 - 对外审美咨询的交接包与采纳追踪 → `references/design-review-handoff.md`
 - 与 Copilot 的职责边界、任务准入（两问判据）、合同字段与证据关联、SG0–SG6 与 A/B/C/E 协同、失败分流 → `references/copilot-integration.md`
 - 原生交接包与等价契约 → `references/design-handoff.md`；HTML 原型守则 → `references/app-prototype.md`；HTML 技术红线 → `references/react-setup.md`
-- **屏幕原型、视觉配重与结构替代 → `references/native-composition.md`**；原生平台语法、密度与反网页套路 → `references/native-platform.md`；动效体系、token 与验证 → `references/motion-design.md`
+- **屏幕原型、视觉配重与结构替代 → `references/native-composition.md`**；原生平台语法、密度与反网页套路 → `references/native-platform.md`；**Android 实现深度（测量成本/字体缩放/insets/状态/动效性能/偏差判定） → `references/android-implementation.md`**；动效体系、token 与验证 → `references/motion-design.md`
 - 视觉深度、材质光影与跨页视觉语言 → `references/visual-depth.md`；完整状态、转场与叙事 → `references/experience-states.md`
 - 生图提示词/能力边界/失败归因 → `references/image-generation.md`；**模型能力分层（生成/视觉理解/推理）与归因 → `references/model-capabilities.md`**；素材规划、复用与清单 → `references/image-assets.md`
 - App 风格库 → `references/design-styles.md`；产品价值判断 → `references/product-value.md`；文案/反 slop/对比度 → `references/content-guidelines.md`；字体 → `references/typography.md`
 - 组件与交付物 → `references/components-and-output.md`；品牌资产 → `references/brand-asset-protocol.md`；参考板 → `references/design-research.md`；设计上下文 → `references/design-context.md`
 - Tweaks（可选） → `references/tweaks-system.md`；设计哲学 → `references/design-philosophy.md`；宿主映射 → `references/runtime-adapters.md` / `references/zcode-host.md`
-- 机械校验脚本 → `scripts/check-ui.mjs` / `scripts/check-contrast.py` / `scripts/check-motion.py` / `scripts/check-deliverables.py` / `scripts/direction_divergence.py` / `scripts/check-visual-identity.py` / `scripts/asset_manifest.py`
+- 机械校验脚本 → `scripts/check-ui.mjs` / `scripts/check-contrast.py` / `scripts/check-motion.py` / `scripts/check-deliverables.py` / `scripts/direction_divergence.py` / `scripts/check-visual-identity.py` / `scripts/asset_manifest.py` / `scripts/check-android-layout.py`（XML 高风险结构，advisory）
 - 提示词/图标/盲评工具 → `scripts/prompt_lint.py`（五件套与悬空形容词，advisory）/ `scripts/icon_check.py`（六档导出与事实）/ `scripts/benchmark_packet.py`（匿名 A/B 包）
 - 测量、评审包与素材工具 → `scripts/design_measure.py` / `scripts/review_packet.py` / `scripts/ref_board.py` / `scripts/extract_grid.py` / `scripts/contact_sheet.py` / `scripts/chroma_key.py`（后三者需 Pillow，网格工具另需 numpy）
 

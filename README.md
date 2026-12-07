@@ -173,7 +173,7 @@ git clone https://github.com/tongsailong/designwise.git ~/.claude/skills/designw
 | 依赖 | 用途 |
 |---|---|
 | Node.js ≥22 + Chrome/Chromium | `scripts/check-ui.mjs`（结构/溢出/图片/对比度/触控/字号采集，`--shot` 截图、`--click/--expect` 交互断言（要求可观察状态变化）、`--record` 连续帧、`--structure` 只报卡片/全宽按钮/重复动作/首屏图片占比/固定栏等结构事实（不改退出码），`--ledger-*` 外观账本；无 npm 依赖） |
-| Python 3 | `scripts/zcode_image.py`（真实生图）、`scripts/check-contrast.py`、`scripts/asset_manifest.py`、`scripts/check-deliverables.py`（产物与 `coverage.json` 一致性只读自检）、`scripts/direction_divergence.py`（方向差异实测）、`scripts/prompt_lint.py`（提示词可执行性自检，advisory）、`scripts/icon_check.py`（图标六档导出与事实）、`scripts/benchmark_packet.py`（匿名 A/B 评审包）、`scripts/ref_board.py`（参考板，需 Chrome）、`scripts/extract_grid.py` / `contact_sheet.py` / `chroma_key.py`（图片处理）、`scripts/check-skill.py`；Pillow（图片读写，可选但推荐；`extract_grid.py` / `design_measure.py` 另需 numpy） |
+| Python 3 | `scripts/zcode_image.py`（真实生图）、`scripts/check-contrast.py`、`scripts/asset_manifest.py`、`scripts/check-deliverables.py`（产物与 `coverage.json` 一致性只读自检）、`scripts/direction_divergence.py`（方向差异实测）、`scripts/prompt_lint.py`（提示词可执行性自检，advisory）、`scripts/check-android-layout.py`（Android 布局 XML 高风险结构，advisory）、`scripts/icon_check.py`（图标六档导出与事实）、`scripts/benchmark_packet.py`（匿名 A/B 评审包）、`scripts/ref_board.py`（参考板，需 Chrome）、`scripts/extract_grid.py` / `contact_sheet.py` / `chroma_key.py`（图片处理）、`scripts/check-skill.py`；Pillow（图片读写，可选但推荐；`extract_grid.py` / `design_measure.py` 另需 numpy） |
 | Android SDK / Xcode | 原生构建；真机装包只走宿主授权的安装入口（见 [SECURITY.md](SECURITY.md)） |
 
 **生图凭据**：`ZCODE_CPA_BASE_URL` / `ZCODE_CPA_API_KEY`，或本机 `~/.zcode/v2/provider_config.json`。不随仓库分发，不写入产物。
