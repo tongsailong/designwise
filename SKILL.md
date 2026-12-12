@@ -1,7 +1,7 @@
 ---
 name: designwise
-version: 2.3
-description: DesignWise · App UI 设计与落地（V3）。App 设计的单一标准流程，深度按改动范围自适应：页面-状态地图与真实出处 → 方向按场景定数（新产品概念默认三个独立结构假设，已有产品按实质分歧 1..N；方向卡 + 真实 GPT 生成 + 差异实测）→ ZCode 设计决策（采用/融合/拒绝）→ 可交互 HTML 原型与 P*/S*/X* 覆盖闭合（含原生平台语法、动效与完整体验状态）→ 六维 + App 附加判据的设计评审与打磨环 → 原生交接（组件等价、绘制层级、滚动可达、动效与触感、业务出处）→ 原生实现 → 四态真机矩阵与工程/设计双验收。局部修正复用已有记录，不重做方向与全量验证。设计判断与实施由 ZCode 原生 Agent 负责，Copilot 只做治理。只做 App UI。触发词：App 设计、移动应用 UI、iOS/Android 界面、App 原型、界面改版、设计方向、UI mockup、原生质感、动效设计、交互反馈、视觉素材生成、原生交接、真机验收。
+version: 2.4.0
+description: DesignWise · App UI 设计与落地（V3）。App 设计的单一标准流程，深度按改动范围自适应：页面-状态地图与真实出处 → 方向按场景定数（新产品概念默认三个独立结构假设，已有产品按实质分歧 1..N；方向卡 + 真实 GPT 生成 + 差异实测）→ ZCode 设计决策（采用/融合/拒绝）→ 可交互 HTML 原型与 P*/S*/X* 覆盖闭合（含原生平台语法、动效与完整体验状态）→ 六维 + App 附加判据的设计评审与打磨环 → 原生交接（组件等价、绘制层级、滚动可达、动效与触感、业务出处）→ 原生实现 → 四态真机矩阵与工程/设计双验收。局部修正复用已有记录，不重做方向与全量验证。设计判断与实施由 ZCode 原生 Agent 负责，Copilot 只做治理。只做 App UI。触发词：App 设计、用户心理洞察、移动应用 UI、iOS/Android 界面、App 原型、界面改版、设计方向、UI mockup、原生质感、动效设计、交互反馈、视觉素材生成、原生交接、真机验收。
 when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面视觉体系、可交互高保真原型、设计方向探索、原生 App 质感与动效、App UI 图片素材、设计交付与原生实现、真机视觉与交互验收时。新视觉体系走完整 0–6；已有有效产物从对应阶段进入；局部修正只做受影响项；已定方向的局部迭代复用方向记录。不适用：幻灯片/PPT、视频/动画成片、配音/音频、信息图/海报、生产级 Web App、需要后端的系统、纯代码重构。
 ---
 
@@ -104,7 +104,7 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 3. **页面-状态地图**（方法见 `references/state-map.md`）：用稳定 id 覆盖范围内全部用户可见页面 `P*`、弹层 `S*`、全局状态 `X*`（权限拒绝、离线、首装首启、空数据、错误、计费/广告不可用、额度用尽等）。每项写：用户目标、入口与出口、主要功能、关键信息与**数据/规则出处**、状态集合、平台约束、当前问题、值得保留的成熟体验（附依据）、确认要重构的部分。
    - **出处规则**：界面上展示的每个数值与业务规则，必须引用真实 UI 代码路径（`file:line`）或数据源；只找到文档/注释规则时，必须区分「文档规则」与「UI 实际路径」，两者冲突**列为待决**，不静默采用。
    - **深度按风险**：整机/多页面 → 全量地图；单页 → 该页 + 出入状态；只改 token → 不建地图。可复用现有清单与截图，但不得用数量或截图代替每页判断。
-4. **产品模型、三问、屏幕原型与信息优先级**：先按 `references/product-understanding.md` 写**一页产品模型卡**（定位/用户与核心任务/核心价值/信息架构/关键路径/商业与体验约束/视觉身份，逐条标 `VERIFIED|ASSUMPTION|UNKNOWN` 与出处；单页增量可只写本次相关事实）。再答三问：谁在用、此刻要完成什么、系统替他承担了哪部分复杂性；范围内**每个页面写一行**：**屏幕原型**（`references/native-composition.md` §2：入口/浏览/详情/采集/统计/设置/空态）、第一眼看什么、主动作是什么及在哪、什么在下一层、什么不进首屏，并写一句系统替用户承担了什么。这一行在生图前写进 `design-brief.md`，是方向提示词与原则转译的稳定输入；没有它，方向只能靠感觉，也容易退回网页默认结构。
+4. **产品模型、三问、屏幕原型与信息优先级**：先按 `references/product-understanding.md` 写**一页产品模型卡**（定位/用户与核心任务/核心价值/信息架构/关键路径/商业与体验约束/视觉身份，逐条标 `VERIFIED|ASSUMPTION|UNKNOWN` 与出处；单页增量可只写本次相关事实）。再答三问：谁在用、此刻要完成什么、系统替他承担了哪部分复杂性；范围内**每个页面写一行**：**屏幕原型**（`references/native-composition.md` §2：入口/浏览/详情/采集/统计/设置/空态）、第一眼看什么、主动作是什么及在哪、什么在下一层、什么不进首屏，并写一句系统替用户承担了什么。这一行在生图前写进 `design-brief.md`，是方向提示词与原则转译的稳定输入；没有它，方向只能靠感觉，也容易退回网页默认结构。产品模型卡之后，按 `references/product-value.md` §0.8 判一次是否存在适用的用户心理驱动（痛点 / 爽点 / 痒点）：有真实依据就写进 brief 的可选字段，缺证据标 `ASSUMPTION` / `UNKNOWN`，不适用就省略；它是洞察工具，不是第五层原则，不新增 Gate。
 5. **原生可行性前置检查**（不得推迟到阶段 4）：平台与最低版本、字体缩放上限、系统栏与安全区、键盘、dp/sp、触控、导航惯例、权限、深色模式、性能、动效与触感、减少动态、素材格式。**做不到的设计不要画进方向。**
 6. **目标映射与范围冻结**：每个目标回指已识别的问题（`P*`/`S*`/`X*`）或有依据的保留项，成功标准可判定；记录本次不做什么。整机/多页面任务初始化 `coverage.json`（schema 与最小合法形状见 §6.3、`references/state-map.md` §7；旧版 `pages/overlays/global_states` 不是合法交付格式，`check-deliverables.py` 会拒绝）。
 7. **视觉定位与资产计划**：先按 `references/art-direction.md` §2–§3 写**论证链**：产品事实 → 情绪目标 → 视觉论点 → 母题与形式 → 具体决定；八个决定（论点/母题/色彩关系/字体声音/构图/材质光/图形语言/节奏签名）各写一句可检查的话。**「高级、简约、现代、科技感」不算艺术指导**；换到同类产品仍成立的答案要重写。再写清气质、色彩、材质、光影、字体、图形与动效人格（方法见 `references/visual-depth.md`），并按 `references/image-assets.md` §1.5 列出范围内每个图像槽位（位置/角色/内容职责/来源/尺寸/变体/消费者）。**计划里没有的图不临时加**；GPT 生成是正式候选，不是用户点名才考虑。论证链自身仍由 ZCode 判断；仅在影响面大、且自评仍有实质不确定时，按 `references/design-review-handoff.md` 发起**无图认知咨询**（Copilot 未看画面，不得评价视觉实现）。**产品视觉身份**：项目已有身份档案（`references/visual-identity.md`）时按它写定位与不变量；没有时，若本次涉及对外素材、与同开发者其他产品存在混淆风险、或需要跨端一致，先建**最小**身份档案（母题+不变量+反模式三栏即可，不填满全部维度）；否则沿用现有设计系统，不强制建档。
@@ -238,6 +238,7 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 - **好懂**：清晰层级、明确主次、降低理解与操作成本；系统承担复杂度。
 - **舒服**：视觉、节奏、反馈与平台习惯协调；一个细节做到 120%，其余 80%，不平均用力。
 - **有意义**：方向要能说明它服务于什么产品定位、场景、用户；自主感、掌控感、成长感是判断视角，**不是功能清单**。
+- **心理驱动是洞察，不是第五层**：痛点 / 爽点 / 痒点回答用户为什么需要、为什么满足、为什么喜欢；四层原则回答设计如何兑现。不要求三者齐备，不为套模型虚构需求，不把洞察变成操纵（`references/product-value.md` §0.8）。
 - **游戏化是手段不是目标**：只在确实服务真实用户目标且收益成本合理时采用；不强制积分/勋章/排行榜/签到/任务体系；不用强制任务、损失焦虑、虚假稀缺、惩罚性连续或过度竞争制造压力。
 - **专业信息密度**：工具、数据、上下文感知类产品允许高密度，但每处信息都要有内容价值；装饰性 icon、无意义 stats、状态点仍是 slop。
 - **方向必须与产品定位/场景/用户绑定**：差异要能解释「为什么这个产品/这批用户需要这种结构或气质」，不是风格抽签。
@@ -483,7 +484,7 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 - **屏幕原型、视觉配重与结构替代 → `references/native-composition.md`**；原生平台语法、密度与反网页套路 → `references/native-platform.md`；**Android 实现深度（测量成本/字体缩放/insets/状态/动效性能/偏差判定） → `references/android-implementation.md`**；动效体系、token 与验证 → `references/motion-design.md`
 - 视觉深度、材质光影与跨页视觉语言 → `references/visual-depth.md`；完整状态、转场与叙事 → `references/experience-states.md`
 - 生图提示词/能力边界/失败归因/槽位合同/系列锁/编辑量测 → `references/image-generation.md`；**模型能力分层（生成/视觉理解/推理）与归因 → `references/model-capabilities.md`**；素材规划、复用与清单 → `references/image-assets.md`；量测脚本 `scripts/asset_slot.py`（槽位裁切）/ `series_check.py`（系列漂移）/ `edit_quality.py`（编辑局部性）
-- App 风格库 → `references/design-styles.md`；产品价值判断 → `references/product-value.md`；文案/反 slop/对比度 → `references/content-guidelines.md`；字体 → `references/typography.md`
+- App 风格库 → `references/design-styles.md`；产品价值判断与用户心理驱动（痛点/爽点/痒点） → `references/product-value.md`；文案/反 slop/对比度 → `references/content-guidelines.md`；字体 → `references/typography.md`
 - 组件与交付物 → `references/components-and-output.md`；品牌资产 → `references/brand-asset-protocol.md`；参考板 → `references/design-research.md`；设计上下文 → `references/design-context.md`
 - Tweaks（可选） → `references/tweaks-system.md`；设计哲学 → `references/design-philosophy.md`；宿主映射 → `references/runtime-adapters.md` / `references/zcode-host.md`
 - 机械校验脚本 → `scripts/check-ui.mjs` / `scripts/check-contrast.py` / `scripts/check-motion.py` / `scripts/check-deliverables.py` / `scripts/direction_divergence.py` / `scripts/check-visual-identity.py` / `scripts/asset_manifest.py` / `scripts/check-android-layout.py`（XML 高风险结构，advisory）

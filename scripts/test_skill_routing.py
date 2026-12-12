@@ -746,6 +746,8 @@ class ProductPrincipleContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.skill = read("SKILL.md")
         cls.value = read("references/product-value.md")
+        cls.workflow = read("references/app-visual-workflow.md")
+        cls.critique = read("references/critique-guide.md")
 
     def test_01_principle_order(self):
         self.assertIn("**顺序：有用 → 好懂 → 舒服 → 有意义。**", self.skill)
@@ -770,6 +772,40 @@ class ProductPrincipleContractTests(unittest.TestCase):
         self.assertNotIn("恰好 3 个方向", self.value)
         self.assertIn("方向数按场景定", self.value)
         self.assertIn("SKILL.md` 阶段 1", self.value)
+
+    def test_07_psychology_model_is_insight_not_a_fifth_layer(self):
+        for phrase in ("痛点", "爽点", "痒点",
+                       "消除负面体验、降低风险、建立信任",
+                       "即时反馈、即时价值、成就感",
+                       "自我表达、成长、身份认同"):
+            self.assertIn(phrase, self.value)
+        for phrase in ("不是第五层设计原则",
+                       "不要求每个产品同时具备三个驱动",
+                       "允许一个主要驱动、多个辅助驱动，或全部不适用",
+                       "不得为了套用模型而虚构用户需求",
+                       "严格区分 `VERIFIED` / `ASSUMPTION` / `UNKNOWN`",
+                       "行为数据可以证明行为，不能直接证明用户内心动机",
+                       "不能将心理洞察变成操纵用户的手段"):
+            self.assertIn(phrase, self.value)
+
+    def test_08_insight_and_four_layers_have_distinct_jobs(self):
+        for phrase in ("三点模型回答", "四层原则回答",
+                       "三点模型负责洞察，四层原则负责设计判断",
+                       "不新增第五层", "不新增评分体系"):
+            self.assertIn(phrase, self.value)
+        self.assertIn("心理驱动是洞察，不是第五层", self.skill)
+        self.assertIn("§0.8", self.skill)
+        self.assertIn("§0.8", self.workflow)
+
+    def test_09_psychology_reaches_brief_and_conditional_review(self):
+        for phrase in ("心理驱动（可选", "主要心理驱动", "具体用户场景与证据",
+                       "证据状态", "不因此新增确认环节"):
+            self.assertIn(phrase, self.workflow)
+        for phrase in ("心理驱动兑现（条件性）", "不新增评分维度",
+                       "不新增 Gate", "不新增评审阶段",
+                       "不能证明用户真实心理", "惩罚性连续"):
+            self.assertIn(phrase, self.critique)
+        self.assertIn("心理驱动兑现（条件性，§0.8）", self.value)
 
 
 class ScopeContractTests(unittest.TestCase):
