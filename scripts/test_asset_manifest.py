@@ -262,6 +262,39 @@ class RegisterTests(ManifestTestBase):
         self.assertIn("--crop is not valid JSON", err)
         self.assertFalse(os.path.exists(self.manifest))
 
+    def test_12_slot_and_routing_round_trip(self):
+        # 槽位契约与路由决策是 2.3 的可选登记字段：写入后按原形状读回。
+        self.write("assets/images/hero.png")
+        self.write("slots.json", b"{}")
+        slot = '{"id": "current-cover", "contract": "slots.json", "min_retained": 0.5}'
+        routing = '{"decision": "gpt-image", "reason": "complex night city scene"}'
+        code, _, err = self.register(slot=slot, routing=routing)
+        self.assertEqual(code, 0, err)
+        entry = self.load()["assets"][0]
+        self.assertEqual(entry["slot"]["id"], "current-cover")
+        self.assertEqual(entry["slot"]["min_retained"], 0.5)
+        self.assertEqual(entry["routing"]["decision"], "gpt-image")
+        self.assertIn("night city", entry["routing"]["reason"])
+
+    def test_13_re_register_preserves_slot_and_routing(self):
+        # 重登记不带这两个参数时不得静默清空。
+        self.write("assets/images/hero.png")
+        code, _, err = self.register(
+            slot='{"id": "current-cover"}',
+            routing='{"decision": "native-vector", "reason": "44dp medallion"}')
+        self.assertEqual(code, 0, err)
+        code, _, err = self.register()
+        self.assertEqual(code, 0, err)
+        entry = self.load()["assets"][0]
+        self.assertEqual(entry["slot"]["id"], "current-cover", "slot 被重登记清空")
+        self.assertEqual(entry["routing"]["decision"], "native-vector")
+
+    def test_14_slot_must_be_json_object(self):
+        self.write("assets/images/hero.png")
+        code, _, err = self.register(slot='["current-cover"]')
+        self.assertEqual(code, 1)
+        self.assertIn("--slot must be a JSON object", err)
+
 
 class VerifyTests(ManifestTestBase):
     def test_01_clean_manifest_passes(self):
@@ -418,6 +451,43 @@ class VerifyTests(ManifestTestBase):
         self.assertIn("credential-like field", out)
         self.assertNotIn("leaked", out)
 
+    def test_18_unknown_routing_decision_fails(self):
+        self.write("assets/images/hero.png")
+        self.register(routing='{"decision": "vibes", "reason": "looks nice"}')
+        code, out, _ = self.run_cli("verify", "--manifest", self.manifest)
+        self.assertEqual(code, 1)
+        self.assertIn("routing.decision", out)
+
+    def test_19_routing_without_reason_fails(self):
+        # 路由必须写清为什么走这条路，否则「AI 画坏了才换原生」无法复盘。
+        self.write("assets/images/hero.png")
+        self.register(routing='{"decision": "native-vector"}')
+        code, out, _ = self.run_cli("verify", "--manifest", self.manifest)
+        self.assertEqual(code, 1)
+        self.assertIn("routing.reason is required", out)
+
+    def test_20_slot_contract_file_must_exist(self):
+        self.write("assets/images/hero.png")
+        self.register(slot='{"id": "current-cover", "contract": "missing-slots.json"}')
+        code, out, _ = self.run_cli("verify", "--manifest", self.manifest)
+        self.assertEqual(code, 1)
+        self.assertIn("slot contract not found", out)
+
+    def test_21_slot_without_id_fails(self):
+        self.write("assets/images/hero.png")
+        self.register(slot='{"contract": "slots.json"}')
+        self.write("slots.json", b"{}")
+        code, out, _ = self.run_cli("verify", "--manifest", self.manifest)
+        self.assertEqual(code, 1)
+        self.assertIn("slot must be an object with an id", out)
+
+    def test_22_slot_with_non_file_contract_passes(self):
+        # contract 允许是设计简报里的片段名，不强制落成文件。
+        self.write("assets/images/hero.png")
+        self.register(slot='{"id": "current-cover", "contract": "design-brief §2"}')
+        code, out, err = self.run_cli("verify", "--manifest", self.manifest)
+        self.assertEqual(code, 0, out + err)
+
 
 class ListTests(ManifestTestBase):
     def setUp(self):
@@ -560,6 +630,17 @@ class VectorAssetTests(ManifestTestBase):
         self.assertEqual(code, 0, err)
         variant = self.load()["assets"][0]["variants"][0]
         self.assertEqual(variant["format"], "xml")
+
+    def test_07_svg_output_format_is_accepted(self):
+        """--output-format 必须能记录 svg：脚本已支持矢量，清单不能把它挡在 argparse 层。"""
+        self.write("assets/icons/mark.svg", self.SVG.encode())
+        code, _, err = self.register(
+            file="assets/icons/mark.svg", id="mark", type="icon", source="vector",
+            output_format="svg")
+        self.assertEqual(code, 0, err)
+        code, out, _ = self.run_cli("verify", "--manifest", self.manifest)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.load()["assets"][0]["provenance"]["output_format"], "svg")
 
 
 if __name__ == "__main__":

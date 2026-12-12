@@ -31,6 +31,12 @@ except ImportError:  # pragma: no cover - 本机依赖检查
 # image_complete() 只做结构校验：PNG 末尾 12 字节含 IEND，JPEG 以 FFD9 结束。
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8 + b"\x00\x00\x00\x00IEND\xaeB`\x82"
 BAD = b"not an image at all" + b"\x00" * 20
+SVG_OK = (
+    b'<?xml version="1.0" encoding="UTF-8"?>\n'
+    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+    b'<path d="M2 2h20v20H2z" fill="#00C08B"/>'
+    b'<circle cx="12" cy="12" r="4" fill="#0F1412"/></svg>'
+)
 
 
 def b64(data: bytes) -> str:
@@ -381,7 +387,312 @@ class ImageBatchTests(unittest.TestCase):
         self.assertEqual(self.payloads, [])
 
 
+class VectorAndEditTests(unittest.TestCase):
+    """svg/gif 真格式、markup 精准编辑与参考图用途（全部零网络）。"""
+
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory(prefix="zcode_image_vec_")
+        self.addCleanup(self.tmpdir.cleanup)
+        self.root = self.tmpdir.name
+        self.payloads = []
+        self.orig_post = zi.post
+        self.orig_endpoint = zi.load_endpoint
+        zi.load_endpoint = lambda: ("http://127.0.0.1:1/v1", "dummy")
+        self.addCleanup(self._restore)
+
+    def _restore(self):
+        zi.post = self.orig_post
+        zi.load_endpoint = self.orig_endpoint
+
+    def _path(self, name):
+        return os.path.join(self.root, name)
+
+    def _write(self, name, data):
+        p = self._path(name)
+        with open(p, "wb") as fh:
+            fh.write(data)
+        return p
+
+    def _run(self, response, *extra):
+        def fake_post(url, key, payload, timeout):
+            self.payloads.append(payload)
+            return response
+
+        zi.post = fake_post
+        old = sys.argv
+        sys.argv = ["zcode_image.py"] + list(extra)
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                code = zi.main()
+        finally:
+            sys.argv = old
+        return code, out.getvalue()
+
+    def _png(self, name, size=(64, 64), rgba=False):
+        if Image is None:
+            self.skipTest("Pillow 未安装")
+        buf = io.BytesIO()
+        mode = "RGBA" if rgba else "RGB"
+        Image.new(mode, size, (0, 200, 120, 255) if rgba else (0, 200, 120)).save(buf, "PNG")
+        return self._write(name, buf.getvalue())
+
+    def _markup_png(self, name, size=(64, 64), alpha=True):
+        if Image is None:
+            self.skipTest("Pillow 未安装")
+        im = Image.new("RGBA", size, (0, 0, 0, 0))
+        for x in range(size[0] // 4, size[0] // 2):
+            for y in range(size[0] // 4, size[0] // 2):
+                im.putpixel((x, y), (255, 0, 0, 255))
+        buf = io.BytesIO()
+        (im if alpha else im.convert("RGB")).save(buf, "PNG")
+        return self._write(name, buf.getvalue())
+
+    def _gif(self, name, frames=3):
+        if Image is None:
+            self.skipTest("Pillow 未安装")
+        imgs = [Image.new("RGB", (24, 24), (i * 60, 20, 20)) for i in range(frames)]
+        buf = io.BytesIO()
+        if frames == 1:
+            imgs[0].save(buf, format="GIF")
+        else:
+            imgs[0].save(buf, format="GIF", save_all=True, append_images=imgs[1:],
+                         duration=120, loop=0)
+        return self._write(name, buf.getvalue())
+
+    def test_svg_output_is_validated_and_written(self):
+        out = self._path("icon.svg")
+        code, text = self._run(
+            {"data": [{"b64_json": b64(SVG_OK)}]},
+            "--prompt", "p", "--out", out, "--output-format", "svg", "--meta-out",
+            self._path("icon.meta.json"))
+        self.assertEqual(code, 0, text)
+        with open(out, "rb") as fh:
+            self.assertIn(b"<path", fh.read())
+        with open(self._path("icon.meta.json"), encoding="utf-8") as fh:
+            meta = json.load(fh)
+        self.assertEqual(meta["assets"][0]["format"], "svg")
+        self.assertEqual(meta["assets"][0]["shapes"], 2)
+        self.assertTrue(meta["assets"][0]["vector"])
+        self.assertIn("#00c08b", meta["assets"][0]["colors"])
+
+    def test_svg_request_returning_png_fails_closed(self):
+        out = self._path("icon.svg")
+        with open(out, "wb") as fh:
+            fh.write(b"OLD-VECTOR")
+        code, text = self._run(
+            {"data": [{"b64_json": b64(real_png())}]},
+            "--prompt", "p", "--out", out, "--output-format", "svg")
+        self.assertEqual(code, 1, text)
+        self.assertIn("不把 png 改名成 svg", text)
+        with open(out, "rb") as fh:
+            self.assertEqual(fh.read(), b"OLD-VECTOR", "失败不得覆盖既有文件")
+
+    def test_svg_with_embedded_raster_is_rejected(self):
+        bad = (b'<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,'
+               b'AAAA"/><rect width="1" height="1"/></svg>')
+        code, text = self._run({"data": [{"b64_json": b64(bad)}]},
+                               "--prompt", "p", "--out", self._path("x.svg"),
+                               "--output-format", "svg")
+        self.assertEqual(code, 1, text)
+        self.assertIn("<image>", text)
+        self.assertFalse(os.path.exists(self._path("x.svg")))
+
+    def test_svg_with_script_is_rejected(self):
+        bad = (b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script>'
+               b'<path d="M0 0h1"/></svg>')
+        code, text = self._run({"data": [{"b64_json": b64(bad)}]},
+                               "--prompt", "p", "--out", self._path("x.svg"),
+                               "--output-format", "svg")
+        self.assertEqual(code, 1, text)
+        self.assertIn("<script>", text)
+
+    def test_svg_without_geometry_is_rejected(self):
+        bad = b'<svg xmlns="http://www.w3.org/2000/svg"><g id="empty"></g></svg>'
+        code, text = self._run({"data": [{"b64_json": b64(bad)}]},
+                               "--prompt", "p", "--out", self._path("x.svg"),
+                               "--output-format", "svg")
+        self.assertEqual(code, 1, text)
+        self.assertIn("没有任何几何形状", text)
+
+    def test_gif_animation_is_validated_and_written(self):
+        out = self._path("loop.gif")
+        gif = self._gif("src.gif")
+        with open(gif, "rb") as fh:
+            raw = fh.read()
+        code, text = self._run(
+            {"data": [{"b64_json": b64(raw)}]},
+            "--prompt", "p", "--out", out, "--output-format", "gif", "--meta-out",
+            self._path("loop.meta.json"))
+        self.assertEqual(code, 0, text)
+        with open(self._path("loop.meta.json"), encoding="utf-8") as fh:
+            asset = json.load(fh)["assets"][0]
+        self.assertEqual(asset["frames"], 3)
+        self.assertEqual(asset["durations_ms"], [120.0, 120.0, 120.0])
+
+    def test_gif_single_frame_is_rejected(self):
+        gif = self._gif("still.gif", frames=1)
+        with open(gif, "rb") as fh:
+            raw = fh.read()
+        code, text = self._run({"data": [{"b64_json": b64(raw)}]},
+                               "--prompt", "p", "--out", self._path("x.gif"),
+                               "--output-format", "gif")
+        self.assertEqual(code, 1, text)
+        self.assertIn("不是真实动画", text)
+
+    def test_gif_request_returning_png_fails_closed(self):
+        code, text = self._run({"data": [{"b64_json": b64(real_png())}]},
+                               "--prompt", "p", "--out", self._path("x.gif"),
+                               "--output-format", "gif")
+        self.assertEqual(code, 1, text)
+        self.assertFalse(os.path.exists(self._path("x.gif")))
+
+    def test_vector_formats_reject_size_background_compression_before_request(self):
+        cases = [
+            (["--size", "1024x1024"], "不支持 --size"),
+            (["--background", "transparent"], "不支持 --background"),
+            (["--compression", "80"], "output_compression"),
+        ]
+        for extra, needle in cases:
+            code, text = self._run({"data": [{"b64_json": b64(SVG_OK)}]},
+                                   "--prompt", "p", "--out", self._path("x.svg"),
+                                   "--output-format", "svg", *extra)
+            self.assertEqual(code, 1, text)
+            self.assertIn(needle, text)
+        self.assertEqual(self.payloads, [], "参数不兼容时不得发请求")
+
+    def test_markup_requires_base_image(self):
+        m = self._markup_png("m.png")
+        code, text = self._run({"data": [{"b64_json": b64(real_png())}]},
+                               "--prompt", "p", "--out", self._path("x.png"),
+                               "--markup", m)
+        self.assertEqual(code, 1, text)
+        self.assertIn("需要底层图片", text)
+        self.assertEqual(self.payloads, [])
+
+    def test_markup_without_alpha_is_rejected_before_request(self):
+        base = self._png("base.png")
+        m = self._markup_png("m.png", alpha=False)
+        code, text = self._run({"data": [{"b64_json": b64(real_png())}]},
+                               "--prompt", "p", "--out", self._path("x.png"),
+                               "--ref", base, "--markup", m)
+        self.assertEqual(code, 1, text)
+        self.assertIn("alpha", text)
+        self.assertEqual(self.payloads, [])
+
+    def test_markup_size_must_match_base(self):
+        base = self._png("base.png", size=(64, 64))
+        m = self._markup_png("m.png", size=(32, 32))
+        code, text = self._run({"data": [{"b64_json": b64(real_png())}]},
+                               "--prompt", "p", "--out", self._path("x.png"),
+                               "--ref", base, "--markup", m)
+        self.assertEqual(code, 1, text)
+        self.assertIn("尺寸", text)
+        self.assertEqual(self.payloads, [])
+
+    def test_markup_is_sent_with_base_image(self):
+        base = self._png("base.png")
+        m = self._markup_png("m.png")
+        code, text = self._run({"data": [{"b64_json": b64(real_png())}]},
+                               "--prompt", "p", "--out", self._path("x.png"),
+                               "--ref", base, "--markup", m,
+                               "--meta-out", self._path("x.meta.json"))
+        self.assertEqual(code, 0, text)
+        self.assertEqual(len(self.payloads), 1)
+        payload = self.payloads[0]
+        self.assertEqual(payload["images"][0]["image_url"][:22], "data:image/png;base64,")
+        self.assertTrue(payload["markup"]["image_url"].startswith("data:image/png;base64,"))
+        with open(self._path("x.meta.json"), encoding="utf-8") as fh:
+            meta = json.load(fh)
+        self.assertGreater(meta["request"]["markup"]["marked_ratio"], 0)
+        self.assertIn("sha256", meta["request"]["markup"])
+
+    def test_two_refs_without_intent_is_rejected_before_request(self):
+        a = self._png("a.png")
+        b = self._png("b.png")
+        code, text = self._run({"data": [{"b64_json": b64(real_png())}]},
+                               "--prompt", "p", "--out", self._path("x.png"),
+                               "--ref", a, "--ref", b)
+        self.assertEqual(code, 1, text)
+        self.assertIn("逐张说明用途", text)
+        self.assertEqual(self.payloads, [])
+
+    def test_ref_intent_count_mismatch_is_rejected(self):
+        a = self._png("a.png")
+        b = self._png("b.png")
+        code, text = self._run({"data": [{"b64_json": b64(real_png())}]},
+                               "--prompt", "p", "--out", self._path("x.png"),
+                               "--ref", a, "--ref", b, "--ref-intent", "keep=布局")
+        self.assertEqual(code, 1, text)
+        self.assertIn("一一对应", text)
+        self.assertEqual(self.payloads, [])
+
+    def test_ref_intent_block_reaches_prompt_and_meta(self):
+        base = self._png("base.png")
+        code, text = self._run({"data": [{"b64_json": b64(real_png())}]},
+                               "--prompt", "统一首页视觉",
+                               "--out", self._path("x.png"), "--ref", base,
+                               "--ref-intent", "keep=暗色底+绿色主色;borrow=卡片圆角;avoid=品牌 logo",
+                               "--meta-out", self._path("x.meta.json"))
+        self.assertEqual(code, 0, text)
+        prompt = self.payloads[0]["prompt"]
+        self.assertIn("参考图角色", prompt)
+        self.assertIn("必须保留 暗色底+绿色主色", prompt)
+        self.assertIn("可借鉴 卡片圆角", prompt)
+        self.assertIn("禁止复制 品牌 logo", prompt)
+        self.assertIn("统一首页视觉", prompt)
+        with open(self._path("x.meta.json"), encoding="utf-8") as fh:
+            meta = json.load(fh)
+        intent = meta["request"]["refs"][0]["intent"]
+        self.assertEqual(intent["keep"], "暗色底+绿色主色")
+        self.assertTrue(meta["request"]["ref_intent_block_sha256"])
+
+    def test_chinese_intent_keys_are_accepted(self):
+        base = self._png("base.png")
+        code, text = self._run({"data": [{"b64_json": b64(real_png())}]},
+                               "--prompt", "p", "--out", self._path("x.png"),
+                               "--ref", base, "--ref-intent", "保留=环形结构;禁止=文字")
+        self.assertEqual(code, 0, text)
+        self.assertIn("必须保留 环形结构", self.payloads[0]["prompt"])
+        self.assertIn("禁止复制 文字", self.payloads[0]["prompt"])
+
+    def test_forbid_is_alias_for_avoid(self):
+        # C6 的三种意图写作 keep/borrow/forbid；forbid 与 avoid 同义。
+        base = self._png("base.png")
+        code, text = self._run({"data": [{"b64_json": b64(real_png())}]},
+                               "--prompt", "p", "--out", self._path("x.png"),
+                               "--ref", base,
+                               "--ref-intent", "keep=纸张语言;borrow=构图;forbid=照片质感")
+        self.assertEqual(code, 0, text)
+        self.assertIn("禁止复制 照片质感", self.payloads[0]["prompt"])
+
+    def test_unknown_intent_key_is_rejected(self):
+        base = self._png("base.png")
+        code, text = self._run({"data": [{"b64_json": b64(real_png())}]},
+                               "--prompt", "p", "--out", self._path("x.png"),
+                               "--ref", base, "--ref-intent", "copy=全部")
+        self.assertEqual(code, 1, text)
+        self.assertIn("未知键", text)
+        self.assertEqual(self.payloads, [])
+
+    def test_single_ref_without_intent_still_allowed(self):
+        base = self._png("base.png")
+        code, text = self._run({"data": [{"b64_json": b64(real_png())}]},
+                               "--prompt", "p", "--out", self._path("x.png"), "--ref", base)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(len(self.payloads), 1)
+
+    def test_vector_reference_is_rejected_before_request(self):
+        svg_ref = self._write("r.svg", SVG_OK)
+        code, text = self._run({"data": [{"b64_json": b64(real_png())}]},
+                               "--prompt", "p", "--out", self._path("x.png"), "--ref", svg_ref)
+        self.assertEqual(code, 1, text)
+        self.assertIn("参考图必须是 png/jpeg/webp", text)
+        self.assertEqual(self.payloads, [])
+
+
 class ConfigTests(unittest.TestCase):
+
     def test_env_endpoint_override_needs_no_local_config(self):
         with unittest.mock.patch.dict(
                 os.environ,

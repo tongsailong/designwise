@@ -15,6 +15,16 @@
       --meta-out out.meta.json
     python3 scripts/zcode_image.py --prompt "..." --out out.png --ref base.png --size 1536x1024 [--fit cover|contain|stretch]
     python3 scripts/zcode_image.py --prompt "..." --out a.png --n 2   # 输出 a-1.png a-2.png
+    # 视觉上下文包：多参考图必须逐张说明用途（keep/borrow/avoid/constraint）
+    python3 scripts/zcode_image.py --prompt "..." --out out.png \
+      --ref home.png --ref-brand brand.png \
+      --ref-intent "keep=暗色底+绿色主色;borrow=卡片圆角" --ref-intent "borrow=图形语言;avoid=品牌 logo"
+    # 精准编辑：透明 PNG markup 标注编辑区域（需 --ref 底图，尺寸与底图一致）
+    python3 scripts/zcode_image.py --prompt "只改标记区域的..." --out out.png \
+      --ref base.png --markup region.png
+    # 矢量/动画输出：svg 与 gif 由模型直接产出，脚本校验真矢量/真动画，绝不由位图改名
+    python3 scripts/zcode_image.py --prompt "..." --out icon.svg --output-format svg
+    python3 scripts/zcode_image.py --prompt "..." --out loop.gif --output-format gif
 
 模型路由（默认 final = gpt-image-2.6-sunburst / high / high）：
     final     Sunburst  high    high    正式素材默认
@@ -23,6 +33,10 @@
     explore   Flare     medium  medium  快速探索/多方案初稿
     draft     Flare     low     low     低成本构图验证
 `--model` / `--complexity` / `--quality` 可逐项覆盖；脚本不会在失败时静默回退到旧模型。
+
+输出格式：png / jpeg / webp 由本地 Pillow 规范化并回读校验；svg / gif 只接受上游真正
+返回的矢量 XML / 动画 GIF，网关把格式静默归一成 PNG 时失败关闭（不改名、不伪造）。
+`--markup` 只在 `/images/edits` 上与 `--ref` 底图配合使用，透明 PNG 之外会先报错不发请求。
 
 退出码：0 = 拿到真实图片；2 = 本机无可用图像模型或默认 2.6 模型缺失；1 = 调用失败。
 凭据只从 ZCode provider 配置或 ZCODE_CPA_BASE_URL / ZCODE_CPA_API_KEY 读取，
@@ -65,15 +79,28 @@ DEFAULT_PROFILE = "final"
 DEFAULT_MODEL = PROFILES[DEFAULT_PROFILE]["model"]
 COMPLEXITY_VALUES = ("low", "medium", "high")
 QUALITY_VALUES = ("auto", "low", "medium", "high", "xhigh", "max")
-OUTPUT_FORMATS = ("png", "jpeg", "webp")
+OUTPUT_FORMATS = ("png", "jpeg", "webp", "svg", "gif")
+RASTER_FORMATS = ("png", "jpeg", "webp")
+VECTOR_FORMATS = ("svg", "gif")
 BACKGROUND_VALUES = ("auto", "opaque", "transparent")
 IMAGE_26_PREFIX = "gpt-image-2.6"
-EXT_BY_FORMAT = {"png": ".png", "jpeg": ".jpg", "webp": ".webp"}
+EXT_BY_FORMAT = {"png": ".png", "jpeg": ".jpg", "webp": ".webp",
+                 "svg": ".svg", "gif": ".gif"}
 MAGIC = {
     b"\x89PNG\r\n\x1a\n": "png",
     b"\xff\xd8\xff": "jpeg",
+    b"GIF87a": "gif",
+    b"GIF89a": "gif",
 }
-MIME = {"png": "image/png", "jpeg": "image/jpeg", "webp": "image/webp"}
+MIME = {"png": "image/png", "jpeg": "image/jpeg", "webp": "image/webp",
+        "svg": "image/svg+xml", "gif": "image/gif"}
+# SVG 真矢量判定用的几何元素；只认这些才算「可编辑矢量」，文本/位图都不算。
+SVG_SHAPES = {"path", "rect", "circle", "ellipse", "polygon", "polyline", "line"}
+SVG_FORBIDDEN = {"script", "foreignobject", "iframe", "image", "video", "audio"}
+REF_INTENT_KEYS = {"keep": "keep", "borrow": "borrow", "avoid": "avoid",
+                   "forbid": "avoid", "constraint": "constraint",
+                   "保留": "keep", "借鉴": "borrow", "禁止": "avoid", "约束": "constraint"}
+
 
 
 class ConfigError(RuntimeError):
@@ -168,6 +195,11 @@ def sniff(raw):
     if len(raw) >= 16 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP" \
             and raw[12:16] in (b"VP8 ", b"VP8L", b"VP8X"):
         return "webp"
+    # SVG 是文本：允许 UTF-8 BOM / 前导空白，但根元素必须是 svg（严格 XML 见 validate_svg）。
+    head = raw[:4096].lstrip(b"\xef\xbb\xbf").lstrip()
+    if head.startswith(b"<?xml") or head.startswith(b"<svg"):
+        if b"<svg" in head[:1024]:
+            return "svg"
     return None
 
 
@@ -182,7 +214,180 @@ def image_complete(raw, kind):
             return False
         size = int.from_bytes(raw[4:8], "little")
         return len(raw) >= size + 8
+    if kind == "gif":
+        # 结构完整性与是否真动画由 Pillow 的 gif_info() 判定；这里只挡明显截断。
+        return len(raw) >= 32 and raw.rstrip(b"\x00").endswith(b"\x3b")
+    if kind == "svg":
+        # XML 合法性、真矢量与危险节点由 validate_svg() 判定；这里只挡空壳。
+        return b"</svg>" in raw or (b"<svg" in raw and raw.rstrip().endswith(b">"))
     return False
+
+
+def _tag_name(tag):
+    """'{http://www.w3.org/2000/svg}path' → 'path'。"""
+    return tag.rsplit("}", 1)[-1].lower() if "}" in tag else str(tag).lower()
+
+
+def validate_svg(raw):
+    """证明这是「可编辑的真矢量」：合法 XML、几何形状、无位图/外链/脚本。
+
+    返回事实字典；不合格抛 ImageOutputError（消息里说明是哪一条不合格）。
+    """
+    import xml.etree.ElementTree as ET
+    lower = raw.lower()
+    if b"<!doctype" in lower or b"<!entity" in lower:
+        raise ImageOutputError("SVG 含 DOCTYPE/ENTITY 声明，拒绝解析（可能是 XXE 或实体膨胀）")
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError as exc:
+        raise ImageOutputError(f"SVG 不是合法 XML（{exc}）") from exc
+    if _tag_name(root.tag) != "svg":
+        raise ImageOutputError(f"SVG 根元素是 <{_tag_name(root.tag)}>，不是 <svg>")
+    shapes, colors, total = 0, set(), 0
+    for el in root.iter():
+        name = _tag_name(el.tag)
+        total += 1
+        if name in SVG_FORBIDDEN:
+            raise ImageOutputError(
+                f"SVG 含 <{name}>：位图/脚本/外嵌内容不算可编辑矢量，不得当 SVG 素材交付")
+        if name in SVG_SHAPES:
+            shapes += 1
+        for attr, value in el.attrib.items():
+            a = attr.rsplit("}", 1)[-1].lower()
+            v = (value or "").strip().lower()
+            if a in ("href", "src") and (v.startswith(("http://", "https://", "data:", "//"))):
+                raise ImageOutputError(f"SVG 含外部/内嵌资源引用（{a}={v[:40]}），不是自包含矢量")
+            if a in ("fill", "stroke") and v.startswith("#"):
+                colors.add(v)
+            elif a in ("fill", "stroke") and v.startswith("url(") and "http" in v:
+                raise ImageOutputError("SVG 的 fill/stroke 引用了外部资源")
+    if shapes < 1:
+        raise ImageOutputError("SVG 没有任何几何形状（path/rect/circle…），不是可编辑矢量图形")
+    return {"format": "svg", "elements": total, "shapes": shapes,
+            "colors": sorted(colors), "vector": True, "bytes": len(raw)}
+
+
+def gif_info(path):
+    """回读 GIF：帧数、尺寸、帧间隔、循环；单帧 GIF 不算动画，失败关闭。"""
+    try:
+        from PIL import Image
+    except ImportError as e:
+        raise ImageOutputError("未安装 Pillow，无法验证 GIF 帧结构") from e
+    try:
+        with Image.open(path) as im:
+            if (im.format or "").lower() != "gif":
+                raise ImageOutputError(f"GIF 文件实际格式是 {im.format or '未知'}")
+            n = getattr(im, "n_frames", 1)
+            durations, start = [], float(im.info.get("duration") or 0)
+            for i in range(n):
+                im.seek(i)
+                durations.append(float(im.info.get("duration") or start or 0))
+            if n < 2:
+                raise ImageOutputError("GIF 只有 1 帧，不是真实动画（不得把静态图改名成 gif）")
+            if any(d <= 0 for d in durations):
+                raise ImageOutputError(f"GIF 帧间隔缺失或非正（{durations}），不是可用动画")
+            return {"format": "gif", "frames": n, "width": im.width, "height": im.height,
+                    "durations_ms": durations, "loop": im.info.get("loop"),
+                    "bytes": os.path.getsize(path)}
+    except ImageOutputError:
+        raise
+    except Exception as e:
+        raise ImageOutputError(f"GIF 帧结构校验失败（{type(e).__name__}）：{e}") from e
+
+
+def markup_check(path, base_paths):
+    """markup 是标注编辑区域的透明 PNG：必须有 alpha，且既透明又确有笔迹。
+
+    同时要求与底图像素尺寸一致——尺寸不一致时上游的叠加语义无法保证，先报错。
+    """
+    try:
+        from PIL import Image
+    except ImportError as e:
+        raise ImageOutputError("未安装 Pillow，无法验证 markup 透明层") from e
+    try:
+        with Image.open(path) as im:
+            if (im.format or "").lower() != "png":
+                raise ImageOutputError(f"markup 必须是 PNG（实际 {im.format or '未知'}）")
+            if im.mode not in ("RGBA", "LA", "PA") and "transparency" not in im.info:
+                raise ImageOutputError("markup 没有 alpha 通道；标注层必须是透明底 PNG")
+            rgba = im.convert("RGBA")
+            alpha = rgba.split()[3]
+            lo, hi = alpha.getextrema()
+            if hi < 8:
+                raise ImageOutputError("markup 全透明，没有任何标注笔迹")
+            hist = alpha.histogram()
+            total = sum(hist)
+            transparent = sum(hist[:9])   # alpha <= 8：视为透明
+            marked = sum(hist[96:])       # alpha >= 96：视为有效笔迹
+            if transparent / total < 0.5:
+                raise ImageOutputError(
+                    "markup 透明像素不足 50%：这不是「标注区域」的叠加层，而像整图/背景层")
+            if marked / total < 0.0005:
+                raise ImageOutputError("markup 标注笔迹太少（<0.05% 像素），无法定位编辑区域")
+            size = rgba.size
+            for p in base_paths:
+                try:
+                    with Image.open(p) as base_im:
+                        if base_im.size != size:
+                            raise ImageOutputError(
+                                f"markup 尺寸 {size} 与底图 {os.path.basename(p)} 的 "
+                                f"{base_im.size} 不一致；标注层必须与底图同尺寸")
+                except ImageOutputError:
+                    raise
+                except Exception:
+                    continue  # 底图不是 Pillow 可读格式时，只能记录无法核对
+            return {"file": path, "sha256": sha256_file(path), "width": size[0],
+                    "height": size[1], "marked_ratio": round(marked / total, 4),
+                    "transparent_ratio": round(transparent / total, 3), "lo_alpha": lo}
+    except ImageOutputError:
+        raise
+    except Exception as e:
+        raise ImageOutputError(f"markup 校验失败（{type(e).__name__}）：{e}") from e
+
+
+def parse_ref_intents(specs):
+    """解析 --ref-intent：'keep=…;borrow=…;avoid=…;constraint=…' → dict 列表。
+
+    avoid 与 forbid 等价（都表示禁止），保留/借鉴/禁止/约束是中文别名。
+    """
+    intents = []
+    for spec in specs:
+        parts = {}
+        for chunk in str(spec).split(";"):
+            chunk = chunk.strip()
+            if not chunk:
+                continue
+            if "=" not in chunk:
+                raise ConfigError(
+                    f"--ref-intent 片段缺少 '='：{chunk!r}（格式 keep=…;borrow=…;avoid|forbid=…;constraint=…）")
+            k, v = chunk.split("=", 1)
+            key = REF_INTENT_KEYS.get(k.strip().lower()) or REF_INTENT_KEYS.get(k.strip())
+            if not key:
+                raise ConfigError(
+                    f"--ref-intent 未知键 {k.strip()!r}；只用 keep/borrow/avoid（forbid）/constraint（或保留/借鉴/禁止/约束）")
+            v = v.strip()
+            if not v:
+                raise ConfigError(f"--ref-intent 的 {k.strip()} 值为空")
+            parts[key] = v
+        if not parts:
+            raise ConfigError("--ref-intent 为空；至少要说明这张参考图保留/借鉴/禁止什么")
+        intents.append(parts)
+    return intents
+
+
+def ref_intent_block(refs, intents):
+    """把每张参考图的用途写成模型可执行的约束块（顺序与 --ref 一致）。"""
+    labels = {"keep": "必须保留", "borrow": "可借鉴", "avoid": "禁止复制",
+              "constraint": "约束"}
+    lines = ["参考图角色（按参考图顺序，逐张遵守；未写到的部分不作要求）："]
+    for i, (path, _raw, _kind) in enumerate(refs):
+        intent = intents[i] if i < len(intents) else {}
+        bits = [f"{labels[k]} {intent[k]}" for k in ("keep", "borrow", "avoid", "constraint")
+                if intent.get(k)]
+        name = os.path.basename(path)
+        lines.append(f"- 参考图 {i + 1}「{name}」：" + ("；".join(bits) if bits else "仅作整体参考"))
+    lines.append("参考图之间冲突时，以列表中更靠前的参考图为准；不得引入参考图之外的新品牌/新文字。")
+    return "\n".join(lines)
 
 
 def sha256_file(path):
@@ -448,6 +653,10 @@ def main():
                     help="尺寸适配模式：cover 居中裁剪（默认）/ contain 留白完整保留 / stretch 直接拉伸")
     ap.add_argument("--n", type=int, default=1)
     ap.add_argument("--ref", action="append", default=[], help="参考图路径（走 /images/edits）")
+    ap.add_argument("--ref-intent", action="append", default=[],
+                    help="逐张说明参考图用途：keep=…;borrow=…;avoid=…;constraint=…（与 --ref 一一对应；多参考图必填）")
+    ap.add_argument("--markup", default=None,
+                    help="透明 PNG 标注层，圈出要编辑的区域（需 --ref 底图，走 /images/edits）")
     ap.add_argument("--health", action="store_true")
     ap.add_argument("--timeout", type=int, default=300)
     a = ap.parse_args()
@@ -468,10 +677,24 @@ def main():
         print("❌ --compression 必须在 0-100 之间")
         return 1
     if compression is not None and fmt not in ("jpeg", "webp"):
-        print("❌ PNG 不支持 output_compression；请改用 --output-format webp 或 jpeg")
+        print("❌ PNG 不支持 output_compression（SVG/GIF 同样不支持）；请改用 --output-format webp 或 jpeg")
         return 1
     if a.background == "transparent" and fmt == "jpeg":
         print("❌ JPEG 不支持透明背景；请改用 --output-format png 或 webp")
+        return 1
+    if fmt in VECTOR_FORMATS:
+        # 矢量/动画的画布与帧由模型决定，本地不做改尺寸/改格式，否则会伪造能力。
+        if a.size:
+            print(f"❌ {fmt} 不支持 --size：画布由模型输出，本地不改矢量/动画尺寸")
+            return 1
+        if a.background:
+            print(f"❌ {fmt} 不支持 --background：{fmt} 本身不带背景参数语义")
+            return 1
+        if a.fit != "cover":
+            print(f"❌ {fmt} 不支持 --fit：没有可裁剪的位图画布")
+            return 1
+    if a.markup and fmt in VECTOR_FORMATS:
+        print(f"❌ {fmt} 不支持 --markup：标注编辑只走位图 /images/edits")
         return 1
     if not model.startswith(IMAGE_26_PREFIX):
         print(f"⚠️ 显式使用非 2.6 模型 {model}；脚本不会自动回退，但该模型不在默认路由内")
@@ -483,7 +706,8 @@ def main():
     if not ext:
         a.out = a.out + EXT_BY_FORMAT[fmt]
         stem, ext = os.path.splitext(a.out)
-    ext_formats = {".png": {"png"}, ".jpg": {"jpeg"}, ".jpeg": {"jpeg"}, ".webp": {"webp"}}
+    ext_formats = {".png": {"png"}, ".jpg": {"jpeg"}, ".jpeg": {"jpeg"}, ".webp": {"webp"},
+                   ".svg": {"svg"}, ".gif": {"gif"}}
     if fmt not in ext_formats.get(ext.lower(), set()):
         print(f"❌ 输出扩展名 {ext} 与 --output-format {fmt} 不一致；请对齐后重试")
         return 1
@@ -505,6 +729,8 @@ def main():
             need.append(f"--output-format {fmt} 的格式转换")
         if a.meta_out:
             need.append("--meta-out 的产物回读")
+        if a.markup:
+            need.append("--markup 的透明层校验")
         if need:
             print("❌ 未安装 Pillow，无法保证" + "、".join(need) + "；未发起生成请求")
             return 1
@@ -534,8 +760,48 @@ def main():
         if not kind or not image_complete(raw, kind):
             print(f"❌ 参考图不是完整图片：{p}")
             return 1
+        if kind not in RASTER_FORMATS:
+            print(f"❌ 参考图必须是 png/jpeg/webp（实际 {kind}）："
+                  "矢量/动画不作为参考图输入，避免上游语义不明")
+            return 1
         refs.append((p, raw, kind))
         print(f"参考图 {p} · {kind} · {len(raw)} B · sha256 {hashlib.sha256(raw).hexdigest()[:16]}")
+
+    # 视觉上下文包：多参考图必须逐张说明用途，否则等于把图不加说明地堆进 prompt。
+    try:
+        intents = parse_ref_intents(a.ref_intent)
+    except ConfigError as exc:
+        print(f"❌ {exc}")
+        return 1
+    if intents and len(intents) != len(refs):
+        print(f"❌ --ref-intent 有 {len(intents)} 条、--ref 有 {len(refs)} 张；必须一一对应")
+        return 1
+    if len(refs) >= 2 and len(intents) != len(refs):
+        print("❌ 多参考图必须逐张说明用途：每张 --ref 配一条 --ref-intent"
+              "（keep/borrow/avoid/constraint），不得无说明堆图")
+        return 1
+    if intents:
+        block = ref_intent_block(refs, intents)
+        prompt = prompt + "\n" + block if prompt else block
+        for i, spec in enumerate(intents):
+            print(f"参考图用途 {i + 1}：" + "；".join(f"{k}={v}" for k, v in spec.items()))
+
+    markup = None
+    if a.markup:
+        if not refs:
+            print("❌ --markup 需要底层图片：同时给 --ref <底图>，标注层只在该图上圈区域")
+            return 1
+        mpath = os.path.abspath(os.path.expanduser(a.markup))
+        if not os.path.isfile(mpath):
+            print(f"❌ markup 不存在：{mpath}")
+            return 1
+        try:
+            markup = markup_check(mpath, [p for p, _, _ in refs])
+        except ImageOutputError as exc:
+            print(f"❌ {exc}")
+            return 1
+        print(f"markup {mpath} · {markup['width']}x{markup['height']} · "
+              f"笔迹 {markup['marked_ratio']:.1%} · sha256 {markup['sha256'][:16]}")
 
     endpoint = "/images/edits" if refs else "/images/generations"
     payload = {
@@ -558,10 +824,15 @@ def main():
             {"image_url": f"data:{MIME[kind]};base64," + base64.b64encode(r).decode()}
             for _, r, kind in refs
         ]
+    if markup:
+        with open(markup["file"], "rb") as fh:
+            markup_b64 = base64.b64encode(fh.read()).decode()
+        payload["markup"] = {"image_url": "data:image/png;base64," + markup_b64}
     print(f"请求：{endpoint} · profile={a.profile} · model={model} · "
           f"complexity={complexity or '-'} · quality={quality} · format={fmt} · "
           f"size={a.size or 'auto'} · background={a.background or 'default'}"
-          + (f" · compression={compression}" if compression is not None else ""))
+          + (f" · compression={compression}" if compression is not None else "")
+          + (f" · markup={os.path.basename(markup['file'])}" if markup else ""))
     request_started = time.time()
     try:
         data = post(base + endpoint, key, payload, a.timeout)
@@ -629,6 +900,29 @@ def main():
             with os.fdopen(fd, "wb") as f:
                 f.write(raw)
             notes = []
+            final_kind = kind
+            asset_meta = None
+            if fmt in VECTOR_FORMATS:
+                # 矢量/动画不做任何本地转换：上游没给真 svg/gif 就是这条链路不支持，失败关闭。
+                if kind != fmt:
+                    raise ImageOutputError(
+                        f"请求 {fmt}，网关实际返回 {kind}；不把 {kind} 改名成 {fmt}，"
+                        "也不伪造矢量/动画支持")
+                if fmt == "svg":
+                    info = validate_svg(raw)
+                    notes.append(f"SVG 矢量校验：{info['shapes']} 个几何形状 / "
+                                 f"{info['elements']} 个元素 / {len(info['colors'])} 个显式颜色")
+                else:
+                    info = gif_info(tmp)
+                    notes.append(f"GIF 动画校验：{info['frames']} 帧 / {info['width']}x{info['height']} / "
+                                 f"帧间隔 {info['durations_ms']} ms / loop={info['loop']}")
+                notes.append("上游直接产出，未经本地转换")
+                if a.meta_out:
+                    asset_meta = {"file": out, "sha256": sha256_file(tmp),
+                                  "bytes": os.path.getsize(tmp), "notes": notes,
+                                  **{k: v for k, v in info.items() if k != "bytes"}}
+                pending[-1] = (out, tmp, [n for n in notes if n], final_kind, asset_meta)
+                continue
             source_info = image_info(tmp) if a.meta_out else None
             if target:
                 notes.append(fit_to_size(tmp, a.size, a.fit))
@@ -655,7 +949,6 @@ def main():
             if a.background == "transparent" and not info.get("has_alpha"):
                 raise FitError("请求了 transparent 背景，但产物没有 alpha 通道；"
                                "不得把不透明图当作透明素材交付（可改用纯色幕布 + chroma_key）")
-            asset_meta = None
             if a.meta_out:
                 clean_notes = [n for n in notes if n]
                 asset_meta = {
@@ -666,6 +959,7 @@ def main():
                     "height": info["height"],
                     "format": info["format"],
                     "mode": info["mode"],
+                    "has_alpha": info.get("has_alpha"),
                     "source_format": (source_info or {}).get("format"),
                     "source_width": (source_info or {}).get("width"),
                     "source_height": (source_info or {}).get("height"),
@@ -759,8 +1053,14 @@ def main():
                 "background": a.background,
                 "n": n,
                 "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
-                "refs": [{"file": p, "sha256": hashlib.sha256(r).hexdigest()}
-                         for p, r, _ in refs],
+                "refs": [{"file": p, "sha256": hashlib.sha256(r).hexdigest(),
+                          "intent": intents[i] if i < len(intents) else None}
+                         for i, (p, r, _) in enumerate(refs)],
+                "ref_intent_block_sha256": (
+                    hashlib.sha256(ref_intent_block(refs, intents).encode("utf-8")).hexdigest()
+                    if intents else None),
+                "markup": ({k: v for k, v in markup.items() if k != "file"}
+                           if markup else None),
             },
             "response": response_meta,
             "assets": [m for _, _, _, _, m in pending if m],

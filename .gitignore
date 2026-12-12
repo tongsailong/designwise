@@ -32,6 +32,7 @@ __pycache__/
 # 长期设计记录仍保留在 .zcode/v3/ 下并随仓库提交：retrospective.md、
 # upstream-absorption.md、design-decisions.md、replay.md。
 .copilot-tasks/
+.copilot-sol/
 .zcode/aesthetic-validation-*/
 .zcode/plans/
 .zcode/v3/state.json

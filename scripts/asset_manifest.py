@@ -23,6 +23,7 @@ from pathlib import Path
 REQUIRED_FIELDS = ("id", "file", "type", "source", "license", "status")
 VALID_STATUS = {"temp", "final"}
 VALID_SOURCE = {"real", "generated", "vector", "css", "user-provided"}
+ROUTING_DECISIONS = {"gpt-image", "native-vector", "native-ui", "deterministic", "hybrid"}
 RASTER_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
 VECTOR_SUFFIXES = {".svg", ".xml"}
 SCHEME_PREFIXES = ("android:", "ios:", "web:", "native:")
@@ -192,6 +193,8 @@ def cmd_register(args: argparse.Namespace) -> int:
     try:
         crop = parse_json_arg(args.crop, "--crop")
         visual_identity = parse_json_arg(args.visual_identity, "--visual-identity")
+        slot = parse_json_arg(args.slot, "--slot")
+        routing = parse_json_arg(args.routing, "--routing")
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -267,6 +270,8 @@ def cmd_register(args: argparse.Namespace) -> int:
         "variants": variants,
         "consumers": args.consumer or [],
         "crop": crop or existing.get("crop"),
+        "slot": slot or existing.get("slot"),
+        "routing": routing or existing.get("routing"),
         "license": args.license,
         "attribution": args.attribution,
         "status": args.status,
@@ -353,6 +358,23 @@ def cmd_verify(args: argparse.Namespace) -> int:
                 errors.append(f"{label}: variant missing: {vp}")
             elif v.get("sha256") and sha256_file(vp) != v["sha256"]:
                 errors.append(f"{label}: variant sha256 mismatch: {vf}")
+        slot = asset.get("slot")
+        if slot is not None:
+            if not isinstance(slot, dict) or not slot.get("id"):
+                errors.append(f"{label}: slot must be an object with an id")
+            elif slot.get("contract") and not resolve(slot["contract"], base).is_file():
+                # contract 可以是设计简报里的片段名，不强制是文件；只有指向文件时才要求存在。
+                if str(slot["contract"]).endswith(".json"):
+                    errors.append(f"{label}: slot contract not found: {slot['contract']}")
+        routing = asset.get("routing")
+        if routing is not None:
+            if not isinstance(routing, dict) or not routing.get("decision"):
+                errors.append(f"{label}: routing must be an object with a decision")
+            elif routing["decision"] not in ROUTING_DECISIONS:
+                errors.append(f"{label}: routing.decision {routing['decision']!r} not in "
+                              f"{sorted(ROUTING_DECISIONS)}")
+            elif not routing.get("reason"):
+                errors.append(f"{label}: routing.reason is required (why this route)")
         for consumer in asset.get("consumers") or []:
             if consumer.startswith(SCHEME_PREFIXES):
                 continue
@@ -414,7 +436,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--complexity", default=None, help="low / medium / high")
     r.add_argument("--quality", default=None, help="auto / low / medium / high / xhigh / max")
     r.add_argument("--requested-size", default=None, help="requested WxH before local fitting")
-    r.add_argument("--output-format", default=None, choices=sorted(("png", "jpeg", "webp")))
+    r.add_argument("--output-format", default=None,
+                   choices=sorted(("png", "jpeg", "webp", "svg", "gif")))
     r.add_argument("--compression", type=int, default=None, help="JPEG/WebP quality 0-100")
     r.add_argument("--background", default=None, help="auto / opaque / transparent")
     r.add_argument("--prompt-sha256", default=None)
@@ -430,6 +453,13 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--visual-identity", default=None,
                    help="manifest-level visual identity JSON object "
                         "(file / version / campaign / invariants_used)")
+    r.add_argument("--slot", default=None,
+                   help='slot contract pointer JSON, e.g. \'{"id": "current-cover", '
+                        '"contract": "slots.json"}\'')
+    r.add_argument("--routing", default=None,
+                   help='task routing JSON, e.g. \'{"decision": "gpt-image", '
+                        '"reason": "complex night city scene"}\'; decision in '
+                        'gpt-image/native-vector/native-ui/deterministic/hybrid')
     r.set_defaults(func=cmd_register)
 
     v = sub.add_parser("verify", help="verify manifest integrity")

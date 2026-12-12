@@ -1,5 +1,6 @@
 ---
 name: designwise
+version: 2.3
 description: DesignWise · App UI 设计与落地（V3）。App 设计的单一标准流程，深度按改动范围自适应：页面-状态地图与真实出处 → 方向按场景定数（新产品概念默认三个独立结构假设，已有产品按实质分歧 1..N；方向卡 + 真实 GPT 生成 + 差异实测）→ ZCode 设计决策（采用/融合/拒绝）→ 可交互 HTML 原型与 P*/S*/X* 覆盖闭合（含原生平台语法、动效与完整体验状态）→ 六维 + App 附加判据的设计评审与打磨环 → 原生交接（组件等价、绘制层级、滚动可达、动效与触感、业务出处）→ 原生实现 → 四态真机矩阵与工程/设计双验收。局部修正复用已有记录，不重做方向与全量验证。设计判断与实施由 ZCode 原生 Agent 负责，Copilot 只做治理。只做 App UI。触发词：App 设计、移动应用 UI、iOS/Android 界面、App 原型、界面改版、设计方向、UI mockup、原生质感、动效设计、交互反馈、视觉素材生成、原生交接、真机验收。
 when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面视觉体系、可交互高保真原型、设计方向探索、原生 App 质感与动效、App UI 图片素材、设计交付与原生实现、真机视觉与交互验收时。新视觉体系走完整 0–6；已有有效产物从对应阶段进入；局部修正只做受影响项；已定方向的局部迭代复用方向记录。不适用：幻灯片/PPT、视频/动画成片、配音/音频、信息图/海报、生产级 Web App、需要后端的系统、纯代码重构。
 ---
@@ -327,13 +328,19 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
   | `draft` | `gpt-image-2.6-flare` | low | low | 低成本构图验证 |
   `--model` / `--complexity` / `--quality` 可逐项覆盖。**默认不降级旧模型，失败不静默回退**；显式使用非默认档位模型会打印警告，仅供迁移对比。
 - **参数语义**：`complexity` 控制渲染前的场景规划算力（官方省略时默认 high），`quality` 控制渲染细节（`low/medium/high/xhigh/max/auto`）；两者独立，不能把 complexity 当画质、也不能把所有图一律 max。正式素材默认 high/high，精品才升 xhigh/max。
-- **接口与本地规范化**：生成走 `/images/generations`，`--ref` 走 `/images/edits`（模型仍由 `--profile` 决定，不单独绑某个模型）。请求携带 model/quality/complexity/size/background/output_format 与 JPEG/WebP 的 output_compression；当前 CPA 网关可能改写画布尺寸、把 output_format 归为 PNG、不回显 complexity，脚本用 Pillow 严格适配到 `--size`/`--output-format` 并回读校验。网关响应 `quality` 与请求不一致时打印警告并写入 `--meta-out`，**响应字段不能当作生效质量证据**。
-- **WebP 与透明**：普通素材优先 WebP（`--output-format webp --compression 80-85`）；透明用 `--background transparent --output-format png|webp`，脚本回读 alpha，没有 alpha 就失败关闭，改用纯色幕布 + `chroma_key.py`。
+- **接口与本地规范化**：生成走 `/images/generations`，`--ref` 走 `/images/edits`（模型仍由 `--profile` 决定，不单独绑某个模型）。请求携带 model/quality/complexity/size/background/output_format 与 JPEG/WebP 的 output_compression；当前 CPA 网关可能改写画布尺寸、把 output_format 归为 PNG、不回显 complexity，脚本用 Pillow 严格适配到 `--size`/`--output-format` 并回读校验。网关响应 `quality` 与请求不一致时打印警告并写入 `--meta-out`，**响应字段不能当作生效质量证据**。局部编辑用 `--markup <透明PNG>`（与底图同尺寸、透明 ≥50%、笔迹 ≥0.05%），不暴露 `mask`。
+- **视觉上下文包（生成前必交）**：六槽 = 产品截图 / 品牌资产 / 方向参考 / 草图 / 版式尺寸约束 / 既有方向；缺省要写明缺省。另有三行必写：产品与页面用途、使用场景与背景（须与槽位合同 `background` 一致）、本张素材的三档验收要求。每张参考图必须交代保留 / 借鉴 / 禁止 / 约束，用 `--ref-intent` 逐图注入；**多参考图不写逐图用途即失败关闭**，冲突以靠前者为准；参考图只能是栅格 png/jpeg/webp。看板用 `ref_board.py`，资产规则用 `brand-asset-protocol.md`，不另建机制。
+- **精准编辑优先于重生成**：先 `--markup` 局部修（明确"只改这块、区外保持"）；方向错才带上下文包重生成；已满足区域用确定性合成保留；每次以上一次产物为底图串行链式记录 sha256。**"局部"是近似的**（实测标记区外仍有 6.7% 像素变化），不承诺像素级保持；`/responses` 的会话级多轮上下文未验证，按逐次串行编辑。
+- **编辑质量可量**：改完用 `scripts/edit_quality.py` 对比前后与蒙版，报告区内/区外平均差、变化比例、集中度与越界块；**区外不为零是常态**，但明显漂移必须报告，不能拿"改好了"一句带过。
+- **WebP 与透明**：普通素材优先 WebP（`--output-format webp --compression 80-85`）；透明用 `--background transparent --output-format png|webp`，脚本回读 alpha（完全透明占比、四角与中心、透明像素下无纯白 RGB），没有 alpha 就失败关闭，改用纯色幕布 + `chroma_key.py`；还要合成到目标底色看主体是否可见。
 - **元数据**：`--meta-out <json>` 记录请求（模型/profile/complexity/quality/size/format/compression/background/prompt 指纹/参考图摘要）、响应 usage 与产物 sha256/尺寸/格式；用 `asset_manifest.py register --meta` 写入 manifest，**不得写入 API Key/Token**。
 - **先规划再生成**：阶段 0 先写视觉资产计划（位置/角色/内容职责/来源/尺寸/变体/消费者，见 `references/image-assets.md` §1.5）。GPT 生图是正式设计能力，不是用户点名才考虑；但也不为使用图片而使用图片。计划里没有的图不临时加。
+- **槽位合同先于构图**：生成前按真实容器写槽位合同（容器尺寸/比例/裁切/焦点/安全区/输出像素/透明/图内文字），`scripts/asset_slot.py check` 校验；生成后用真实产物 `preview` 裁到显示尺寸并看中心安全区。`cover` 保留画面不足或放大 >1.05× 判失败——416×900 竖图进 3.23:1 横槽只剩 14.3%，这类错在生成前就该拦下。**禁止"先出好图再塞进页面"**；一个素材撑多个槽位用 `asset_slot` 显式声明复用。
+- **系列风格锁**：同系列（城市/关卡/卡牌/角色）先出锚点并确认，后续每张带锚点 `--ref` + 逐图 `--ref-intent`；规格写进项目 JSON（锚点/色板范围/明度/构图/主体/允许变化/禁止项），批量后用 `scripts/series_check.py` 查漂移与重复，**只重出失败的那几张**。阈值按项目实测包络定，**不设全局色相/亮度硬规则**；统计拦整图漂移，局部小面积错误仍须定点目视。
+- **AI vs 原生路由**：场景插画、复杂背景、艺术主视觉、多参考融合优先 AI；小图标、简单几何、44dp 徽章、精确线条/文字/数字/按钮/数据优先原生矢量或 UI。**同一结构错误重复出现就换路**（重生成/参考约束/`--markup`/VectorDrawable/SVG/原生），不重复同一 prompt 碰运气；路由决定写进 manifest `routing.decision` + `reason`。
 - **艺术方向先定**：正式素材共用一张 art-direction 卡（色板/光照/材质/线宽/构图/禁止项，见 `references/image-generation.md` §3.6）；角色/物体先出 master 再作 `--ref`，保证同一 App 视觉语言一致。
 - **实际集成**：生成物必须进入原型与 `assets/`，登记 `asset-manifest.json`（id/sha256/来源/消费者/变体），并按屏幕比例与裁切验收；**只留下 prompt 或临时图不算完成**。重要文字用真实 UI，不生成进图；不冒充真实产品/品牌/用户照片。
-- **尺寸与格式**：按目标槽位与倍率导出；最终像素与格式由脚本回读校验，不能只信请求参数；透明优先 `--background transparent` 并验证 alpha，网关不支持时用纯色幕布 + 抠图；PNG/WebP/JPEG 按用途选择，记录裁切焦点与暗色变体。
+- **尺寸与格式**：按目标槽位与倍率导出；最终像素与格式由脚本回读校验，不能只信请求参数；透明优先 `--background transparent` 并验证 alpha，网关不支持时用纯色幕布 + 抠图；PNG/WebP/JPEG 按用途选择，记录裁切焦点与暗色变体。`svg`/`gif` 只接受上游真实返回的矢量 XML / 动画 GIF，网关归一成 PNG 时失败关闭——**不改扩展名伪造格式**；本通道 svg 实测不可用、gif 未验证，按结论写明限制而非宣称支持。
 - **先探测再生成**：`--health` 只证明接口可用，**真实出图成功才算通过**；探测失败报告限制，不静默换链路。
 - **提示词默认中文**，图内描述性文字默认中文；用真实参考名替代形容词；不写 `Subject:/Style:/Constraints:` 伪结构；长度看信息密度。
 - **方向图必须给结构骨架 + 不可迁移声明**；氛围图可以只给气质，方向图不行。
@@ -455,6 +462,9 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 | 动效缺失或只有全屏淡入 | 按 `motion-design.md` 补反馈/方向/共享元素；静态截图不能补证，重录 |
 | 减少动态未实现 | 按无障碍缺陷修；不把“关掉所有动效”当作降级完成 |
 | 素材生成了但没进原型 | 视为未完成：接进原型、登记消费者、按真实尺寸验收；只交 prompt 不算 |
+| 裁切后主体没了 / 图被放大糊掉 | 先出图后塞槽位 | 生成前写槽位合同，`asset_slot.py preview` 按真实裁切核对保留比例与放大倍数；不够就重构图，不硬塞 |
+| 系列越出越多张不像一套 | 没有锚点，或后续没逐张带锚点 | 先定锚点、逐张 `--ref` + `--ref-intent`，`series_check.py` 查漂移；只重出失败项，不整批重跑 |
+| 同一结构错误反复出现 | 一直改同一句 prompt | 按 `image-generation.md` §4.8 换路（参考约束/`--markup`/矢量/原生），不重复同一条路 |
 | 视觉深度只靠渐变阴影 | 回 `visual-depth.md` 重建图层与材质逻辑，先灰块结构后工艺 |
 | 状态只有正常态 | 回 `experience-states.md` 补空/加载/错误/转场；不得用“应该没问题”补位 |
 | 事实不确定 | 先查权威来源；查不到问用户，不编造 |
@@ -472,7 +482,7 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 - 原生交接包与等价契约 → `references/design-handoff.md`；HTML 原型守则 → `references/app-prototype.md`；HTML 技术红线 → `references/react-setup.md`
 - **屏幕原型、视觉配重与结构替代 → `references/native-composition.md`**；原生平台语法、密度与反网页套路 → `references/native-platform.md`；**Android 实现深度（测量成本/字体缩放/insets/状态/动效性能/偏差判定） → `references/android-implementation.md`**；动效体系、token 与验证 → `references/motion-design.md`
 - 视觉深度、材质光影与跨页视觉语言 → `references/visual-depth.md`；完整状态、转场与叙事 → `references/experience-states.md`
-- 生图提示词/能力边界/失败归因 → `references/image-generation.md`；**模型能力分层（生成/视觉理解/推理）与归因 → `references/model-capabilities.md`**；素材规划、复用与清单 → `references/image-assets.md`
+- 生图提示词/能力边界/失败归因/槽位合同/系列锁/编辑量测 → `references/image-generation.md`；**模型能力分层（生成/视觉理解/推理）与归因 → `references/model-capabilities.md`**；素材规划、复用与清单 → `references/image-assets.md`；量测脚本 `scripts/asset_slot.py`（槽位裁切）/ `series_check.py`（系列漂移）/ `edit_quality.py`（编辑局部性）
 - App 风格库 → `references/design-styles.md`；产品价值判断 → `references/product-value.md`；文案/反 slop/对比度 → `references/content-guidelines.md`；字体 → `references/typography.md`
 - 组件与交付物 → `references/components-and-output.md`；品牌资产 → `references/brand-asset-protocol.md`；参考板 → `references/design-research.md`；设计上下文 → `references/design-context.md`
 - Tweaks（可选） → `references/tweaks-system.md`；设计哲学 → `references/design-philosophy.md`；宿主映射 → `references/runtime-adapters.md` / `references/zcode-host.md`

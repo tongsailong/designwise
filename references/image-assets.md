@@ -36,6 +36,7 @@
 - **每个槽位先问去掉后信息是否损失**；无损的装饰不进入计划。
 - 同一角色/场景只生成一次，用变体覆盖尺寸/主题；不重复生成相似图。
 - 计划里没有的图像不临时加；确需新增先更新计划与范围。
+- **尺寸列不要只写像素**：按 `image-generation.md` §4.6 落成槽位合同（容器/比例/裁切/焦点/安全区/输出像素/透明/图内文字），生成前用 `asset_slot.py check` 校验。计划阶段就要回答"这张图能不能活过裁切"，而不是生成后再试。
 
 ---
 
@@ -136,6 +137,8 @@
         {"file": "assets/images/<asset-id>-dark.webp", "size": "1080x1920", "crop": "center", "format": "webp", "theme": "dark"}
       ],
       "consumers": ["prototype/index.html", "android:home", "ios:HomeView"],
+      "slot": {"id": "home-hero", "contract": "assets/<project>-slots.json"},
+      "routing": {"decision": "gpt-image", "reason": "复杂夜景场景，需要模型理解城市结构"},
       "crop": {"focus": [0.5, 0.35], "safe_area": "center 60%"},
       "license": "generated-for-project",
       "attribution": null,
@@ -162,6 +165,8 @@
 | `variants` | 尺寸/裁切/格式/主题变体；记录转换方式 |
 | `consumers` | 谁在用；删除/替换前必须核对 |
 | `crop` | 焦点与安全区；CSS `cover` 与原生 `CENTER_CROP` 的差异在此说明 |
+| `slot` | 指向槽位合同：`id` 必填；`contract` 可指向 JSON 文件（须存在）或设计简报片段名；与 `crop` 并存时以合同为准 |
+| `routing` | 为什么走这条路：`decision` ∈ `gpt-image` / `native-vector` / `native-ui` / `deterministic` / `hybrid`，`reason` 必填；AI 反复失败改原生时，理由写清失败现象 |
 | `license` | real-license / generated-for-project / brand-asset / unknown |
 | `status` | temp / final；**temp 不得进交付包** |
 | `visual_identity` | 本批素材依据的产品身份档案：路径、版本（`derived_at`）、本次 Campaign 名、实现了哪几条不变量。**对外素材（商店图/宣传图）必填**；纯内部装饰图可省，省了要在交付说明里写一句理由 |
@@ -177,10 +182,13 @@ python3 scripts/asset_manifest.py register --manifest asset-manifest.json \
   --meta assets/images/<asset-id>.meta.json \
   --prompt-file assets/prompts/<asset-id>.md \
   --crop '{"focus": [0.5, 0.35], "safe_area": "center 60%"}' \
+  --slot '{"id": "home-hero", "contract": "assets/<project>-slots.json"}' \
+  --routing '{"decision": "gpt-image", "reason": "复杂夜景场景"}' \
   --visual-identity '{"file": "docs/design/visual-identity.md", "version": "<derived_at>", "campaign": "<本批次>", "invariants_used": ["I1"]}' \
   --consumer prototype/index.html
 
-# 校验清单：文件存在、sha256 匹配、消费者存在、无 temp 残留、格式一致、无凭据字段
+# 校验清单：文件存在、sha256 匹配、消费者存在、无 temp 残留、格式一致、无凭据字段、
+# 槽位与路由字段合法（routing.decision 越界 / 缺 reason / 指向的 contract 文件不存在均阻断）
 python3 scripts/asset_manifest.py verify --manifest asset-manifest.json
 # 严格模式：生成物缺 model/created_at/prompt_file 也视为错误
 python3 scripts/asset_manifest.py verify --manifest asset-manifest.json --strict-provenance
@@ -205,6 +213,18 @@ python3 scripts/asset_manifest.py verify --manifest asset-manifest.json --strict
 | 格式 | PNG（透明/无损）/ WebP（体积）/ JPEG（照片） | 透明与压缩会改变观感，需复验 |
 | 主题 | 亮/暗两套；或程序化调色 | 暗色不是简单反相 |
 | 状态 | 空/加载/错误占位图 | 占位图也要登记 |
+| 派生 | 确定性后处理：改色、抠图、合成、缩放 | 必须记 `op` / 源文件 sha256 / 影响像素数；**不是一次生成**，不得记为模型产物 |
+
+### 6.1.1 非栅格格式与派生素材（2026-12-12 实测口径）
+
+- **svg**：只在拿到真实矢量 XML 时才算素材（`<svg>` 根、≥1 形状、无 script/foreignObject/外链/内嵌位图）。
+  网关把 svg 请求归一成 PNG 时必须失败关闭——**改扩展名 = 伪造格式**。当前 CPA 通道不支持 svg。
+- **gif**：只认真实动画 GIF（≥2 帧、帧间隔为正、trailer 完整）；单帧 GIF 按静态图处理或拒绝。
+  本仓库尚无真实 GIF 产物证据，文档不得写成已验证。
+- **透明 PNG**：验收看 alpha 分布（完全透明占比、四角/中心采样、透明像素下是否残留纯白 RGB），
+  不看"有没有 alpha 通道"。深底 App 还要把素材实际合成到目标底色上看一眼：近黑主体在深底上会消失。
+- **派生件作交付件时**：manifest 的 `file` 指向实际交付的派生文件，原始生成图放 `variants` 并标 `role=raw-generation`；
+  `provenance` 仍记录生成参数，另加 `derivation`（op、from/to、pixels、source_sha256、log）。
 
 ### 6.2 px 与 dp/sp
 
@@ -229,6 +249,22 @@ python3 scripts/asset_manifest.py verify --manifest asset-manifest.json --strict
 4. **可交付**：manifest 状态为 `final`，消费者存在，变体已导出，无 temp 残留；`provenance.output_format` 与实际文件一致，`verify` 不报告凭据字段。
 
 **不得**：用生成图冒充真实产品/品牌/用户照片；把概念图直接当正式素材；只交 prompt 不交文件；用一张图硬塞到多个语义不同的槽位。
+
+### 6.5 素材验收三档（技术 / 视觉 / 产品契合）
+
+三档分别判定、分别记录；**技术通过 ≠ 视觉通过 ≠ 能进产品**。
+
+| 档 | 查什么 | 工具/证据 |
+|---|---|---|
+| **技术** | 真实格式（不是改扩展名）、尺寸与比例、alpha 与透明边缘、字节数是否超预算、文件是否可解码、是否与既有素材重复、命名、sha256 | `zcode_image.py` 回读、`asset_manifest.py verify`、`series_check.py` 重复检测；事实类证据 |
+| **视觉** | 主体是否清晰可辨、槽位裁切后构图是否成立、有无图内文字/水印/伪控件、色板是否属于本系列、有无多余元素、有无生成缺陷、缩略尺寸下是否可读 | `asset_slot.py preview` 的真实裁切图 + `series_check.py` 指标 + **人看**；必须有真实预览 |
+| **产品契合** | 在真实深浅底色上是否可见、放进真实容器（不是设计稿）是否成立、与原生文字/组件并排是否协调、体积与加载是否可接受 | 真实页面/真机截图；合成到实际底色的预览；包体积检查 |
+
+规则：
+- **自动指标不能单独判 PASS**：技术档可以脚本全过，视觉档必须在真实裁切/缩略图上人看；只有两档都过、产品契合有真实页面证据，才算素材通过。
+- 生成缺陷（多指、错透视、断裂线条、文字糊）按视觉档缺陷处理，不靠"看起来还行"放行。
+- 验收记录绑定真实文件 sha256 与预览图路径；**没有真实预览就写 NOT VERIFIED**，不拿源图想象裁切结果。
+- 同一素材用于多个槽位时，每个槽位各自验收裁切与底色，不能用一个槽位的 PASS 覆盖另一个。
 
 ---
 
@@ -268,6 +304,9 @@ python3 scripts/asset_manifest.py verify --manifest asset-manifest.json --strict
 | 两个产品的素材像同一家的 | 没读身份档案，方向卡跨项目复用 | 回 `visual-identity.md` 各推一份；结构层至少两项不同，不靠换色 |
 | 原生裁切丢主体 | 只按 CSS cover 居中 | 记录焦点/安全区，逐端核对 |
 | 暗色模式素材发灰 | 简单反相 | 单独生成/调色并复验 |
+| 缩略图里主体只剩一块色 | 只按大图验收，没做槽位裁切 | `asset_slot.py preview` 看中心 1:1；主体不成立就重构图 |
+| 技术全过但页面里很突兀 | 只做了技术验收 | 补视觉档与产品契合档：真实底色合成、真实容器并排 |
+| 同一结构错误生成多次 | 没做路由判断 | 按 `image-generation.md` §4.8 换路，登记 `routing.reason` |
 | 交付包混入 temp 图 | 没跑清单校验 | `status=temp` 阻断交付 |
 
 ---

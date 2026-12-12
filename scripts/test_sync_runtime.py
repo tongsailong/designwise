@@ -236,6 +236,18 @@ class SyncExclusionContractTests(unittest.TestCase):
             m = self.mod.manifest(src)
             self.assertEqual([k for k in m if k.startswith(".copilot-tasks/")], [])
 
+    def test_copilot_sol_dir_is_excluded(self):
+        """`.copilot-sol/` 是 SOL 咨询/评审证据，属本地产物，不得随分发。"""
+        self.assertTrue(self.mod.skip_dir(".copilot-sol"))
+        with tempfile.TemporaryDirectory(prefix="sync_copilot_sol_") as tmp:
+            src = os.path.join(tmp, "src")
+            write_file(src, "SKILL.md", "---\nname: designwise\n---\n")
+            write_file(src, "scripts/check-motion.py", "print(1)\n")
+            write_file(src, ".copilot-sol/20261212T085410Z-consult-1.json", "{}\n")
+            write_file(src, ".copilot-sol/journal/abc.json", "{}\n")
+            m = self.mod.manifest(src)
+            self.assertEqual([k for k in m if k.startswith(".copilot-sol/")], [])
+
     def test_host_workspace_dir_is_excluded(self):
         """`.zcode/` 是宿主工作区（会话计划/命令/本地 skill），不得随分发。"""
         self.assertTrue(self.mod.skip_dir(".zcode"))

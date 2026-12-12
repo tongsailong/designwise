@@ -185,8 +185,8 @@ Prompt 的有效信息 ≠ 字数。决定质量的是**单字承载的设计决
 | `quality` | `auto` / `low` / `medium` / `high` / `xhigh` / `max` | 渲染细节、纹理、小字；**不是规划算力** |
 | `size` | `auto` / `1024x1024` / `1536x1024` / `1024x1536` / 自定义 | 自定义宽高为 16 的倍数，比例 1:3–3:1 |
 | `background` | `auto` / `opaque` / `transparent` | PNG/WebP 透明必须回读 alpha |
-| `output_format` | `png` / `jpeg` / `webp`（上游生成也支持 `svg` / `gif`） | 仅 JPEG/WebP 支持 `output_compression`；**本仓库脚本只落 png/jpeg/webp** |
-| `markup` | edits 的透明叠加层 | 与 `mask` / `prompt_rewriter` 互斥；**本仓库脚本未暴露这些参数**，需要透明叠加时用 `--ref` + 纯色幕布 + `chroma_key.py` |
+| `output_format` | `png` / `jpeg` / `webp`；上游宣称支持 `svg` / `gif` | 仅 JPEG/WebP 支持 `output_compression`。脚本接受 `svg`/`gif`，但**只认上游真正返回的矢量 XML / 动画 GIF**；网关归一成 PNG 时失败关闭，不改名、不伪造 |
+| `markup` | edits 的透明叠加层 | 与 `mask` / `prompt_rewriter` 互斥；脚本已暴露 `--markup`，要求透明 PNG、与底图同尺寸、笔迹占比达标 |
 
 **DesignWise 路由**：profile 表（`final` / `premium` / `max` / `explore` / `draft`）**只在 `SKILL.md` §6.1 维护**，本文不复述；两者冲突时以 `SKILL.md` 为准。
 
@@ -204,6 +204,193 @@ Prompt 的有效信息 ≠ 字数。决定质量的是**单字承载的设计决
 - **background transparent**：可能可用也可能不稳定；脚本回读 alpha，没有 alpha 就失败关闭，不假定透明底成功。
 - **安全系统**：含在世艺术家/品牌风格模仿的 prompt 可能被 `moderation_blocked`。改用结构性描述、媒介与色板约束；**不上诉、不绕过、不换账户**。
 - **不静默降级**：模型失败、2.6 缺失或参数不被接受时，报告原因与实际模型；不自动切回旧模型或其他 Provider。
+
+### 4.3 视觉上下文包（生成前必交的一包）
+
+GPT Image 的产出由「文字约束 + 参考图像素」共同决定。生成前把下面六槽整理成**轻量包**（缺省要写明缺省，不靠模型补）：
+
+| 槽 | 内容 | 缺省时怎么办 |
+|---|---|---|
+| S1 产品截图 | 现有真实页面（结构、层级、真实文案） | 没有就明说"按文字理解"，不让模型猜品牌 |
+| S2 品牌资产 | 官方 logo、色板、字体、既有图标 | 用真实截图代替；仍无则只写字面色值 |
+| S3 方向参考 | 想借的构图/插画语言 | 允许缺省，用文字锚点（如"数据克制的运动 App + 国际主义版式"） |
+| S4 草图 | 手绘或线框 | 允许缺省，用可数骨架代替 |
+| S5 版式与尺寸约束 | 画幅、留白、安全边距、线宽 | **不可缺省**：写进 prompt 的比例与边距 |
+| S6 既有方向 | 已存在且必须延续的设计决定 | 从真实截图或 design brief 里摘 |
+
+六槽之外，包内还有**三行必写**（写在同一份简报里，不占槽位）：
+
+- **产品与页面用途**：这张素材落在哪个页面、承担什么叙事或信息角色——决定构图要承载什么，
+  而不是"一张好看的城市图"。
+- **使用场景与背景**：深色还是浅色页面、是否叠原生文字/组件、显示环境亮度；必须与槽位合同的
+  `background` 字段一致，不能一边写浅色一边出深底图。
+- **素材验收要求**：本张素材按技术 / 视觉 / 产品适配三档各自要满足什么（判据见
+  `image-assets.md` §6.5），生成前写清，避免出图后再临时补标准。
+
+**每张参考图必须交代四件事**：保留（keep）/ 借鉴（borrow）/ 禁止（avoid，也可写 `forbid`）/ 约束（constraint）。
+用 `--ref-intent "keep=…"`（可重复，按参考图顺序）注入；脚本把它们写成 prompt 里的
+「参考图角色」块，并记入 `*.meta.json` 的 `request.refs[].intent` 与 `ref_intent_block_sha256`。
+**多参考图不写逐图用途 = 发请求前失败关闭**；参考图之间冲突时以更靠前者为准。
+参考图必须是栅格 png/jpeg/webp；svg/gif 不能作参考图。
+
+机制不新建：看板用 `ref_board.py`，资产规则用 `brand-asset-protocol.md`，意图用设计简报。
+
+### 4.4 精准编辑（改图优先于重生成）
+
+- **接口**：`/images/edits`，底图与蒙版都以 data URL 传；蒙版走 `--markup`（透明 PNG，
+  与底图同尺寸，红框/笔迹圈出要改的区域，透明 ≥50%、笔迹 ≥0.05%）。脚本校验后才发请求。
+- **决策顺序**：① 局部修（markup + 明确"只改这一块、区外保持"）；② 方向错才重生成，
+  且重生成必须带上下文包；③ 已满足区域用确定性合成保留（叠图/裁切/改色），不再花一次调用；
+  ④ 每次编辑以上一次产物为底图，链式记录 sha256。
+- **"局部"是近似的**：2026-12-12 实测（864×1536，标记区占 11.46%）标记区内平均绝对差 10.23/255、
+  变化像素 17.3%，区外 4.16/255、6.7%——改动确实向标记区集中（约 2.5 倍），但模型仍整图重绘。
+  所以：**不要承诺像素级保持**；需要逐像素不变的部分用确定性合成，不靠模型。改完用 §4.9 的
+  `edit_quality.py` 量化区内/区外差异，不靠目测下结论。
+- **多轮上下文**：`previous_response_id` / Responses API 的 image_generation 多轮在网关上
+  **未验证**（未知模型在该路由返回 400）；当前按**逐次串行编辑**使用，文档不得声称有会话级上下文。
+
+### 4.5 多格式边界（svg / gif / 透明）
+
+- `png` / `jpeg` / `webp`：由本地 Pillow 规范化并回读校验，可靠。
+- `svg`：只接受上游真正返回的矢量 XML（`<svg>` 根、≥1 个形状元素、无 `script`/`foreignObject`/
+  外链与内嵌位图）；网关把请求归一成 PNG 时**失败关闭**，不改名。
+  2026-12-12 实测：该 CPA 通道 `output_format=svg` 返回 PNG → SVG **在本通道不可用**。
+- `gif`：只接受真实动画 GIF（≥2 帧、帧间隔为正、完整 trailer）；单帧或非 GIF 失败关闭。
+  该项**尚未取得真实产物证据**（额度耗尽），脚本逻辑有单测，但文档不得写成"已验证"。
+- 透明：`--background transparent` + 回读 alpha；验收看 alpha 分布（完全透明占比、四角与中心采样、
+  透明像素下是否残留纯白 RGB），不只看"有没有 alpha 通道"。
+- 任何情况下都**不得改扩展名伪造格式**；格式结论必须绑定真实产物与 sha256。
+
+### 4.6 槽位合同（生成前先定容器，别先出图再塞）
+
+**顺序不可颠倒**：容器尺寸 → 比例 → 裁切 → 安全区 → 输出像素 → 生成。先做一张好看的图再往页面里塞，
+等于把裁切失败留到最后一刻。
+
+2026-12-12 环球页实测：416×900 的竖版旧封面进 336×104dp（≈3.23:1）横槽，`cover` 后只保留源画面
+**14.3%**，还需放大 **2.42×**——主体早已被裁掉；同一页改用 1536×512 后保留 92.8% 且无需放大。
+这类失败在生成前就能算出，不必花一次调用再靠肉眼发现。
+
+**合同字段**（一个 JSON、`slots` 数组；完整示例见
+`design-demos/journey-night-regression-2026-12-12/slot-contract.json`）：
+
+| 字段 | 必填 | 含义 |
+|---|---|---|
+| `id` | ✓ | 槽位名；manifest 的 `slot.id` 引用它 |
+| `purpose` | ✓ | 这个位置让用户看到什么（不是"放一张图"） |
+| `container` | ✓ | `{w,h,unit,scale}`：真实容器尺寸；dp/pt 时 `scale` 默认 3 |
+| `output` | ✓ | `{width,height,format,max_bytes}`：实际导出像素与格式 |
+| `crop` | ✓ | `cover` / `contain` / `stretch` |
+| `focus` | ✓ | `[x,y]`（0..1），裁切中心 |
+| `background` | ✓ | `dark` / `light` / `both` / `any`：最终底色 |
+| `transparent` | ✓ | 是否要 alpha；true 时 format 只能是 png/webp |
+| `allow_text` / `allow_decoration` | ✓ | 图内是否允许文字/装饰 |
+| `safe_area` / `subject_position` |  | 主体必须活下来的区域（如"中心 1:1"）与主体位置 |
+| `min_retained` |  | 覆盖裁切后至少保留多少源画面（默认 0.5） |
+| `asset_slot` |  | 复用别的槽位素材（如 52dp 缩略图取封面中心）；复用时不再要求输出比例等于本槽 |
+
+规则：
+- 输出比例与容器比例默认容差 25%；`cover`/`stretch` 超差按错误（会裁掉或拉伸构图），`contain` 超差按警告（会留边）。
+- 槽位合同先写，manifest 再引用：`asset_manifest.py register --slot '{"id": "current-cover", "contract": "assets/<project>-slots.json"}'`。
+
+```bash
+# 生成前：只校验合同本身
+python3 scripts/asset_slot.py check --slots assets/<project>-slots.json
+# 生成后：用真实产物按合同裁切，输出显示尺寸预览 + 中心 1:1 安全区预览
+python3 scripts/asset_slot.py preview --slots assets/<project>-slots.json \
+  --file assets/images/<anchor>.webp --out-dir build/slot-preview --json build/slot-preview.json
+```
+
+- `preview` 报告：保留比例、宽/高保留、裁切框、放大倍数、中心 1:1 灰度标准差。保留低于下限、放大超过
+  1.05×、声明透明却无 alpha 都判失败。
+- 它只给几何事实与真实裁切图；**主体是否有辨识度仍要人看 `slot-*.png` / `center-*.png`**。
+- 退出码 0/1/2（通过/不通过/用法错误）；`--advisory` 只报告、不改退出码。
+- 一个素材撑多个语义不同的槽位时，用 `asset_slot` 显式声明复用关系；**不要给每个槽位各生成一张近乎一样的图**。
+
+### 4.7 系列风格锁（一张锚点，逐张带参考）
+
+多张图属于同一系列（城市、关卡、卡牌、角色）时：**先出一张锚点，确认后再批量**；后续每张都带锚点作
+`--ref`，并逐张写 `--ref-intent`（保留什么、允许变什么）。没有锚点的首批图最容易一起漂。
+
+**系列规格**（项目自定，写成 JSON）：
+
+| 部分 | 内容 |
+|---|---|
+| 锚点 | 哪张是 anchor、允许的最大色相 L1 与 mean 偏差 |
+| 风格描述 | 媒介、笔触、线宽、材质、光照方向 |
+| 色板范围 | 允许色相区间、冷/暖占比上限、最强色相桶 |
+| 明度 | mean 区间、暗部下限、亮部上限 |
+| 构图规则 | 视角、主体位置、地平线、留白 |
+| 主体处理 | 地标/角色的画法与可辨识要求 |
+| 允许变化 | 哪些维度可以随对象变（不要求逐像素同构） |
+| 禁止项 | 照片/3D/CG、霓虹、光斑、图内文字等 |
+
+**质量检查分两层**：
+- 可复算（`scripts/series_check.py`）：色相桶分布、mean、dark/bright 占比、冷色相占比、与锚点的色相 L1
+  与 mean 差、重复素材（sha256 相同或 32×32 灰度 MAE 过低）。
+- 必须目视：主体是否为该对象且可辨、是否出现图内文字/水印/伪控件、缩略图裁中后主体是否还在。
+
+```bash
+python3 scripts/series_check.py --spec assets/<project>-series.json \
+  --anchor assets/images/<anchor>.webp --json build/series.json \
+  assets/images/*-night.webp
+```
+
+- **阈值按项目实测包络定，不设全局色相/亮度硬规则**。环球页交付包络为 `mean 52.0–73.3`、
+  `dark(<60) 53.4%–77.2%`、`bright(>200) 0.9%–4.9%`、`cool ≤27.0%`、最强色相桶恒为青绿桶 5；
+  没有锚点的首批两张（伦敦 mean 116.1 / 冷色 83.6%，东京 107.9 / 63.7%）被这条线直接拦下。
+- **漂移只修失败的那几张**：把失败项连同锚点重出，不整批重来；整批重跑既贵又引入新的不一致。
+- 量化指标拦的是整图漂移；**小面积局部错误（如雨棚被改成蓝白条纹）色相统计几乎看不见**，必须定点放大目视。
+- 退出码 0/1/2；`--advisory` 只报告。
+
+### 4.8 AI 生成 vs 原生绘制（同一结构错误重复就换路）
+
+**优先 AI**：场景插画、品牌探索、复杂背景、艺术主视觉、多参考融合、需要模型理解语义的可编辑图。
+**优先原生/确定性**：小图标、简单几何、44dp 纪念章、精确线条/描边、准确文字、数字/进度/按钮/数据、
+像素对齐的 UI 元素。
+
+**判定不看"能不能画出来"，看"错了能不能稳定修对"**：同一结构错误连续出现（比例、圆环、文字、描边），
+不要再改 prompt 重复同一条路，换路：
+
+| 换法 | 适用 |
+|---|---|
+| 重生成 + 更强结构约束 | 结构表达不清，但有明确可数的骨架 |
+| 加参考图 + 逐图意图 | 风格/比例对、细节漂 |
+| `--markup` 局部编辑 | 只错一块，其余已满足 |
+| Android VectorDrawable / SVG | 几何、图标、徽章、精确线宽 |
+| 确定性合成（裁切/叠图/改色） | 已有合格素材，只差组合 |
+| 原生 UI 组件 | 文字、数字、按钮、进度 |
+
+2026-12-12 实测：44dp 巴黎纪念章 3 次 AI 生成都是「金色实物奖牌 + 图内文字」，`background=transparent`
+返回 0% 透明像素；改原生 `ic_journey_medal_paris.xml` 后一次通过。**路由决定要写进 manifest**：
+`routing.decision` ∈ `gpt-image|native-vector|native-ui|deterministic|hybrid` + `reason`，
+`asset_manifest.py verify` 会校验。
+
+### 4.9 编辑质量量测（改完要证明改动是局部的）
+
+精准编辑的流程固定为：确认源图 → 标区域 → 写清目标与保留项 → 真实编辑 → 前后对比 → 判局部性与质量。
+
+```bash
+python3 scripts/edit_quality.py --before old.webp --after new.webp \
+  --markup markup.png --spec assets/<project>-edit-quality.json --json build/edit.json
+```
+
+报告的量：
+
+| 指标 | 含义 |
+|---|---|
+| `marked_ratio` | 标记区占全图比例 |
+| `mean_abs_diff_marked` / `_unmarked` | 区内/区外平均绝对差（0–255） |
+| `changed_ratio_marked` / `_unmarked` | 区内/区外变化像素比例 |
+| `concentration` | 区内差 ÷ 区外差；>1 表示改动向标记区集中 |
+| `coarse_mae_32` | 32×32 灰度 MAE，判断整体构图是否被重画 |
+| `top_change_blocks` | 8×8 块差异最大的三块，定位越界改动 |
+| `pixel_exact` | 是否逐像素没变（完全没改 → 失败） |
+
+- 东京雨棚实测（标记区占 6.93%）：区内 22.45、区外 9.42、集中度 2.38。**区外不为零是常态**：
+  模型整图重绘，不是局部贴图。
+- 规格可设 `min_concentration` / `max_unmarked_mad` / `min_marked_mad`，由项目自定。
+- **永远不声称像素级保持**；区外明显漂移要如实报告（`top_change_blocks` + 目视裁切）。
+- 完全没改动（`pixel_exact`）判失败：说明编辑没生效，不是"保持得好"。
 
 ---
 
@@ -223,8 +410,9 @@ Prompt 的有效信息 ≠ 字数。决定质量的是**单字承载的设计决
    ```
    精品把 `--profile final` 换成 `--profile premium`（xhigh）或 `max`；快速探索用
    `--profile explore`（Flare / medium / medium），低成本验证用 `draft`。需要参考图时加
-   `--ref <真实参考图>`，走 `/images/edits`。需要精确像素/格式时不要省略 `--size` 与
-   `--output-format`，两者都由本地 Pillow 回读校验。
+   `--ref <真实参考图>`，走 `/images/edits`；**两张及以上参考图必须逐张加 `--ref-intent`**
+   （保留/借鉴/禁止/约束）。只改既有图的局部时，先做透明蒙版再 `--markup <png>`，不改走重生成。
+   需要精确像素/格式时不要省略 `--size` 与 `--output-format`，两者都由本地 Pillow 回读校验。
 6. **验收**：尺寸/比例、中文准确性、关键信息在安全区、设计史细节真实、无伪控件/伪 chrome、与选定方向一致；同时核对 `--meta-out` 的 model/profile/complexity/quality 与最终文件格式是否一致。**逐项核对 prompt 里的封闭事实清单**：城市/地名、数字、名称、状态、控件、品牌元素都必须在清单内；出现清单外实体（错城市、报纸报头、真实 OS chrome、假按钮）即不通过，重生成或裁掉，不带着编造事实进原型。
 7. **登记**：用 `asset_manifest.py register --meta <meta.json>` 写入 `asset-manifest.json`（模型、参数、尺寸、格式、prompt 指纹、参考图、sha256、消费者）。
 
@@ -368,6 +556,9 @@ python3 scripts/chroma_key.py in.png out.png [tol_low=62] [tol_high=110] [erode=
 | 模型不支持 | 不自动换模型；显式选择现场支持清单内的 2.6 型号，并记录原因 |
 | 尺寸不对 | `--size` 只是请求；网关可能近似或改写，最终用 `--fit` 与回读校验 |
 | 输出格式被归一（如 WebP→PNG） | 本地 Pillow 转换到 `--output-format`，metadata 记录 `source_format` |
+| 请求 svg/gif 却返回 PNG | 通道不支持该格式；脚本失败关闭，不改名、不伪造。报告限制并改用栅格，或在真正支持的通道上重试（需授权） |
+| 编辑后整图有细微变化 | 模型是整图重绘，标记区只是权重更高的引导；区外要逐像素不变就必须用确定性合成 |
+| 请求 `output_format` 非法值 | 网关可能照单全收并回真实图（实测 `bmp` → 200 + PNG），**别用探测当免费调用**；先用 `--health` 与文档核对 |
 | 响应 quality 与请求不一致 | 记录请求与响应；以实际产物和视觉验收为准，不把响应字段当生效证据 |
 | 生成成功但文件损坏 | 魔数/完整性校验失败；重出该张，不拼接 |
 | 透明底不稳 / 无 alpha | 脚本失败关闭；改用纯色幕布 + `chroma_key.py` |

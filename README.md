@@ -88,6 +88,10 @@ npx skills add tongsailong/designwise
 - **先规划，再生成**：阶段 0 列出视觉资产计划（页面/弹层/状态 × 角色 × 内容职责 × 来源 × 尺寸/裁切 × 变体 × 消费者）。GPT 生成是正式设计能力，不是用户点名才考虑；但也不为使用图片而使用图片，装饰图默认不生成。
 - **按任务选档**：Sunburst 做正式素材与精细编辑，Flare 做快速探索；正式默认 high/high，核心主题插画才升 xhigh/max。`complexity` 控制渲染前规划、`quality` 控制渲染细节，两者不混用；失败不静默回退旧模型。
 - **统一艺术方向**：正式素材共用一张 art-direction 卡（色板/光照/材质/线宽/构图/禁止项）；角色/物体先出 master 再作 `--ref`，同一 App 保持统一美术风格。
+- **槽位合同先于构图**：生成前按真实容器写清比例/裁切/焦点/安全区/输出像素/透明，`scripts/asset_slot.py` 校验合同并在生成后用真实产物裁到显示尺寸、导出中心安全区预览；裁切保留不足或放大过大会直接判失败，避免"好看的图塞不进页面"。
+- **系列风格锁**：同系列先出锚点、确认后再批量，后续每张带锚点作参考图；批量后用 `scripts/series_check.py` 按项目自定规格查色板漂移、明度、色相签名与重复，只重出失败项。阈值来自项目实测，不设全局色相/亮度硬规则。
+- **AI 与原生分流**：场景插画、复杂背景用生成；小图标、44dp 徽章、精确线条与文字用原生矢量或 UI。同一结构错误重复出现就换路（参考约束 / 局部编辑 / VectorDrawable / 原生），并把路由与理由写进清单。
+- **编辑质量可量**：局部编辑后用 `scripts/edit_quality.py` 对比前后与蒙版，报告区内/区外差异、集中度与越界块；不承诺像素级保持，区外漂移如实报告。
 - **贯穿全程**：方向概念图（阶段 1）→ 原型补齐视觉（阶段 2）→ 空态/引导/纹理/完成态等专属素材（阶段 3）。三处保持同一视觉语言、参考图、尺寸与裁切规则。
 - **生成必须进入设计**：文件放进 `assets/` 并被原型真实引用，登记 `asset-manifest.json`；按真实屏幕比例与裁切验收。**只留下 prompt 或临时图不算完成**；重要文字用真实 UI，不生成进图；不冒充真实产品/品牌/用户照片。
 - **先复用，再生成**：查 `asset-manifest.json`、项目已有素材、已登记的概念图与原型资产；能复用就不重新生成，不为微小差异重复生图。
@@ -173,7 +177,7 @@ git clone https://github.com/tongsailong/designwise.git ~/.claude/skills/designw
 | 依赖 | 用途 |
 |---|---|
 | Node.js ≥22 + Chrome/Chromium | `scripts/check-ui.mjs`（结构/溢出/图片/对比度/触控/字号采集，`--shot` 截图、`--click/--expect` 交互断言（要求可观察状态变化）、`--record` 连续帧、`--structure` 只报卡片/全宽按钮/重复动作/首屏图片占比/固定栏等结构事实（不改退出码），`--ledger-*` 外观账本；无 npm 依赖） |
-| Python 3 | `scripts/zcode_image.py`（真实生图）、`scripts/check-contrast.py`、`scripts/asset_manifest.py`、`scripts/check-deliverables.py`（产物与 `coverage.json` 一致性只读自检）、`scripts/direction_divergence.py`（方向差异实测）、`scripts/prompt_lint.py`（提示词可执行性自检，advisory）、`scripts/check-android-layout.py`（Android 布局 XML 高风险结构，advisory）、`scripts/icon_check.py`（图标六档导出与事实）、`scripts/benchmark_packet.py`（匿名 A/B 评审包）、`scripts/ref_board.py`（参考板，需 Chrome）、`scripts/extract_grid.py` / `contact_sheet.py` / `chroma_key.py`（图片处理）、`scripts/check-skill.py`；Pillow（图片读写，可选但推荐；`extract_grid.py` / `design_measure.py` 另需 numpy） |
+| Python 3 | `scripts/zcode_image.py`（真实生图）、`scripts/asset_slot.py`（槽位合同校验与真实裁切预览）、`scripts/series_check.py`（系列风格漂移与重复）、`scripts/edit_quality.py`（编辑局部性量测）、`scripts/check-contrast.py`、`scripts/asset_manifest.py`、`scripts/check-deliverables.py`（产物与 `coverage.json` 一致性只读自检）、`scripts/direction_divergence.py`（方向差异实测）、`scripts/prompt_lint.py`（提示词可执行性自检，advisory）、`scripts/check-android-layout.py`（Android 布局 XML 高风险结构，advisory）、`scripts/icon_check.py`（图标六档导出与事实）、`scripts/benchmark_packet.py`（匿名 A/B 评审包）、`scripts/ref_board.py`（参考板，需 Chrome）、`scripts/extract_grid.py` / `contact_sheet.py` / `chroma_key.py`（图片处理）、`scripts/check-skill.py`；Pillow（图片读写，可选但推荐；`extract_grid.py` / `design_measure.py` 另需 numpy） |
 | Android SDK / Xcode | 原生构建；真机装包只走宿主授权的安装入口（见 [SECURITY.md](SECURITY.md)） |
 
 **生图凭据**：`ZCODE_CPA_BASE_URL` / `ZCODE_CPA_API_KEY`，或本机 `~/.zcode/v2/provider_config.json`。不随仓库分发，不写入产物。
