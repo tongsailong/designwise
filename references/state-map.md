@@ -75,6 +75,16 @@
 4. 查不到就标 `ASSUMPTION` 并说明影响；不要让假设悄悄变成界面文案。
 5. 不从截图反推业务规则：截图只能证明"长什么样"，不能证明"为什么这样算"。
 
+### 3.2 组合状态记录（条件性）
+
+页面存在可独立变化的状态维度（已有结果 × 当前采集/权限/离线/更新能力），且组合会改变主任务答案时，在原条目的「状态集合」里补一个**真实高风险组合**，写清三件事；不另建状态机、第二张表或第二套验收账本：
+
+1. **必须保留的主任务答案**：例如「今日已有 6,632 步 + 当前采集受阻」时，仍保留已记录步数与距目标 368 步；
+2. **阻断的作用范围**：说明是「现在没有继续采集」而不是「今天没有记录」；
+3. **可用动作**：按已确认的阻断原因给等待自动恢复 / 重试 / 去授权中的一个，不猜未确认的恢复承诺。
+
+组合记录沿用本项原有 `coverage` 证据，不新增必填大表；数据有效性、权限路径或恢复条件没有出处时标 `ASSUMPTION` / 待确认并写影响，不自行选择业务规则。评审时按 `critique-guide.md`「组合状态走查」核对。
+
 ---
 
 ## 4. 状态枚举库（按需取，不强制全填）
@@ -138,14 +148,23 @@
 {
   "schema": "designwise-coverage/v1",
   "scales": ["1.0", "1.3", "1.6", "2.0"],
+  "build": {"id": "apk:sha256:<64hex>", "note": "本版结论绑定的被测构建"},
+  "conclusion": "partial",
   "items": [
     {
       "id": "P3", "kind": "page", "title": "今日",
-      "prototype": "rendered", "screens": ["p1-today", "p6-today-1.6"],
+      "prototype": "rendered", "screens": ["p3-today-1.0", "p3-today-1.6"],
       "scales_rendered": ["1.0", "1.6"],
       "review": "reviewed",
       "native": "done",
       "device": {"1.0": "pass", "1.3": "not-tested", "1.6": "pass", "2.0": "not-tested"},
+      "evidence": [
+        {"kind": "render", "path": "prototype/screenshots/p3-today-1.0.png", "note": "1.0 评审截图"},
+        {"kind": "render", "path": "prototype/screenshots/p3-today-1.6.png", "note": "1.6 评审截图"},
+        {"kind": "device", "path": "verification/p3-device-1.0.png", "scale": "1.0", "note": "真机 1.0"},
+        {"kind": "device", "path": "verification/p3-device-1.6.png", "scale": "1.6", "note": "真机 1.6"}
+      ],
+      "proof": ["render", "device"],
       "notes": "1.3/2.0 未测：设备只支持 1.0/1.6 两档"
     },
     {
@@ -176,6 +195,10 @@
 | `review` | `reviewed` / `not-reviewed` / `not-applicable` |
 | `native` | `todo` / `done` / `not-applicable` |
 | `device.<scale>` | `pass` / `fail` / `not-tested` / `not-applicable` |
+| `evidence[].kind` | `render` / `action` / `reach` / `device` / `native` |
+| `evidence[].scale` | `device` 证据必填：它证明的档位（多档 pass 各需一条，不能共用） |
+| `proof[]`（可选） | 声明本项结论依赖的证明类型；**只描述已声明的证明，不等于「未声明的证明无需做」**——交互/设备/可达性是否必测由任务范围决定，由设计评审判断，不由本字段豁免 |
+| `conclusion`（顶层） | `pass` / `partial` / `blocked` |
 
 约束：
 
@@ -184,8 +207,11 @@
 - `not-tested` / `fail` 必须有 `notes` 说明缺什么条件或怎么修。
 - `scales_rendered` 是实际渲染过的档位，不是打算渲染的档位；`rendered` 项至少记录一档，高风险结构必须包含最大档。
 - **地图与 coverage 的 id 集合必须一致**；不得新增未登记的 id，也不得让已登记 id 消失。
-- **阶段 6 自洽**：`native` 不得仍为 `todo`；`native: done` 必须有非空 `device`；`device` 全为 `not-tested` 只能支撑 `PARTIAL`（口径见 `SKILL.md` §6.3）。
-- 文件由 `scripts/check-deliverables.py` 校验结构、枚举与 id 集合；**结构合法不等于覆盖合理**，语义仍由设计判断。
+- **阶段 6 自洽**：`native` 不得仍为 `todo`；`native: done` 必须有非空 `device`；**适用档位**（除 `not-applicable` 外）没有一档 `pass` 时只能支撑 `PARTIAL`；**`device` 出现任一 `not-applicable` 档就必须有 `notes` 说明该档（或共同的）适用性依据**，另一档 `pass` 不能代替该理由，否则可把未测改写成 N/A 绕过汇总；N/A 不能算已验收（口径见 `SKILL.md` §6.3）。
+- **证据绑定（阶段 5 起必填 `build.id`）**：`build.id` 是被测产物标识（APK sha256 / 构建号 / 提交）；标 `reviewed` 或 `native: done` 的项必须给 `evidence`，每条含 `kind`、**真实存在的文件** `path`（相对任务目录或绝对路径；目录不算）与 `scale`（仅 `device` 必填，写它证明的档位）。阶段 5 放宽的只是这两类项的**最低证据存在性**；`device`/`native` 类型证据从阶段 6 起要求，但只要某档 `device` 记 `pass`（任何阶段），就必须有同档 `kind: device` 证据，一条证据只算它标注的那一档，`scale` 必须在本项 `device` 里声明过，同一文件不能声明为两个档位（跨 item 共用同档截图允许）；声明了 `proof` 的，每类证明都要有对应 kind 的证据。**静态 `render` 不能替代 `action`（点击后状态变化），布局 pass 不能替代 `reach` 或原生交互证据。**
+- **汇总结论（阶段 6 必填）**：`conclusion: pass` 不得与 `open` 缺陷、设备 `fail`、`native` 未完成、**范围内有 `not-tested` 档位**、**适用设备档位没有一档 `pass`** 同时成立；`partial` / `blocked` 如实写。`not-tested` 是"本版没验"、`not-applicable` 是"范围外"，两者都不支撑 `pass`。索引结构合法只证明记录自洽，不等于设计验收成立。
+- **缺陷状态**：`open` / `fixed` / `accepted-risk` / `invalid`。`invalid` 表示**有反证证明问题不成立、未改代码**，必须写 `evidence` 与 `reason`；仅一次未复现不算 `invalid`，仍记 `open` 并在 `notes` 写复现条件。
+- 文件由 `scripts/check-deliverables.py` 校验结构、枚举、证据存在性与汇总结论；**结构合法不等于覆盖合理**，语义仍由设计判断。
 
 ---
 

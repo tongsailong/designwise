@@ -14,6 +14,10 @@ README「装上就能用」一节已经警告过：只同步 SKILL.md 的旧版 
 
 退出码：0 = 通过（无 error）；1 = 有 error（缺文件 / 悬空引用）。
 warning 不影响退出码（如 demos 下按 .gitignore 由 Releases 分发的大视频）。
+
+表格列数检查的目标是**本仓库书写约定**（行内代码跨度内的竖线不算分隔符，见
+`split_table_row`），不是 GFM 渲染一致性保证；需要 GitHub 等渲染器也一致时，
+仍按 GFM 转义单元格里的竖线。
 """
 
 import argparse
@@ -213,6 +217,106 @@ def check_references(root: str):
     return errors, warnings, referenced
 
 
+def split_table_row(line: str):
+    """按未转义的 `|` 切分表格行；行内代码里的竖线与 `\\|` 不算分隔符。
+
+    支持的 Markdown 方言限于本仓库写法：单/多反引号代码跨度（由同长度反引号闭合）、
+    `\\|` 转义。HTML 注释里的竖线、嵌套列表内的表格、非 GFM 扩展表格不在扫描范围内——
+    本检查的目标是拦住「编辑时少一列」这类静默丢格，不宣称覆盖全部渲染器语义。
+    """
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|") and not s.endswith("\\|"):
+        s = s[:-1]
+    cells, buf, ticks, i = [], [], 0, 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "\\" and i + 1 < len(s) and s[i + 1] == "|":
+            buf.append("|")
+            i += 2
+            continue
+        if ch == "`":
+            n = 1
+            while i + n < len(s) and s[i + n] == "`":
+                n += 1
+            if ticks == 0:
+                ticks = n          # 进入 n 个反引号开启的代码跨度
+            elif ticks == n:
+                ticks = 0          # 只有同长度反引号才闭合；`` 不会被 ` 关闭
+            buf.append("`" * n)
+            i += n
+            continue
+        if ch == "|" and ticks == 0:
+            cells.append("".join(buf).strip())
+            buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    cells.append("".join(buf).strip())
+    return cells
+
+
+def _is_delimiter(cells) -> bool:
+    return bool(cells) and all(re.fullmatch(r":?-{1,}:?", c) for c in cells)
+
+
+def check_tables(root: str):
+    """Markdown 表格列数一致：表头、分隔行、数据行必须同列数。
+
+    只查表格结构，不判断内容；代码块内的 `|` 行不算表格。断行/少一列会让
+    表格在渲染时静默丢格，三道门原先都发现不了。围栏按「同字符、长度不短于开启」闭合，
+    因此 ```` 包住 ``` 的嵌套围栏不会被提前关闭。
+    """
+    errors = []
+    for doc in find_docs(root):
+        rel_doc = os.path.relpath(doc, root).replace(os.sep, "/")
+        try:
+            with open(doc, encoding="utf-8") as f:
+                lines = f.read().splitlines()
+        except (OSError, UnicodeDecodeError):
+            continue
+        fence = None          # (字符, 长度)；None 表示不在围栏内
+        i = 0
+        while i < len(lines):
+            line = lines[i].lstrip()
+            if line.startswith("```") or line.startswith("~~~"):
+                ch = line[0]
+                n = len(line) - len(line.lstrip(ch))
+                rest = line[n:]
+                if fence is None:
+                    fence = (ch, n)
+                elif ch == fence[0] and n >= fence[1] and not rest.strip():
+                    fence = None   # 闭合围栏不能带语言名/内容后缀
+                i += 1
+                continue
+            if fence is not None or not line.startswith("|"):
+                i += 1
+                continue
+            start = i
+            block = []
+            while i < len(lines) and lines[i].lstrip().startswith("|"):
+                block.append(lines[i])
+                i += 1
+            if len(block) < 2:
+                continue
+            header = split_table_row(block[0])
+            separator = split_table_row(block[1])
+            if not _is_delimiter(separator):
+                continue
+            if len(separator) != len(header):
+                errors.append(
+                    f"{rel_doc}:{start + 2} → 表头 {len(header)} 列、分隔行 {len(separator)} 列")
+            for offset, row in enumerate(block[2:], start=3):
+                cells = split_table_row(row)
+                if len(cells) != len(header):
+                    errors.append(
+                        f"{rel_doc}:{start + offset} → 表格列数不一致"
+                        f"（表头 {len(header)} 列，本行 {len(cells)} 列）")
+    return errors
+
+
 def check_orphans(root: str, referenced: set):
     """--strict：references/*.md 里没有被任何扫描文档引用到的文件。"""
     warnings = []
@@ -240,7 +344,8 @@ def main():
 
     struct_errors, struct_warnings = check_structure(root)
     ref_errors, ref_warnings, referenced = check_references(root)
-    errors = struct_errors + ref_errors
+    table_errors = check_tables(root)
+    errors = struct_errors + ref_errors + table_errors
 
     warnings = list(struct_warnings) + list(ref_warnings)
     if args.strict:

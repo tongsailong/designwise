@@ -199,6 +199,8 @@ node scripts/check-ui.mjs --url "file://$PWD/prototype/index.html" --shot protot
 
 同一份 `verification-report.md` 给两条结论：工程验收（功能/业务规则/测试/构建/真实运行）与设计验收（产品目标/`P*`/`S*`/`X*` 完整/原则/原型意图/真机体验/三方对照）。**两项都达标才是整体 PASS**；一条未达标但可修 → `PARTIAL`。不得用代码修改量、视觉变化百分比、页面改动数量或测试数量替代设计结论。
 
+**跨页一致性是设计验收的一行结论**（不新增评分）：引用 `native-composition.md` §7 八轴，列代表页面与状态、必须保持的意图、可适配项、实际差异及原因、证据；单页变更只查受影响的共享组件。逐页合格但拼不成一个系统按重要缺陷处理；有理由的平台差异不算缺陷。
+
 ### 5.2 四态定义（每一项只能落一个）
 
 | 状态 | 含义 | 必须附 |
@@ -216,10 +218,11 @@ node scripts/check-ui.mjs --url "file://$PWD/prototype/index.html" --shot protot
 
 - 每个 `P*`/`S*`/`X*` 在 `coverage.json` 有记录，且 `native` 状态与真机实际一致。
 - `device.<scale>` 的取值与本轮矩阵逐项对应；**它只证明该档的布局事实**（裁切/重叠/溢出/字号/热区尺寸），不证明交互可达、内容口径或平台行为。`fail` 与 `not-tested` 必须有说明。
-- **已知缺陷不能只藏在 `notes` 里**：交互/内容/平台/视觉缺陷写入 `coverage.json` 顶层 `defects`（`id/item/scale/kind/summary/status`）。`open` 缺陷意味着整体只能 `PARTIAL`，不得写无保留 PASS；`fixed` 必须带复验证据与 `verified_version`（APK sha256 / 构建号 / 提交 / 截图集版本），不能用修复前的旧 PASS 充当复验；`accepted-risk` 必须写 `reason`。同一 item 可以同时有「布局 pass」与「交互 open」，但报告必须把两者分开写。
+- **已知缺陷不能只藏在 `notes` 里**：交互/内容/平台/视觉缺陷写入 `coverage.json` 顶层 `defects`（`id/item/scale/kind/summary/status`）。`open` 缺陷意味着整体只能 `PARTIAL`，不得写无保留 PASS；`fixed` 必须带复验证据与 `verified_version`（APK sha256 / 构建号 / 提交 / 截图集版本），不能用修复前的旧 PASS 充当复验；`accepted-risk` 只在**确有风险接受决定**（谁接受、接受范围、理由）时使用，不是把未决问题改写成 pass 的通道：未决问题保持 `open`，范围受限或证据不足用 `partial`；`invalid` 表示有反证证明问题不成立、未改代码，必须写 `evidence` 与 `reason`（仅一次未复现不算）。同一 item 可以同时有「布局 pass」与「交互 open」，但报告必须把两者分开写。
+- **证据与构建绑定**：`coverage.json` 顶层 `build.id` 指向被测产物；阶段 5 放宽的只是标 `reviewed` / `native: done` 项的**最低证据存在性**（有任一真实文件即可）；`device`/`native` 类型的具体证据从阶段 6（真机验收）起要求。**主动声明不享受放宽**：任何阶段把某档 `device` 记 `pass`，都必须有同档 `kind: device` 证据；`scale` 必须在本项 `device` 里声明过；声明 `proof` 的每类都有对应证据。阶段 6 的 `conclusion` 与缺陷/设备状态一致：`open`、设备 `fail`、`native` 未完成、范围内 `not-tested` 档位或适用设备档位没有一档 `pass` 时不能写 `pass`；**`device` 出现任一 `not-applicable` 档就必须有 `notes` 说明该档（或共同的）适用性依据**，另一档 `pass` 不能代替该理由；全部档位 `not-applicable` 即使有 `notes` 也只说明不适用，同样不能支撑 `pass`。`not-tested` 与 `not-applicable` 都不支撑 pass，但一个表示"本版没验"、一个表示"范围外"，报告要分别写。**缺陷级 `evidence`/`reason`/`verified_version` 与风险接受决定由人工核验内容，检查器只做字段与非空约束。**
 - `deferred-native` 的项在交接里有 `native_verify` 义务，并在真机阶段被验证。
 - **报告里的页数、截图数、测试数，必须能数出来**（红线条 12）。
-- **阶段 6 状态自洽**（以 `SKILL.md` §6.3 为准，`check-deliverables.py` 会报错）：`native` 仍为 `todo` 时阶段 6 不通过（如实保持 `todo` + 整体 `PARTIAL`，不得改标 `not-applicable`）；`native: done` 必须有非空 `device`；`device` 全为 `not-tested` 只能支撑 `PARTIAL`。
+- **阶段 6 状态自洽**（以 `SKILL.md` §6.3 为准，`check-deliverables.py` 会报错）：`native` 仍为 `todo` 时阶段 6 不通过（如实保持 `todo` + 整体 `PARTIAL`，不得改标 `not-applicable`）；`native: done` 必须有非空 `device`；适用档位（除 `not-applicable` 外）没有一档 `pass` 只能支撑 `PARTIAL`，全部 `not-applicable` 需说明依据且不算已验收。
 
 ### 5.4 动效与体验真机验证
 

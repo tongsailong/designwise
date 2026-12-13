@@ -3,11 +3,13 @@
 
 只检查**机器可读的声明与绑定**：阶段产物是否存在、指纹是否与真实文件一致、
 方向记录的决策出口与状态是否合法（实施基线唯一性按当前任务判定，不跨任务比较）、
-`coverage.json` 的结构与 id 集合、素材清单是否可验、报告是否给出双验收结论。
+`coverage.json` 的结构、id 集合、证据绑定与汇总结论、素材清单是否可验、
+报告是否给出双验收结论。
 不判断设计好坏，不改任何文件，不产生第二套质量结论。
 
 明确不做：自然语言语义判断、文案与像素比较、对比度豁免裁定、
 按修改时间推断「过期」、判断覆盖去向是否合理、把一致等同于设计通过。
+证据只做存在性与类型绑定：截图内容是否来自该构建、是否覆盖该状态仍由设计评审判断。
 
 用法：
     python3 scripts/check-deliverables.py --task-dir design-demos/<task>
@@ -52,8 +54,10 @@ COVERAGE_PROTOTYPE = ("rendered", "deferred-native", "not-applicable")
 COVERAGE_REVIEW = ("reviewed", "not-reviewed", "not-applicable")
 COVERAGE_NATIVE = ("todo", "done", "not-applicable")
 COVERAGE_DEVICE = ("pass", "fail", "not-tested", "not-applicable")
+COVERAGE_EVIDENCE_KINDS = ("render", "action", "reach", "device", "native")
+COVERAGE_CONCLUSIONS = ("pass", "partial", "blocked")
 COVERAGE_DEFECT_KINDS = ("interaction", "content", "platform", "visual", "other")
-COVERAGE_DEFECT_STATUS = ("open", "fixed", "accepted-risk")
+COVERAGE_DEFECT_STATUS = ("open", "fixed", "accepted-risk", "invalid")
 MAP_ID_RE = re.compile(r"(?<![A-Za-z0-9])([PSX]\d{1,3})(?![0-9])")
 
 EXIT_CHOICES = ("采用", "融合", "全部拒绝")
@@ -145,6 +149,29 @@ def resolve_artifact(root: Path, task: Path, rel: str, where: str, rep: Report) 
                  f"路径按任务目录解析到 {rel}；规范基准是仓库根，建议改写为仓库根相对路径")
         return fallback
     return canonical
+
+
+def evidence_identity(task: Path, raw: str) -> tuple[str, str]:
+    """证据文件的真实身份：优先文件系统 inode，退化时用归一化路径。
+
+    返回 (identity, display)。identity 用于「同一文件不能声明为两个档位」的比较：
+    同一文件经 `./`、`..`、相对/绝对路径、符号链接或硬链接改写后仍得到同一 identity。
+    `stat()` 失败（文件缺失、权限、网络盘异常）时退回 `resolve()` 后的路径字符串，
+    并在 identity 前缀 `path:` 标明这是退化比较；display 保留调用方写法。
+    限制：跨文件系统的两份不同文件不可能因为 inode 相同而被混淆（inode 只在同设备内有意义，
+    且硬链接本身不能跨设备创建）；`path:` 回退只针对 stat 真的失败，不是跨设备时的常规路径。
+    """
+    p = Path(raw)
+    p = p if p.is_absolute() else task / p
+    try:
+        st = p.stat()
+    except OSError:
+        try:
+            return f"path:{p.resolve()}", raw
+        except (OSError, RuntimeError):
+            # 符号链接环等场景 resolve 可能抛 RuntimeError；退化为未解析绝对路径
+            return f"path:{p.absolute()}", raw
+    return f"file:{st.st_dev}:{st.st_ino}", raw
 
 
 def html_prototype_applies(task: Path) -> bool | None:
@@ -587,11 +614,39 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
         rep.error("coverage-invalid", str(coverage_path), "缺少非空 items 数组")
         return
 
+    # 构建绑定：阶段 5 起必须说明本版结论测的是哪个产物（APK sha256 / 构建号 / 提交）。
+    # 不按文件时间推断新旧；只要求把结论绑到一个可追溯标识上。
+    build = data.get("build")
+    if build is None:
+        if stage >= 5:
+            rep.error("coverage-build-missing", str(coverage_path),
+                      "阶段 5 起 coverage.json 必须有顶层 build.id（APK sha256 / 构建号 / 提交），"
+                      "否则无法判断本版结论测的是哪个产物")
+    elif not isinstance(build, dict) or not isinstance(build.get("id"), str) or not build["id"].strip():
+        rep.error("coverage-build-missing", str(coverage_path),
+                  "build 必须是含非空 id 的对象（APK sha256 / 构建号 / 提交）")
+    else:
+        artifact = build.get("artifact")
+        if isinstance(artifact, str) and artifact.strip():
+            apath = Path(artifact)
+            apath = apath if apath.is_absolute() else task / apath
+            if not apath.exists():
+                rep.warn("coverage-build-artifact-missing", str(coverage_path),
+                         f"build.artifact 指向的产物不存在：{artifact}")
+
     scales = data.get("scales")
     scale_set = {str(s) for s in scales} if isinstance(scales, list) else None
 
     seen: set[str] = set()
     coverage_ids: set[str] = set()
+    device_untested_ids: list[str] = []
+    device_not_tested_ids: list[str] = []
+    device_fail_ids: list[str] = []
+    native_todo_ids: list[str] = []
+    open_defect_ids: list[str] = []
+    # 按档证据跨整个 coverage 聚合：同一份截图不能被不同 item 或同一 item 的
+    # 两条记录分别声明为两个档位；跨 item 共用同一张同档截图仍允许。
+    device_pairs: list[tuple[str, object, str]] = []
     for i, item in enumerate(items):
         if not isinstance(item, dict):
             rep.error("coverage-item-invalid", str(coverage_path), f"items[{i}] 不是对象")
@@ -712,22 +767,157 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
             rep.error("coverage-notes-missing", str(coverage_path),
                       f"{cid} 有 fail / not-tested 档位但没有 notes 说明缺什么条件或怎么修")
 
+        # 证据：一条证据只证明它实际覆盖的证明类型。路径必须真实存在；
+        # 声明了 proof 的，每类证明都要有对应 kind 的证据（静态可见不能替代 action）。
+        evidence = item.get("evidence")
+        evidence_kinds: set[str] = set()
+        device_evidence_scales: set[str] = set()
+        if evidence is not None:
+            if not isinstance(evidence, list):
+                rep.error("coverage-evidence-invalid", str(coverage_path),
+                          f"{cid} 的 evidence 必须是数组")
+                evidence = []
+            for j, ev in enumerate(evidence):
+                if not isinstance(ev, dict):
+                    rep.error("coverage-evidence-invalid", str(coverage_path),
+                              f"{cid} 的 evidence[{j}] 不是对象")
+                    continue
+                kind = ev.get("kind")
+                kind_ok = kind in COVERAGE_EVIDENCE_KINDS
+                if not kind_ok:
+                    rep.error("coverage-evidence-invalid", str(coverage_path),
+                              f"{cid} 的 evidence[{j}] kind={kind!r}，"
+                              f"只能是 {'/'.join(COVERAGE_EVIDENCE_KINDS)}")
+                else:
+                    evidence_kinds.add(kind)
+                raw = ev.get("path")
+                if not isinstance(raw, str) or not raw.strip():
+                    rep.error("coverage-evidence-invalid", str(coverage_path),
+                              f"{cid} 的 evidence[{j}] 缺少 path")
+                    continue
+                # 存在性检查与文件身份比较用同一个去空白后的路径，避免首尾空白文件名
+                # 让两处看到不同文件（身份只在同设备内有意义，硬链接本身不能跨设备）。
+                raw_path = raw.strip()
+                if kind_ok and kind == "device":
+                    # 一条 device 证据只证明它标注的那一档设备状态；
+                    # 多档 pass 各需一条同档证据，不能用一条截图串档。
+                    # 档位必须在本项 device 里声明过，否则证据无法回指验收矩阵。
+                    scale = ev.get("scale")
+                    if not isinstance(scale, str) or not scale.strip():
+                        rep.error("coverage-evidence-invalid", str(coverage_path),
+                                  f"{cid} 的 evidence[{j}] 是 device 证据但缺少 scale；"
+                                  "device 证据必须写明它证明的档位")
+                    else:
+                        scale_clean = scale.strip()
+                        device_evidence_scales.add(scale_clean)
+                        device_pairs.append((cid, raw_path, scale_clean))
+                        declared = {str(k) for k in device}
+                        if scale_clean not in declared:
+                            rep.error("coverage-evidence-scale-unknown", str(coverage_path),
+                                      f"{cid} 的 device 证据标了档位 {scale_clean}，"
+                                      f"但本项 device 只声明了 {'、'.join(sorted(declared)) or '（空）'}；"
+                                      "证据必须回指本项的验收矩阵，不能挂到未声明的档位")
+                epath = Path(raw_path)
+                epath = epath if epath.is_absolute() else task / epath
+                if not epath.is_file():
+                    rep.error("coverage-evidence-missing", str(coverage_path),
+                              f"{cid} 的 evidence[{j}] 路径不存在或不是文件：{raw}"
+                              "（证据必须能定位到真实文件）")
+        proof = item.get("proof")
+        if proof is not None:
+            if not isinstance(proof, list) or not proof:
+                rep.error("coverage-evidence-invalid", str(coverage_path),
+                          f"{cid} 的 proof 必须是非空数组（render/action/reach/device/native）")
+            else:
+                for kind in proof:
+                    if kind not in COVERAGE_EVIDENCE_KINDS:
+                        rep.error("coverage-evidence-invalid", str(coverage_path),
+                                  f"{cid} 的 proof 含未知类型：{kind!r}")
+                    elif kind not in evidence_kinds:
+                        rep.error("coverage-proof-unbacked", str(coverage_path),
+                                  f"{cid} 声明 proof 含 {kind}，但没有同 kind 的证据；"
+                                  "静态 render 不能替代 action/reach，布局 pass 不能替代设备证据")
+        # 阶段 5 起：已声明 reviewed / native=done 的项必须有证据（见 SKILL.md §6.3）；
+        # 具体的设备/原生类型证据留到阶段 6——阶段 5 还没有真机验收。
+        if stage >= 5 and (review == "reviewed" or native == "done") and not evidence_kinds:
+            rep.error("coverage-evidence-missing", str(coverage_path),
+                      f"{cid} 在阶段 {stage} 标为 {review or native}，但没有 evidence；"
+                      "评审/落地结论必须能定位到真实截图、交互记录或设备证据")
+        missing_device_scales = [str(s) for s, v in device.items()
+                                 if v == "pass" and str(s) not in device_evidence_scales]
+        if missing_device_scales:
+            rep.error("coverage-device-evidence-missing", str(coverage_path),
+                      f"{cid} 的 device 在 {'、'.join(missing_device_scales)} 标 pass，"
+                      "但没有同档位 kind: device 证据；布局 pass 必须能指到该档真机截图")
+        if stage >= 6 and native == "done" and not (evidence_kinds & {"device", "native"}):
+            rep.error("coverage-native-evidence-missing", str(coverage_path),
+                      f"{cid} 的 native=done，但没有 device/native 证据")
         if stage >= 6:
+            for scale, state in device.items():
+                if state == "fail":
+                    device_fail_ids.append(f"{cid}@{scale}")
             if native == "todo":
+                native_todo_ids.append(cid)
                 rep.error("coverage-native-incomplete", str(coverage_path),
                           f"{cid} 在阶段 6 的 native='todo'；阶段 6 是交付完成门，原生项必须实现（done）"
                           "才能通过；没做就如实保持 todo、把整体交付标 PARTIAL 并写明未实现范围，"
                           "不要改标 not-applicable（它只表示产品本身没有该页/状态）")
             elif native == "done":
-                states = [v for v in device.values() if v]
-                if not states:
+                # 适用档位 = device 里除 not-applicable 之外的档；N/A 不能当成"测过"。
+                applicable = {str(s): v for s, v in device.items() if v != "not-applicable"}
+                # 范围内显式记 not-tested 的档 = 本版没验过；N/A 只说明"不适用"，
+                # 两者都不支撑 pass，但表达不同：N/A 是范围外，not-tested 是范围内未测。
+                device_not_tested_ids.extend(
+                    f"{cid}@{s}" for s, v in applicable.items() if v == "not-tested"
+                )
+                # N/A 的理由义务与"是否还有别的档 pass"无关：一档 pass 不能证明
+                # 另一档被合理排除。否则把 not-tested 改写成 not-applicable 就能绕过
+                # 未测汇总，正是本检查要堵的通道。notes 需说明各档或共同适用性依据。
+                na_scales = sorted(str(s) for s, v in device.items() if v == "not-applicable")
+                if na_scales:
+                    notes = item.get("notes")
+                    if not isinstance(notes, str) or not notes.strip():
+                        rep.error("coverage-device-na-unjustified", str(coverage_path),
+                                  f"{cid} 的 device 把 {'、'.join(na_scales)} 标为 not-applicable，"
+                                  "但没有 notes 说明适用性依据；N/A 不是跳过真机验收的通道，"
+                                  "也不能算通过")
+                if not any(device.values()):
                     rep.error("coverage-device-missing", str(coverage_path),
                               f"{cid} 的 native='done'，但 device 为空；真机验收必须有档位证据"
                               "（无设备时记 not-tested 并写 notes，整体 PARTIAL）")
-                elif all(v == "not-tested" for v in states):
+                elif not applicable:
+                    # 即使 N/A 有依据，也只说明"该档不适用"，不代表任一档被验收过：
+                    # 仍必须进入未测集合，不能支撑 conclusion=pass。
                     rep.warn("coverage-device-untested", str(coverage_path),
-                             f"{cid} 的 device 全部为 not-tested；只能支撑 PARTIAL，"
+                             f"{cid} 的 device 全部为 not-applicable；N/A 只说明不适用，"
+                             "不等于已验收，整体只能 PARTIAL，不得写成 PASS")
+                    device_untested_ids.append(cid)
+                elif not any(v == "pass" for v in applicable.values()):
+                    rep.warn("coverage-device-untested", str(coverage_path),
+                             f"{cid} 的适用设备档位没有一档 pass（{ '、'.join(sorted(applicable)) }："
+                             f"{ '、'.join(sorted(set(map(str, applicable.values())))) }）；只能支撑 PARTIAL，"
                              "不得在验证矩阵或报告里写成 PASS")
+                    device_untested_ids.append(cid)
+
+    # 同一份截图不能声明为两个档位：一张截图只对应一个缩放档。作用域是整个 coverage
+    # （跨 item），比较用文件真实身份，`./`、等价相对路径、绝对路径与链接别名视为同一文件；
+    # 跨 item 共用同一张同档截图仍允许（同一屏被两项引用）。
+    path_scales: dict[str, set[str]] = {}
+    path_display: dict[str, str] = {}
+    path_items: dict[str, set[str]] = {}
+    for cid, raw_path, scale in device_pairs:
+        if isinstance(raw_path, str) and raw_path.strip():
+            ident, display = evidence_identity(task, raw_path.strip())
+            path_scales.setdefault(ident, set()).add(scale)
+            path_display.setdefault(ident, display)
+            path_items.setdefault(ident, set()).add(cid)
+    for ident, scales in path_scales.items():
+        if len(scales) > 1:
+            items_hint = "、".join(sorted(path_items.get(ident, set())))
+            rep.error("coverage-evidence-invalid", str(coverage_path),
+                      f"device 证据 {path_display[ident]}（{items_hint}）被同时声明为 "
+                      f"{'、'.join(sorted(scales))} 档；一张截图只对应一个缩放档，"
+                      "各档需各自的证据文件（按真实文件身份比较，别名写法不绕过）")
 
     # 已知缺陷：device 只记录布局证据，交互/内容/平台缺陷不能只藏在 notes 里，
     # 也不能在没有最终产物版本复验的情况下写「已修」。
@@ -793,10 +983,47 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
                 if not isinstance(defect.get("reason"), str) or not defect["reason"].strip():
                     rep.error("coverage-defect-risk-unapproved", str(coverage_path),
                               f"{did} 标为 accepted-risk，但没有 reason 说明为什么接受")
+            elif status == "invalid":
+                evidence = defect.get("evidence")
+                reason = defect.get("reason")
+                if not isinstance(evidence, str) or not evidence.strip():
+                    rep.error("coverage-defect-invalid-unverified", str(coverage_path),
+                              f"{did} 标为 invalid（有反证、未改代码），但没有 evidence；"
+                              "一次未复现请保持 open 并写复现条件")
+                if not isinstance(reason, str) or not reason.strip():
+                    rep.error("coverage-defect-invalid-unverified", str(coverage_path),
+                              f"{did} 标为 invalid，但没有 reason 说明反证与剩余边界")
             elif status == "open" and target is not None:
+                open_defect_ids.append(did)
                 rep.warn("coverage-open-defect", str(coverage_path),
                          f"{did}（{item_id}{' @' + str(scale) if scale else ''}）仍为 open："
                          "整体交付只能 PARTIAL，不得写无保留 PASS；修复后补 evidence 与 verified_version")
+
+    # 汇总结论必须与缺陷/设备/原生状态一致；索引合法不等于设计验收成立。
+    conclusion = data.get("conclusion")
+    if conclusion is not None and conclusion not in COVERAGE_CONCLUSIONS:
+        rep.error("coverage-conclusion-invalid", str(coverage_path),
+                  f"conclusion={conclusion!r}，只能是 {'/'.join(COVERAGE_CONCLUSIONS)}")
+    if stage >= 6:
+        if conclusion is None:
+            rep.error("coverage-conclusion-missing", str(coverage_path),
+                      "阶段 6 必须有顶层 conclusion（pass/partial/blocked）；"
+                      "结构合法只说明记录自洽，不等于交付成立")
+        elif conclusion == "pass":
+            conflicts = []
+            if open_defect_ids:
+                conflicts.append("open 缺陷：" + "、".join(sorted(open_defect_ids)))
+            if device_fail_ids:
+                conflicts.append("设备 fail：" + "、".join(sorted(device_fail_ids)))
+            if native_todo_ids:
+                conflicts.append("native 未完成：" + "、".join(sorted(native_todo_ids)))
+            if device_untested_ids:
+                conflicts.append("适用设备档位没有一档 pass：" + "、".join(sorted(device_untested_ids)))
+            if device_not_tested_ids:
+                conflicts.append("范围内有未测档位：" + "、".join(sorted(device_not_tested_ids)))
+            if conflicts:
+                rep.error("coverage-conclusion-unsupported", str(coverage_path),
+                          "conclusion=pass 与以下事实冲突，应写 partial/blocked：" + "；".join(conflicts))
 
     if brief_ids:
         extra = coverage_ids - brief_ids

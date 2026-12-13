@@ -15,7 +15,7 @@
       --image concepts/A.png --image concepts/B.png [--image concepts/C.png] \
       --out direction-divergence.json [--strict]
 
-退出码：0 = 正常输出；1 = --strict 下判出同骨架/换皮；2 = 用法或环境错误。
+退出码：0 = 正常输出（同骨架/换皮信号也返回 0）；1 = 输入不成立（同一图片被当成多个方向）；2 = 用法或环境错误。
 
 边界：脚本只给事实，不判断设计好坏，也不判断方向是否正确。概念图常带设备外框，
 默认裁掉 --crop（默认 8%）边框后再测；该处理偏保守，结论仍需结合方向卡。
@@ -35,6 +35,8 @@ except ImportError:  # pragma: no cover - 环境缺失时直接报错，不静�
     Image = None
 
 SCHEMA = "designwise-divergence/v1"
+DEFAULT_PALETTE = 0.06
+DEFAULT_SKELETON = 0.55
 SKELETON_SIZE = (32, 20)   # (width, height)
 PALETTE_BINS = 4           # 每通道 4 档 → 4×4×4 = 64 桶
 
@@ -123,6 +125,11 @@ def pearson(a: list[float], b: list[float]) -> float:
 
 
 def verdict(palette: float, skeleton: float, p_th: float, s_th: float) -> str:
+    """待复核信号，不是设计裁定。
+
+    阈值未经产品样本校准：同一骨架可能承载不同交互逻辑，不同骨架也可能只是表层换位。
+    结果只能提示"值得复核"，是否换骨架由 ZCode 结合方向卡与真实交互判断。
+    """
     same_palette = palette < p_th
     same_skeleton = skeleton > s_th
     if same_palette and same_skeleton:
@@ -150,22 +157,29 @@ def analyze(path: Path, crop: float):
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="概念方向差异实测：色板距离 + 版式骨架相关性",
+        description="概念方向差异实测：色板距离 + 版式骨架相关性（只给事实与待复核信号）",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="退出码：0 正常；1 --strict 判出同骨架/换皮；2 用法或环境错误",
+        epilog="退出码：0 正常；1 输入不成立（如同一图片被当成两个方向）；2 用法或环境错误",
     )
     ap.add_argument("--image", action="append", default=[], metavar="PNG",
                     help="概念图路径，可重复（至少 2 个）")
     ap.add_argument("--out", default=None, help="输出 JSON 路径；缺省只打印")
     ap.add_argument("--strict", action="store_true",
-                    help="任一对判为 same-skeleton / reskin 时退出码 1")
+                    help="兼容旧调用；重复图片在默认模式也会失败，相似度信号任何模式都不阻断")
     ap.add_argument("--crop", type=float, default=0.08,
                     help="四边裁掉的边框比例（默认 0.08，用于去掉设备外框）")
-    ap.add_argument("--palette-threshold", type=float, default=0.06,
-                    help="色板距离阈值，低于判同色板（默认 0.06）")
-    ap.add_argument("--skeleton-threshold", type=float, default=0.55,
-                    help="骨架相关性阈值，高于判同骨架（默认 0.55）")
+    ap.add_argument("--palette-threshold", type=float, default=None,
+                    help=f"色板距离阈值，低于判同色板（默认 {DEFAULT_PALETTE}）")
+    ap.add_argument("--skeleton-threshold", type=float, default=None,
+                    help=f"骨架相关性阈值，高于判同骨架（默认 {DEFAULT_SKELETON}）")
     args = ap.parse_args()
+    # 只有显式传参才算调用方覆盖；显式传入与默认相同的值也记 cli-override，
+    # 否则报告会把"调用方指定了阈值"误写成"未校准默认值"。
+    overridden = args.palette_threshold is not None or args.skeleton_threshold is not None
+    if args.palette_threshold is None:
+        args.palette_threshold = DEFAULT_PALETTE
+    if args.skeleton_threshold is None:
+        args.skeleton_threshold = DEFAULT_SKELETON
 
     if len(args.image) < 2:
         die("至少需要 2 个 --image；只有一个方向时不需要差异实测")
@@ -191,12 +205,22 @@ def main() -> int:
             "verdict": verdict(pd, sc, args.palette_threshold, args.skeleton_threshold),
         })
 
+    # 先算重复哈希：输入不成立要在报告里明说，不能只靠 stderr 与退出码。
+    hashes = [r["sha256"] for r in results]
+    dups = sorted({h for h in hashes if hashes.count(h) > 1})
     payload = {
         "schema": SCHEMA,
+        "input_valid": not dups,
+        "input_errors": ([f"同一图片被当成多个方向（sha256 重复）：{', '.join(dups)}"]
+                         if dups else []),
         "crop": args.crop,
         "thresholds": {
             "palette": args.palette_threshold,
             "skeleton": args.skeleton_threshold,
+            "source": ("cli-override" if overridden else "uncalibrated-default"),
+            "note": ("阈值由调用方覆盖，仍未校准；结果只作待复核信号，不构成设计质量裁定"
+                     if overridden else
+                     "默认阈值未经产品样本校准；结果只作待复核信号，不构成设计质量裁定"),
         },
         "images": [
             {"path": r["path"], "sha256": r["sha256"], "size": r["size"]}
@@ -204,9 +228,11 @@ def main() -> int:
         ],
         "pairs": pairs,
         "conclusion": (
-            "任一对同骨架/换皮：方向需要换骨架或换来源重出"
+            "输入不成立：同一图片被当成多个方向，需重新出图后再判差异"
+            if dups else
+            "存在同骨架/换皮信号：结合方向卡与交互逻辑复核，只有确认结构同构且无独立方向价值时才换骨架或换来源；信号本身不构成否决"
             if any(p["verdict"] in ("same-skeleton", "reskin") for p in pairs)
-            else "无可测得的换皮；设计合格性仍须结合方向卡判断"
+            else "无可测得的换皮信号；设计合格性仍须结合方向卡判断"
         ),
     }
 
@@ -223,8 +249,10 @@ def main() -> int:
         print(f"{p['a']} ↔ {p['b']}: palette={p['palette_distance']} "
               f"skeleton={p['skeleton_correlation']} → {p['verdict']}")
 
-    if args.strict and any(p["verdict"] in ("same-skeleton", "reskin") for p in pairs):
-        print("严格模式：判出同骨架/换皮，未通过。", file=sys.stderr)
+    # 重复图片（同一 sha256）是客观输入错误，不是设计判断；默认模式也阻断，
+    # 否则「两个方向」可能其实是同一张图的两次登记。相似度信号仍只作线索。
+    if dups:
+        print("同一图片被当成多个方向（sha256 重复），输入不成立。", file=sys.stderr)
         return 1
     return 0
 

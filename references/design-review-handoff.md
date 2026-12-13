@@ -1,7 +1,7 @@
 # 评审交接包 · 把真实视觉材料交给独立审美咨询
 
 > **读这份文档的时机**：阶段 0/1/3/5–6 出现高价值视觉判断、且 ZCode 自评仍有实质不确定时；
-> 或要向 Copilot 的认知通道（`cognition-consult`）提交一次审美咨询。
+> 或要向 Copilot 的认知通道提交一次审美咨询（入口按 `copilot-integration.md` §4.0 现场确认）。
 > **一句话立场**：涉及画面判断时，咨询的价值来自**真实像素 + 明确的改动上下文 + 可判定的问题**；
 > 论证层咨询可以无图，但不得冒充看过画面。**它是补充证据，不是审批节点。**
 
@@ -107,33 +107,33 @@ python3 scripts/review_packet.py --spec review-packet.json \
 
 ## 4. 提交给 Copilot 认知通道
 
-Copilot 当前入口是 `cognition-consult`（零工具、单轮、advisory）；命令与参数以 Copilot 自身文档为准（`~/.zcode/skills/copilot/`）。**什么时候该问、什么时候连治理都不需要，见 `copilot-integration.md`；本文只讲怎么提交一次已经决定要问的咨询。** **正式 REVIEW（`cognition-review`）只在用户明确要求时使用**；日常审美咨询用 consult 即可，不要为一次咨询建审批流程。
+**先确认入口**：按 `copilot-integration.md` §4.0 现场核对宿主 skill 目录、`--help` 与 `doctor`，确认咨询/评审子命令、图片参数与默认模型；把确认结果写进本次记录。**什么时候该问、什么时候连治理都不需要，见 `copilot-integration.md`；本文只讲怎么提交一次已经决定要问的咨询。** **正式评审只在用户明确要求时使用**；日常审美咨询用咨询入口即可，不要为一次咨询建审批流程。
+
+下面命令是**调用形态样例**，不是契约；版本与模型快照只在 `references/copilot-integration.md` §4.0 维护，宿主升级后按现场入口替换参数，不照抄模型名。
 
 **无图认知咨询**（阶段 0/1，只讨论论证链与母题）：
 
 ```bash
-python3 -B ~/.zcode/skills/copilot/scripts/copilot_dispatch.py cognition-consult \
-  --state <state> --stage stage \
+python3 -B ~/.zcode/skills/copilot/scripts/copilot_sol.py consult \
   --materials <task>/design-brief.md \
   --question "这套艺术指导的论证链哪一步最弱？有没有更贴合产品事实的母题？"
 ```
 
 材料里必须写明这是无图咨询；输出若评价画面，按无效意见处理。
 
-**有图视觉咨询**：把 `review-packet.md` 作为材料，图片用 `--image` 逐张提交（单次最多 6 张、单张 ≤8 MB，PNG/JPEG/WebP），`--image-note` 与图片顺序一一对应：
+**有图视觉咨询**：把 `review-packet.md` 作为材料，图片用 `--image` 逐张提交（张数、格式与大小上限以 `copilot-integration.md` §4.0 的现场 `--help` / `doctor` 为准，本文不复写数量），`--image-note` 与图片顺序一一对应：
 
 ```bash
-python3 -B ~/.zcode/skills/copilot/scripts/copilot_dispatch.py cognition-consult \
-  --state <state> --stage stage \
+python3 -B ~/.zcode/skills/copilot/scripts/copilot_sol.py consult \
   --materials <task>/prototype/review-packet.md \
   --question "这一版的第一眼落点与跨页一致性是否成立" \
   --image <task>/prototype/screenshots/r2-p1.png --image-note "P1 默认 1.0" \
   --image <task>/prototype/screenshots/r2-p3.png --image-note "P3 阅读 1.0"
 ```
 
-- 交接包里的图号顺序必须与 `--image` 顺序一致；超过 6 张时挑代表性屏幕，其余留在交接包里。
+- 交接包里的图号顺序必须与图片参数顺序一致；超过上限时挑代表性屏幕，其余留在交接包里。
 - Copilot 侧的通用问题清单是兜底；**本文件的问题与交接包 `questions` 优先**，不要求两边逐字一致。
-- 若宿主不具备 Copilot 或通道不可用：**如实记录"未做外部审美咨询"**，继续用本地评审与打磨，不得用文字描述代替像素，也不得伪造外部 PASS。
+- 若宿主不具备 Copilot、入口不存在、图片传不进去或身份无法核验：**如实记录"未做外部审美咨询 / 未完成真实主模型评审"**，继续用本地评审与打磨，不得用文字描述代替像素，也不得伪造外部 PASS。
 
 ---
 
@@ -146,7 +146,7 @@ python3 -B ~/.zcode/skills/copilot/scripts/copilot_dispatch.py cognition-consult
 | 落盘 | 写入 `prototype-notes.md`：轮次、图号、问题、严重度、决定、改动前后图 |
 | 优先级 | 与本地评审合并排序：致命 → 重要 → 打磨；**外部意见不自动升级严重度** |
 | 复验 | 采纳项改完重渲染受影响屏；用新截图对照，不以"已按建议修改"作为证据 |
-| 登记 | Copilot 侧用 `cognition-accept --call-id <call_id> --status accepted\|modified\|rejected` 登记采纳结论；两侧记录指向同一批图与 sha256 |
+| 登记 | Copilot 侧按宿主当前入口登记采纳结论（评审结果不能当采纳记录）；两侧记录指向同一批图与 sha256 |
 
 **不采纳不是对抗**：外部意见可能与产品规则、平台约束或用户已确认方向冲突；写清理由即可。
 **采纳也不等于设计完成**：仍须自己按判据复验，不把"外部意见说好"当 PASS。

@@ -133,6 +133,24 @@ def doc_paths():
     return paths
 
 
+def card_columns_from_table(text):
+    """方向卡表格的栏名（首格加粗）；从「方向卡」一节起，到下一段加粗结论为止。"""
+    cols = []
+    started = False
+    for line in text.splitlines():
+        if "方向卡" in line and line.lstrip().startswith("#"):
+            started = True
+            continue
+        if not started:
+            continue
+        if line.startswith("**") or line.startswith("## "):
+            break
+        match = re.match(r"^\|\s*\*\*(.+?)\*\*\s*\|", line)
+        if match:
+            cols.append(match.group(1).strip())
+    return cols
+
+
 def stage_block(skill, num):
     """Text of one stage detail block in SKILL.md, ending at the next stage or section."""
     lines = skill.splitlines()
@@ -263,11 +281,22 @@ class DirectionContractTests(unittest.TestCase):
         self.assertNotIn("新产品 / 新视觉体系", self.skill)
         self.assertNotIn("新产品 / 新视觉体系", self.strategy)
 
-    def test_03_direction_card_has_six_columns(self):
+    def test_03_direction_card_has_seven_columns(self):
+        inline_match = re.search(r"七栏：(.+?)。", self.stage)
+        self.assertIsNotNone(inline_match, "阶段 1 未写方向卡栏位")
+        inline = [c.strip("* ") for c in inline_match.group(1).split("/")]
+        table = card_columns_from_table(self.strategy)
+        for cols in (inline, table):
+            self.assertEqual(len(cols), 7, cols)
+            self.assertIn("核心交互", cols)
         for phrase in ("逻辑与来源", "借用的是什么", "主角信息与素材",
                        "结构骨架", "差异点", "form 来自产品的哪里"):
-            self.assertIn(phrase, self.stage)
-            self.assertIn(phrase, self.strategy)
+            self.assertIn(phrase, inline)
+            self.assertIn(phrase, table)
+        # 删除字段负例：少一栏必须被解析出来，而不是只数短语出现过。
+        broken = self.strategy.replace("| **核心交互** |", "| 交互 |")
+        self.assertEqual(len(card_columns_from_table(broken)), 6)
+        self.assertNotIn("核心交互", card_columns_from_table(broken))
 
     def test_04_three_legitimate_sources(self):
         for phrase in ("现有体系推导", "同品类真实参照", "产品独有的结构隐喻"):
@@ -372,15 +401,25 @@ class DecisionOwnershipContractTests(unittest.TestCase):
             self.assertNotIn("等待 SOL", text, "%s 仍把决策交给远程模型" % rel)
             self.assertNotIn("SOL 批准", text, "%s 仍要求远程批准" % rel)
 
-    def test_06_retired_sol_commands_are_not_documented(self):
-        # Copilot v9.10 起 sol-* 已退役；文档若还教用户敲这些命令，复制即失败。
+    def test_06_copilot_interface_is_host_adapted(self):
+        # 宿主已经不存在或已退役的入口，不得再作为可执行规则出现在分发文档里。
         for rel in doc_paths():
             text = read(rel)
-            for cmd in ("sol-consult", "sol-review", "sol-accept"):
-                self.assertNotIn(cmd, text, "%s 仍记录已退役命令 %s" % (rel, cmd))
-        # 现行通道必须写清楚，否则读者只知道旧命令退役、不知道替代是什么。
-        self.assertIn("cognition-consult", self.skill)
-        self.assertIn("cognition-consult", read("references/design-review-handoff.md"))
+            for cmd in ("sol-consult", "sol-review", "sol-accept",
+                        "copilot_dispatch.py", "cognition-consult",
+                        "cognition-review", "cognition-accept"):
+                self.assertNotIn(cmd, text, "%s 仍记录不可用命令 %s" % (rel, cmd))
+        # 唯一适配点：能力要求 + 身份核验 + 当前宿主样例，且样例明示不构成契约。
+        guide = read("references/copilot-integration.md")
+        self.assertIn("宿主能力适配", guide)
+        self.assertIn("时点快照", guide)
+        self.assertIn("不构成契约", guide)
+        self.assertIn("requested_model", guide)
+        self.assertIn("fallback", guide)
+        # 交接文档只指向适配点，不另抄一套命令契约。
+        handoff = read("references/design-review-handoff.md")
+        self.assertIn("copilot-integration.md", handoff)
+        self.assertIn("§4.0", handoff)
 
 
 class StateMapContractTests(unittest.TestCase):
@@ -477,6 +516,9 @@ class ReviewContractTests(unittest.TestCase):
         cls.stage = stage_block(cls.skill, 3)
         cls.critique = read("references/critique-guide.md")
         cls.polish = read("references/polish-loop.md")
+        cls.state_map = read("references/state-map.md")
+        cls.typography = read("references/typography.md")
+        cls.workflow = read("references/app-visual-workflow.md")
 
     def test_01_six_dimensions_preserved(self):
         for phrase in ("**0 概念/立意**", "1 哲学一致性", "2 视觉层级",
@@ -521,6 +563,24 @@ class ReviewContractTests(unittest.TestCase):
     def test_09_critique_guide_expands_the_same_checks(self):
         for phrase in ("三项附加检查", "致命", "重要", "打磨"):
             self.assertIn(phrase, self.critique)
+
+    def test_10_composition_states_and_non_rect_container_width(self):
+        # 组合状态走查：critique-guide 给方法，state-map 给条件性记录，SKILL 阶段 3 指向两者
+        for phrase in ("组合状态走查", "今天已记录多少", "离目标还差多少", "多走 0 步"):
+            self.assertIn(phrase, self.critique)
+        for phrase in ("组合状态记录", "必须保留的主任务答案", "阻断的作用范围", "可用动作"):
+            self.assertIn(phrase, self.state_map)
+        self.assertIn("组合状态走查", self.stage)
+        self.assertIn("组合状态记录", self.state_map)
+        # 非矩形容器内文字必须按实际内宽实测，且用实测口径而非「重叠」定性
+        for phrase in ("非矩形容器内的文字", "实际内宽", "近乎贴合", "2px", "102px"):
+            self.assertIn(phrase, self.typography)
+        self.assertIn("实际内宽实测", self.stage)
+        # 阶段 3 的展开侧必须同口径，避免 SKILL 与 workflow 两套说法
+        self.assertIn("组合状态走查", self.workflow)
+        self.assertIn("实际内宽实测", self.workflow)
+        # 阶段 3 不得再引用不存在的 §3.7
+        self.assertNotIn("§3.7", self.stage)
 
 
 class HandoffContractTests(unittest.TestCase):
@@ -710,8 +770,10 @@ class FailureHandlingContractTests(unittest.TestCase):
         self.assertIn("不得用 HTML/SVG/占位图冒充概念图", self.table)
 
     def test_02_reskin_is_rejected(self):
-        self.assertIn("多方向差异实测判为换皮/同骨架", self.table)
+        self.assertIn("出现换皮/同骨架信号", self.table)
         self.assertIn("不是换颜色", self.table)
+        # 未校准的相似度只作待复核信号，不能单独否决设计。
+        self.assertIn("信号本身不构成质量否决", self.table)
 
     def test_03_all_directions_rejected(self):
         self.assertIn("全部方向不合格", self.table)

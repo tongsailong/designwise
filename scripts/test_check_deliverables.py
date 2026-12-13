@@ -4,6 +4,7 @@
 fixture 用临时目录 + 最小 PNG（只改尾部字节制造不同指纹），不读仓库真实任务。
 """
 import json
+import importlib.util
 import os
 import subprocess
 import sys
@@ -19,6 +20,23 @@ PNG_1PX = bytes.fromhex(
     "0000000a49444154789c6300010000050001"
     "0d0a2db40000000049454e44ae426082"
 )
+
+
+def example_evidence_path(task, raw):
+    """把文档示例里的证据路径映射到临时任务目录内，越界就拒绝。
+
+    生产检查器允许相对任务目录与绝对路径；文档契约测试只应操作隔离夹具，
+    所以这里要求相对路径且解析后仍在 task 内。Path / 绝对路径会丢弃左侧的
+    task 前缀，`..` 也会走出目录，两者都必须在任何 mkdir/write 之前拦下。
+    """
+    p = Path(raw)
+    if p.is_absolute():
+        raise ValueError(f"示例证据路径不能是绝对路径：{raw}")
+    root = task.resolve()
+    target = (task / p).resolve()
+    if target != root and root not in target.parents:
+        raise ValueError(f"示例证据路径越出临时任务目录：{raw}")
+    return target
 
 
 class CheckDeliverablesTest(unittest.TestCase):
@@ -117,19 +135,54 @@ class CheckDeliverablesTest(unittest.TestCase):
              "screens": ["p1-today"], "scales_rendered": ["1.0", "1.6"],
              "review": "reviewed",
              "native": "done", "device": {"1.0": "pass", "1.6": "not-tested"},
-             "notes": "1.6 未测：设备只有 1.0/1.45/1.6，待补"},
+             "notes": "1.6 未测：设备只有 1.0/1.45/1.6，待补",
+             "evidence": [
+                 {"kind": "render", "path": "evidence/p1-render.png"},
+                 {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+             ],
+             "proof": ["render", "device"]},
             {"id": "X6", "kind": "state", "title": "激励视频不可用",
              "prototype": "deferred-native", "screens": [],
              "defer_reason": "HTML 无法模拟广告 SDK 回调，原生用假配额驱动",
              "native_verify": True, "native": "todo", "device": {}},
         ]
 
+    @staticmethod
+    def legal_stage6_items():
+        """阶段 6 干净基线：两项都 native=done，各有一档真机 pass 与同档证据。
+
+        单项测试从这份基线出发改一处，才能证明失败来自被测条件，
+        而不是默认夹具里的 native todo / proof 缺证据等无关错误。
+        """
+        return [
+            {"id": "P1", "kind": "page", "title": "今日", "prototype": "rendered",
+             "screens": ["p1-today"], "scales_rendered": ["1.0"],
+             "review": "reviewed", "native": "done", "device": {"1.0": "pass"},
+             "evidence": [
+                 {"kind": "render", "path": "evidence/p1-render.png"},
+                 {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+             ],
+             "proof": ["render", "device"]},
+            {"id": "X6", "kind": "state", "title": "激励视频不可用",
+             "prototype": "deferred-native", "screens": [],
+             "defer_reason": "HTML 无法模拟广告 SDK 回调，原生用假配额驱动",
+             "native_verify": True, "native": "done", "device": {"1.0": "pass"},
+             "evidence": [{"kind": "device", "path": "evidence/p1-device.png",
+                           "scale": "1.0"}]},
+        ]
+
     def write_coverage(self, items=None, mutate=None, schema="designwise-coverage/v1"):
         data = {
             "schema": schema,
             "scales": ["1.0", "1.3", "1.6", "2.0"],
+            "build": {"id": "test-build-0001"},
+            "conclusion": "partial",
             "items": items if items is not None else self.coverage_items(),
         }
+        evidence = self.task / "evidence"
+        evidence.mkdir(exist_ok=True)
+        for name in ("p1-render.png", "p1-device.png"):
+            (evidence / name).write_bytes(b"\x89PNG\r\n\x1a\n")
         if mutate:
             mutate(data)
         (self.task / "coverage.json").write_text(
@@ -143,6 +196,10 @@ class CheckDeliverablesTest(unittest.TestCase):
 
     def codes(self, data):
         return [e["code"] for e in data["errors"]] + [w["code"] for w in data["warnings"]]
+
+    def message(self, data, code):
+        """取指定错误码的原文，用于断言「因为哪条事实」被拒，而不是碰巧也报了同名错。"""
+        return next(e["message"] for e in data["errors"] if e["code"] == code)
 
     # --- cases ---
     def test_consistent_task_passes(self):
@@ -552,7 +609,12 @@ class CheckDeliverablesTest(unittest.TestCase):
              "prototype": "deferred-native", "screens": [],
              "defer_reason": "既有 App 无 HTML 原型，直接在原生工程改",
              "native_verify": True, "native": "done",
-             "device": {"1.0": "pass", "1.6": "pass"}, "notes": "落地对照见验证报告"},
+             "device": {"1.0": "pass", "1.6": "pass"}, "notes": "落地对照见验证报告",
+             "evidence": [
+                 {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+                 {"kind": "device", "path": "evidence/p1-render.png", "scale": "1.6"},
+             ],
+             "proof": ["device"]},
         ])
         (self.task / "verification-report.md").write_text(
             "# 验证报告\n\n## 工程验收\n- 构建与真机通过\n\n## 设计验收\n- 设计意图逐项对照\n",
@@ -771,6 +833,7 @@ class CheckDeliverablesTest(unittest.TestCase):
             item = data["items"][1]
             item["native"] = "done"
             item["device"] = {}
+            item["evidence"] = [{"kind": "native", "path": "evidence/p1-device.png"}]
 
         self.write_coverage(mutate=mutate)
         proc, data = self.run_check("--skip-artifacts", stage="6")
@@ -788,11 +851,878 @@ class CheckDeliverablesTest(unittest.TestCase):
                 item["native"] = "done"
                 item["device"] = {"1.0": "not-tested"}
                 item["notes"] = "设备未连：本轮无真机证据"
+                if not item.get("evidence"):
+                    item["evidence"] = [{"kind": "native", "path": "evidence/p1-device.png"}]
 
         self.write_coverage(mutate=mutate)
         proc, data = self.run_check("--skip-artifacts", stage="6")
         self.assertEqual(proc.returncode, 0, data)
         self.assertIn("coverage-device-untested", self.codes(data))
+
+    def test_stage6_requires_build_binding(self):
+        """评审/落地结论必须绑定被测构建；只写「已验证」不构成可追溯证据。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data.pop("build")
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-build-missing", self.codes(data))
+
+    def test_stage6_requires_conclusion(self):
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data.pop("conclusion")
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-conclusion-missing", self.codes(data))
+
+    def test_conclusion_pass_rejects_open_defect(self):
+        """索引合法不等于验收成立：有 open 缺陷就不得写无保留 pass。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["conclusion"] = "pass"
+            data["defects"] = [{
+                "id": "D1", "item": "P1", "scale": "1.0", "kind": "interaction",
+                "summary": "奖章格被外层卡片拦截，点不到", "status": "open",
+            }]
+
+        # 干净基线之上只加 D1；若结论不受缺陷影响，这份记录本应整体 pass。
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-conclusion-unsupported", self.codes(data))
+        msg = self.message(data, "coverage-conclusion-unsupported")
+        self.assertIn("open 缺陷：D1", msg)
+        self.assertNotIn("native 未完成", msg)
+        self.assertNotIn("没有一档 pass", msg)
+
+    def test_conclusion_pass_rejects_all_untested_device(self):
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["conclusion"] = "pass"
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "not-tested"}
+            p1["notes"] = "设备未连：本轮无真机证据"
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-conclusion-unsupported", self.codes(data))
+        msg = self.message(data, "coverage-conclusion-unsupported")
+        self.assertIn("适用设备档位没有一档 pass：P1", msg)
+        self.assertNotIn("X6", msg)
+        self.assertNotIn("native 未完成", msg)
+
+    def test_conclusion_pass_is_allowed_when_state_supports_it(self):
+        """状态齐全时 pass 不应被结构检查拦下（防误杀）。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["conclusion"] = "pass"
+            p1, x6 = data["items"]
+            p1["device"] = {"1.0": "pass", "1.6": "pass"}
+            p1.pop("notes")
+            p1["evidence"] = [
+                {"kind": "render", "path": "evidence/p1-render.png"},
+                {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+                {"kind": "device", "path": "evidence/p1-render.png", "scale": "1.6"},
+            ]
+            x6["native"] = "done"
+            x6["device"] = {"1.0": "pass"}
+            x6["evidence"] = [{"kind": "device", "path": "evidence/p1-device.png",
+                               "scale": "1.0"}]
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertEqual(data["errors"], [])
+
+    def test_conclusion_pass_rejects_na_masking_untested_item(self):
+        """N/A 档不能把"整项没测"洗成测过：混 N/A 也没有 pass 就不能整体 pass。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["conclusion"] = "pass"
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "not-tested", "1.6": "not-applicable"}
+            p1["notes"] = "设备未连：本轮无真机证据；1.6 为大屏平板档，本产品不支持"
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-conclusion-unsupported", self.codes(data))
+        self.assertIn("coverage-device-untested", self.codes(data))
+        msg = self.message(data, "coverage-conclusion-unsupported")
+        self.assertIn("适用设备档位没有一档 pass：P1", msg)
+        self.assertNotIn("X6", msg)
+
+    def test_conclusion_pass_rejects_other_item_fully_untested(self):
+        """一个页面 pass 不能替另一个适用页面作证：后者全部未测仍不得整体 pass。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["conclusion"] = "pass"
+            x6 = data["items"][1]
+            x6["device"] = {"1.0": "not-tested"}
+            x6["notes"] = "设备未连"
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-conclusion-unsupported", self.codes(data))
+        msg = self.message(data, "coverage-conclusion-unsupported")
+        self.assertIn("适用设备档位没有一档 pass：X6", msg)
+        self.assertNotIn("：P1", msg)
+
+    def test_conclusion_pass_rejects_not_tested_scale(self):
+        """范围内显式 not-tested 是"没验过"，不能因为同项另一档 pass 就整体 pass。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["conclusion"] = "pass"
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "pass", "2.0": "not-tested"}
+            p1["notes"] = "2.0 未测：设备最大 1.6"
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-conclusion-unsupported", self.codes(data))
+        msg = self.message(data, "coverage-conclusion-unsupported")
+        self.assertIn("范围内有未测档位：P1@2.0", msg)
+        self.assertNotIn("适用设备档位没有一档 pass", msg)
+
+    def test_partial_is_legal_with_not_tested_scale(self):
+        """同样状态写 partial 就是诚实的：not-tested 只在声称 pass 时才是冲突。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "pass", "2.0": "not-tested"}
+            p1["notes"] = "2.0 未测：设备最大 1.6"
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertEqual(data["errors"], [])
+        self.assertNotIn("coverage-conclusion-unsupported", self.codes(data))
+
+    def test_conclusion_pass_allows_na_scale_with_passing_scale(self):
+        """合法正例：一档 N/A（有依据）、一档真机 pass 时 pass 仍成立。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["conclusion"] = "pass"
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "pass", "1.6": "not-applicable"}
+            p1["notes"] = "1.6 档该形态不存在：design-brief 未列 1.6 专属页面"
+            p1["evidence"] = [
+                {"kind": "render", "path": "evidence/p1-render.png"},
+                {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+            ]
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertEqual(data["errors"], [])
+
+    def test_mixed_na_scale_without_notes_is_rejected(self):
+        """一档 pass 不能替另一档的 N/A 提供依据：混合 N/A 同样要 notes。
+
+        单变量：合法基线只把 P1 的 1.6 改 not-applicable 并删掉 notes，
+        pass 档与同档证据保持不动；失败只能来自 N/A 无依据。
+        """
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["conclusion"] = "pass"
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "pass", "1.6": "not-applicable"}
+            p1.pop("notes", None)
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual([e["code"] for e in data["errors"]],
+                         ["coverage-device-na-unjustified"])
+        msg = self.message(data, "coverage-device-na-unjustified")
+        self.assertIn("1.6", msg)
+        self.assertNotIn("coverage-conclusion-unsupported", self.codes(data))
+
+    def test_all_na_device_needs_justification(self):
+        """全部档位 N/A 不是免检：必须说明适用性依据，且不能当作已验收。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "not-applicable"}
+            p1.pop("notes", None)
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual([e["code"] for e in data["errors"]],
+                         ["coverage-device-na-unjustified"])
+
+    def test_all_na_device_with_notes_still_cannot_support_pass(self):
+        """N/A 有依据只说明"不适用"，不等于任一档被验收：不得支撑 pass。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["conclusion"] = "pass"
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "not-applicable"}
+            p1["notes"] = "该页在 1.0 档为本产品明确不支持的形态，见 design-brief"
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual([e["code"] for e in data["errors"]],
+                         ["coverage-conclusion-unsupported"])
+        msg = self.message(data, "coverage-conclusion-unsupported")
+        self.assertIn("适用设备档位没有一档 pass：P1", msg)
+
+    def test_all_na_device_with_notes_keeps_partial_honest(self):
+        """有依据的 N/A 允许记录 partial，但会明确提示"不能写 PASS"。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["conclusion"] = "partial"
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "not-applicable"}
+            p1["notes"] = "该页在 1.0 档为本产品明确不支持的形态，见 design-brief"
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertEqual(data["errors"], [])
+        self.assertIn("coverage-device-untested", self.codes(data))
+
+    def test_evidence_path_must_exist(self):
+        """引用不存在的截图/日志等于没有证据。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["items"][0]["evidence"] = [
+                {"kind": "render", "path": "evidence/does-not-exist.png"},
+            ]
+            data["items"][0].pop("proof")
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-evidence-missing", self.codes(data))
+
+    def test_evidence_path_whitespace_checked_consistently(self):
+        """存在性检查与身份比较用同一个去空白路径：首尾空白不能两处看到不同文件。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            p1 = data["items"][0]
+            p1["evidence"] = [
+                {"kind": "render", "path": "  evidence/p1-render.png  "},
+                {"kind": "device", "path": " evidence/p1-device.png ", "scale": "1.0"},
+            ]
+            p1.pop("proof", None)
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="5")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertNotIn("coverage-evidence-missing", self.codes(data))
+
+    def test_proof_needs_matching_evidence_kind(self):
+        """静态可见只证明它自己；声明 action 证明就要有 action 证据。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["items"][0]["proof"] = ["render", "action"]
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-proof-unbacked", self.codes(data))
+
+    def test_device_pass_requires_device_evidence(self):
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["items"][0]["evidence"] = [
+                {"kind": "render", "path": "evidence/p1-render.png"},
+            ]
+            data["items"][0].pop("proof")
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-device-evidence-missing", self.codes(data))
+
+    def test_device_evidence_must_name_its_scale(self):
+        """device 证据不写档位就无法证明是哪一档 pass；按结构错误处理。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["items"][0]["evidence"][1].pop("scale")
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-evidence-invalid", self.codes(data))
+
+    def test_device_pass_needs_evidence_for_each_scale(self):
+        """两个 pass 档不能共用一条 1.0 证据：1.6 没有同档证据就是缺证。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "pass", "1.6": "pass"}
+            p1.pop("notes")
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-device-evidence-missing", self.codes(data))
+        # 只认这条错误自己的消息：别的错误恰好带 "1.6" 不能顶替它
+        msg = " ".join(e["message"] for e in data["errors"]
+                       if e["code"] == "coverage-device-evidence-missing")
+        self.assertIn("P1", msg)
+        self.assertIn("1.6", msg)
+
+    def test_device_evidence_file_cannot_claim_two_scales(self):
+        """同一张截图不能既是 1.0 档又是 1.6 档证据；各档需各自文件。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "pass", "1.6": "pass"}
+            p1.pop("notes")
+            p1["evidence"] = [
+                {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+                {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.6"},
+            ]
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-evidence-invalid", self.codes(data))
+        msg = " ".join(e["message"] for e in data["errors"]
+                       if e["code"] == "coverage-evidence-invalid")
+        self.assertIn("p1-device.png", msg)
+        self.assertIn("1.0", msg)
+        self.assertIn("1.6", msg)
+
+    def test_device_evidence_alias_paths_cannot_claim_two_scales(self):
+        """同一文件换写法（./、绝对路径）仍是一个文件；别名不能绕过跨档禁令。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        absolute = str(self.task / "evidence/p1-device.png")
+
+        def mutate(data):
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "pass", "1.6": "pass"}
+            p1.pop("notes")
+            p1["evidence"] = [
+                {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+                {"kind": "device", "path": "./evidence/p1-device.png", "scale": "1.6"},
+                {"kind": "device", "path": absolute, "scale": "1.3"},
+            ]
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-evidence-invalid", self.codes(data))
+        # 同一条聚合错误必须同时点出三个档位，不能被多条无关消息拼凑满足
+        targets = [e["message"] for e in data["errors"]
+                   if e["code"] == "coverage-evidence-invalid" and "p1-device" in e["message"]]
+        self.assertEqual(len(targets), 1, targets)
+        for scale in ("1.0", "1.3", "1.6"):
+            self.assertIn(scale, targets[0])
+
+
+    def _link_or_skip(self, src: Path, dst: Path):
+        """只把「文件系统不支持硬链接」记为 skip；其他错误是真故障，必须失败。"""
+        import errno as _errno
+        unsupported = {_errno.EPERM, _errno.EACCES, _errno.ENOTSUP,
+                       _errno.EOPNOTSUPP, _errno.EXDEV, _errno.EMLINK, _errno.EINVAL}
+        try:
+            os.link(src, dst)
+        except OSError as exc:
+            if exc.errno in unsupported:
+                self.skipTest(f"文件系统不支持硬链接（errno={exc.errno}），无法构造同 inode 别名")
+            raise
+
+    def test_device_evidence_hardlink_cannot_claim_two_scales(self):
+        """硬链接是同一份文件内容；按 inode 识别，不能跨档声明。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        hardlink = self.task / "evidence/p1-device-hard.png"
+
+        def mutate(data):
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "pass", "1.6": "pass"}
+            p1.pop("notes")
+            p1["evidence"] = [
+                {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+                {"kind": "device", "path": "evidence/p1-device-hard.png", "scale": "1.6"},
+            ]
+
+        self.write_coverage(mutate=mutate)
+        self._link_or_skip(self.task / "evidence/p1-device.png", hardlink)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-evidence-invalid", self.codes(data))
+        msg = " ".join(e["message"] for e in data["errors"]
+                       if e["code"] == "coverage-evidence-invalid")
+        self.assertIn("1.0", msg)
+        self.assertIn("1.6", msg)
+
+    def test_device_evidence_hardlink_same_scale_is_allowed(self):
+        """同 inode 证明同一档是合法复用，不能因为身份相同就误报。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        hardlink = self.task / "evidence/p1-device-hard.png"
+
+        def mutate(data):
+            x6 = data["items"][1]
+            x6["native"] = "done"
+            x6["device"] = {"1.0": "pass"}
+            x6["evidence"] = [
+                {"kind": "device", "path": "evidence/p1-device-hard.png", "scale": "1.0"},
+            ]
+
+        self.write_coverage(mutate=mutate)
+        self._link_or_skip(self.task / "evidence/p1-device.png", hardlink)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertEqual(data["errors"], [])
+
+    def test_device_evidence_cross_item_different_scales_is_rejected(self):
+        """跨 item 聚合：A 项 1.0、B 项 1.6 共用同一张截图仍属串档。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["items"][1]["evidence"] = [
+                {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.6"},
+            ]
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-evidence-invalid", self.codes(data))
+        targets = [e["message"] for e in data["errors"]
+                   if e["code"] == "coverage-evidence-invalid"
+                   and "P1" in e["message"] and "X6" in e["message"]]
+        self.assertEqual(len(targets), 1, targets)
+        self.assertIn("1.0", targets[0])
+        self.assertIn("1.6", targets[0])
+
+    def test_device_evidence_can_be_shared_across_items(self):
+        """同一张全屏截图确实能同时证明两个 item 的同一档；不禁止合理复用。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            x6 = data["items"][1]
+            x6["native"] = "done"
+            x6["device"] = {"1.0": "pass"}
+            x6["evidence"] = [{"kind": "device", "path": "evidence/p1-device.png",
+                               "scale": "1.0"}]
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertEqual(data["errors"], [])
+
+    def test_evidence_path_must_be_file_not_directory(self):
+        """存在的目录不是证据文件。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["items"][0]["evidence"] = [{"kind": "render", "path": "evidence"}]
+            data["items"][0].pop("proof")
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-evidence-missing", self.codes(data))
+
+    def test_stage5_requires_build_but_stage4_does_not(self):
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data.pop("build")
+
+        self.write_coverage(mutate=mutate)
+        proc5, data5 = self.run_check("--skip-artifacts", stage="5")
+        self.assertIn("coverage-build-missing", self.codes(data5))
+        proc4, data4 = self.run_check("--skip-artifacts", stage="4")
+        self.assertNotIn("coverage-build-missing", self.codes(data4))
+
+    def test_stage5_reviewed_item_requires_evidence(self):
+        """阶段 5 起：已声明 reviewed 就必须有证据；阶段 4 不提前要。
+
+        夹具去掉 proof 与设备 pass，确保报错只可能来自「reviewed 无证据」这一条，
+        不会因 proof 缺证据或设备档位缺证据而碰巧通过断言。
+        """
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            p1 = data["items"][0]
+            p1.pop("evidence", None)
+            p1.pop("proof", None)
+            p1["device"] = {}
+            p1["native"] = "not-applicable"
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc5, data5 = self.run_check("--skip-artifacts", stage="5")
+        self.assertEqual(proc5.returncode, 1)
+        self.assertEqual([e["code"] for e in data5["errors"]], ["coverage-evidence-missing"])
+        proc4, data4 = self.run_check("--skip-artifacts", stage="4")
+        self.assertEqual(proc4.returncode, 0, data4)
+        self.assertEqual(data4["errors"], [])
+
+    def test_stage5_pass_claim_still_needs_device_evidence(self):
+        """阶段 5 放宽的只是 reviewed/native 的最低证据存在性；主动声明某档 pass
+        仍须同档 device 证据，不受阶段放宽影响。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "pass"}
+            p1["evidence"] = [{"kind": "render", "path": "evidence/p1-render.png"}]
+            p1["proof"] = ["render"]
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc5, data5 = self.run_check("--skip-artifacts", stage="5")
+        self.assertEqual(proc5.returncode, 1)
+        self.assertIn("coverage-device-evidence-missing", self.codes(data5))
+        self.assertNotIn("coverage-evidence-missing", self.codes(data5))
+
+    def test_invalid_device_value_is_structured_error_not_traceback(self):
+        """device 值非法时逐类给结构化错误，汇总分支不能抛异常。
+
+        每类单独构造（subTest），断言完整错误集合与定位信息，而不是从集合里过滤目标码；
+        最后一个混合类型用例守护多值汇总的格式化路径。
+        """
+        cases = [
+            ("object", {"1.0": {"nested": True}},
+             ["coverage-device-invalid"]),
+            ("array", {"1.0": ["pass"]},
+             ["coverage-device-invalid"]),
+            ("null", {"1.0": None},
+             ["coverage-device-invalid", "coverage-device-missing"]),
+            ("illegal-string", {"1.0": "passed"},
+             ["coverage-device-invalid"]),
+            ("empty-object", {"1.0": {}},
+             ["coverage-device-invalid", "coverage-device-missing"]),
+            ("mixed", {"1.0": {"nested": True}, "2.0": None},
+             ["coverage-device-invalid", "coverage-device-invalid"]),
+        ]
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        for name, device, expected in cases:
+            with self.subTest(case=name):
+                def mutate(data, device=device):
+                    data["items"][0]["device"] = device
+                    data["items"][0]["notes"] = "非法值仅用于诊断路径"
+
+                self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+                proc, data = self.run_check("--skip-artifacts", stage="6")
+                self.assertEqual(proc.returncode, 1)
+                self.assertNotIn("Traceback", proc.stderr)
+                self.assertEqual([e["code"] for e in data["errors"]], expected)
+                bad_scales = [str(s) for s in device]
+                invalid_msgs = [e["message"] for e in data["errors"]
+                                if e["code"] == "coverage-device-invalid"]
+                self.assertEqual(len(invalid_msgs), len(bad_scales))
+                for scale, msg in zip(bad_scales, invalid_msgs):
+                    self.assertIn(scale, msg)
+
+    def test_device_evidence_scale_must_be_declared(self):
+        """device 证据的档位必须在本项 device 里声明过，否则无法回指验收矩阵。
+
+        单变量：1.0 的 pass 与同档证据保持不动，只新增一条真实存在、但档位未声明的 2.0 证据；
+        这样失败只能来自"证据档位未声明"，不会与"缺同档证据"混在一起。
+        """
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        (self.task / "evidence").mkdir(exist_ok=True)
+        (self.task / "evidence" / "p1-device-2.0.png").write_bytes(PNG_1PX)
+
+        def mutate(data):
+            p1 = data["items"][0]
+            p1["evidence"].append(
+                {"kind": "device", "path": "evidence/p1-device-2.0.png", "scale": "2.0"})
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual([c for c in self.codes(data) if c.startswith("coverage-")],
+                         ["coverage-evidence-scale-unknown"])
+        msg = self.message(data, "coverage-evidence-scale-unknown")
+        self.assertIn("2.0", msg)
+
+    def test_item_without_device_screenshot_keeps_partial_legal(self):
+        """单项语义：P1 没有真机截图、如实记 not-tested + notes、结论 partial，门禁放行。
+
+        门禁拒绝的是"声称 pass 却无证据"，不是"这版确实没条件上真机"。本用例不断言
+        整个任务都无设备证据（X6 仍保留 pass）——整任务形态见下一项。
+        """
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        (self.task / "evidence").mkdir(exist_ok=True)
+        (self.task / "evidence" / "p1-native.png").write_bytes(PNG_1PX)
+
+        def mutate(data):
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "not-tested"}
+            p1["notes"] = "无可用真机，本版未做设备验收"
+            p1["evidence"] = [
+                {"kind": "render", "path": "evidence/p1-render.png"},
+                {"kind": "native", "path": "evidence/p1-native.png"},
+            ]
+            p1["proof"] = ["render", "native"]
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertEqual(data["errors"], [])
+        self.assertNotIn("coverage-conclusion-unsupported", self.codes(data))
+
+    def test_whole_task_without_device_screenshots_is_honest_partial(self):
+        """整任务语义：所有适用项都 not-tested、只有 render/native 证据时 partial 可记录。
+
+        同一记录改成 pass 必须被拒绝（范围内有未测档位），证明"无设备"不被当成通过。
+        """
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        (self.task / "evidence").mkdir(exist_ok=True)
+        for name in ("p1-native.png", "x6-native.png"):
+            (self.task / "evidence" / name).write_bytes(PNG_1PX)
+
+        def mutate(data):
+            p1, x6 = data["items"]
+            p1["device"] = {"1.0": "not-tested"}
+            p1["notes"] = "无可用真机，本版未做设备验收"
+            p1["evidence"] = [
+                {"kind": "render", "path": "evidence/p1-render.png"},
+                {"kind": "native", "path": "evidence/p1-native.png"},
+            ]
+            p1["proof"] = ["render", "native"]
+            x6["device"] = {"1.0": "not-tested"}
+            x6["notes"] = "广告 SDK 回调仅真机可验，本版未测"
+            x6["evidence"] = [{"kind": "native", "path": "evidence/x6-native.png"}]
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertEqual(data["errors"], [])
+
+        def claim_pass(d):
+            mutate(d)
+            d["conclusion"] = "pass"
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=claim_pass)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual([e["code"] for e in data["errors"]],
+                         ["coverage-conclusion-unsupported"])
+        msg = self.message(data, "coverage-conclusion-unsupported")
+        self.assertIn("P1@1.0", msg)
+        self.assertIn("X6@1.0", msg)
+
+    def test_stage5_native_done_render_evidence_is_enough(self):
+        """阶段 5 只要求证据存在；device/native 类型证据留到阶段 6 真机验收。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "not-tested"}
+            p1["notes"] = "设备未连：本轮无真机证据"
+            p1["evidence"] = [{"kind": "render", "path": "evidence/p1-render.png"}]
+            p1.pop("proof", None)
+
+        self.write_coverage(mutate=mutate)
+        proc5, data5 = self.run_check("--skip-artifacts", stage="5")
+        self.assertEqual(proc5.returncode, 0, data5)
+        self.assertNotIn("coverage-native-evidence-missing", self.codes(data5))
+        proc6, data6 = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc6.returncode, 1)
+        self.assertIn("coverage-native-evidence-missing", self.codes(data6))
+
+    def test_blank_build_id_is_rejected(self):
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["build"] = {"id": "   "}
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="4")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-build-missing", self.codes(data))
+
+    def test_conclusion_pass_rejects_device_fail(self):
+        """某档设备 fail 时整体不能写 pass；即便另一档 pass 也不能抵消。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["conclusion"] = "pass"
+            p1 = data["items"][0]
+            p1["device"] = {"1.0": "fail", "1.6": "pass"}
+            p1["notes"] = "1.0 档底部按钮被系统手势区遮挡"
+            p1["evidence"] = [
+                {"kind": "render", "path": "evidence/p1-render.png"},
+                {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+                {"kind": "device", "path": "evidence/p1-render.png", "scale": "1.6"},
+            ]
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-conclusion-unsupported", self.codes(data))
+        msg = self.message(data, "coverage-conclusion-unsupported")
+        self.assertIn("设备 fail：P1@1.0", msg)
+        self.assertNotIn("没有一档 pass", msg)
+
+    def test_conclusion_pass_rejects_native_todo(self):
+        """native 未完成时整体不能写 pass。
+
+        在合法基线上只把 X6 改为 todo 并清空其设备声明：汇总冲突只能来自 native 未完成，
+        不会掺入 P1 的未测档位。
+        """
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["conclusion"] = "pass"
+            x6 = data["items"][1]
+            x6["native"] = "todo"
+            x6["device"] = {}
+            x6.pop("evidence", None)
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual([e["code"] for e in data["errors"]],
+                         ["coverage-native-incomplete", "coverage-conclusion-unsupported"])
+        msg = self.message(data, "coverage-conclusion-unsupported")
+        self.assertIn("native 未完成：X6", msg)
+        self.assertNotIn("范围内有未测档位", msg)
+        self.assertNotIn("P1", msg)
+
+    def test_invalid_defect_requires_evidence_and_reason(self):
+        """「实测不成立」是证伪，不是又一个未复现；必须有反证与剩余边界。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            data["defects"] = [{
+                "id": "D7", "item": "P1", "kind": "interaction",
+                "summary": "假设的遮挡问题", "status": "invalid",
+            }]
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-defect-invalid-unverified", self.codes(data))
+
+    def test_invalid_defect_with_evidence_passes(self):
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def mutate(data):
+            x6 = data["items"][1]
+            x6["native"] = "done"
+            x6["device"] = {"1.0": "pass"}
+            x6["evidence"] = [{"kind": "device", "path": "evidence/p1-device.png",
+                               "scale": "1.0"}]
+            data["defects"] = [{
+                "id": "D7", "item": "P1", "kind": "interaction",
+                "summary": "假设的遮挡问题", "status": "invalid",
+                "evidence": "verification/followup.md §D7（实测点击可达）",
+                "reason": "实测事件命中目标；未改代码，边界：仅 1.0 档验证",
+            }]
+
+        self.write_coverage(mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertNotIn("coverage-defect-invalid-unverified", self.codes(data))
 
     def test_rendered_requires_screen_names(self):
         self.write_brief(("P1", "X6"))
@@ -886,7 +1816,10 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.write_direction()
 
         def mutate(data):
-            data["items"][0]["device"]["1.45"] = "pass"
+            p1 = data["items"][0]
+            p1["device"]["1.45"] = "pass"
+            p1["evidence"].append(
+                {"kind": "device", "path": "evidence/p1-render.png", "scale": "1.45"})
 
         self.write_coverage(mutate=mutate)
         proc, data = self.run_check()
@@ -894,5 +1827,145 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.assertIn("coverage-scale-unknown", self.codes(data))
 
 
+class EvidenceIdentityTest(unittest.TestCase):
+    """evidence_identity 的三条路径：真实文件、stat 失败、resolve 抛 RuntimeError。"""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("check_deliverables", SCRIPT)
+        cls.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.mod)
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.task = Path(tmp.name)
+        (self.task / "evidence").mkdir()
+        self.png = self.task / "evidence" / "p1.png"
+        self.png.write_bytes(PNG_1PX)
+
+    def test_existing_file_uses_filesystem_identity(self):
+        ident, display = self.mod.evidence_identity(self.task, "evidence/p1.png")
+        self.assertTrue(ident.startswith("file:"), ident)
+        self.assertEqual(display, "evidence/p1.png")
+
+    def test_alias_writings_share_one_identity(self):
+        a, _ = self.mod.evidence_identity(self.task, "evidence/p1.png")
+        b, _ = self.mod.evidence_identity(self.task, "./evidence/p1.png")
+        c, _ = self.mod.evidence_identity(self.task, str(self.png))
+        self.assertEqual({a, b, c}, {a})
+
+    def test_missing_file_falls_back_to_path_identity(self):
+        ident, _ = self.mod.evidence_identity(self.task, "evidence/nope.png")
+        self.assertTrue(ident.startswith("path:"), ident)
+
+    def test_resolve_runtime_error_falls_back_without_crashing(self):
+        """符号链接环等场景 resolve 可能抛 RuntimeError；回退到未解析绝对路径。"""
+        from unittest import mock
+        with mock.patch.object(Path, "resolve", side_effect=RuntimeError("symlink loop")):
+            ident, _ = self.mod.evidence_identity(self.task, "evidence/nope.png")
+        self.assertTrue(ident.startswith("path:"), ident)
+
+
+class StateMapExampleTest(unittest.TestCase):
+    """state-map.md §7 的官方 coverage 示例必须自己合法：照抄不该被检查器拒绝。"""
+
+    def setUp(self):
+        doc = HERE.parent / "references" / "state-map.md"
+        text = doc.read_text(encoding="utf-8")
+        start = text.index("## 7. `coverage.json`")
+        fence = text.index("```json", start) + len("```json")
+        end = text.index("```", fence)
+        self.data = json.loads(text[fence:end])
+
+    def test_every_item_device_evidence_names_its_scale(self):
+        for item in self.data["items"]:
+            for ev in item.get("evidence", []):
+                if ev.get("kind") == "device":
+                    self.assertIn("scale", ev,
+                                  f"{item['id']} 的 device 证据缺 scale：{ev}")
+
+    def test_every_device_pass_scale_has_same_scale_evidence(self):
+        for item in self.data["items"]:
+            scales = {ev.get("scale") for ev in item.get("evidence", [])
+                      if ev.get("kind") == "device"}
+            for scale, state in item.get("device", {}).items():
+                if state == "pass":
+                    self.assertIn(scale, scales,
+                                  f"{item['id']} 的 {scale} 标 pass 但无同档 device 证据")
+
+    def test_no_example_file_claims_two_scales(self):
+        seen = {}
+        for item in self.data["items"]:
+            for ev in item.get("evidence", []):
+                if ev.get("kind") == "device":
+                    key = ev["path"]
+                    seen.setdefault(key, set()).add(ev["scale"])
+        for path, scales in seen.items():
+            self.assertEqual(len(scales), 1, f"{path} 同时声明了 {scales}")
+
+
+class SkillCoverageExampleTest(unittest.TestCase):
+    """SKILL.md §6.3 的 coverage 示例必须能直接过契约检查。
+
+    示例是使用者最先复制的形状；文档示例与实现不一致，新任务会从错误骨架开始，
+    而且错误会被当成"文档允许"，所以用真实检查函数跑一遍，不靠肉眼比对。
+    """
+
+    def setUp(self):
+        text = (HERE.parent / "SKILL.md").read_text(encoding="utf-8")
+        start = text.index("### 6.3")
+        fence = text.index("```json", start) + len("```json")
+        end = text.index("```", fence)
+        self.data = json.loads(text[fence:end])
+
+    def _check(self):
+        with tempfile.TemporaryDirectory(prefix="dw-skill-example-") as tmp:
+            task = Path(tmp)
+            (task / "coverage.json").write_text(
+                json.dumps(self.data, ensure_ascii=False), encoding="utf-8")
+            for item in self.data["items"]:
+                for ev in item.get("evidence", []):
+                    target = example_evidence_path(task, ev["path"])
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(PNG_1PX)
+            spec = importlib.util.spec_from_file_location("dw_check_deliverables", SCRIPT)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            rep = mod.Report()
+            mod.check_coverage(Path(tmp), task, rep, 6)
+            return rep
+
+    def test_example_evidence_paths_cannot_escape_temp_dir(self):
+        """文档示例若改成绝对路径或 `../`，必须在写文件前被拒绝，且不动目录外哨兵。"""
+        with tempfile.TemporaryDirectory(prefix="dw-skill-example-") as tmp:
+            parent = Path(tmp)
+            task = parent / "task"
+            task.mkdir()
+            sentinel = parent / "sentinel.png"
+            sentinel.write_bytes(b"SENTINEL")
+            for raw in (str(sentinel), "../sentinel.png", "evidence/../../sentinel.png"):
+                with self.subTest(path=raw):
+                    with self.assertRaises(ValueError):
+                        example_evidence_path(task, raw)
+                    self.assertEqual(sentinel.read_bytes(), b"SENTINEL")
+            self.assertEqual(
+                example_evidence_path(task, "evidence/ok.png"),
+                (task / "evidence" / "ok.png").resolve())
+
+    def test_example_has_no_coverage_errors_or_warnings(self):
+        rep = self._check()
+        found = [d["code"] for d in rep.errors + rep.warnings
+                 if d["code"].startswith("coverage-")]
+        self.assertEqual(found, [], rep.errors + rep.warnings)
+
+    def test_example_reports_honest_partial(self):
+        """示例刻意留一档 not-tested：结论必须是 partial，不能示范成 pass。"""
+        self.assertEqual(self.data["conclusion"], "partial")
+        self.assertIn("not-tested", self.data["items"][0]["device"].values())
+
+
 if __name__ == "__main__":
     unittest.main()
+

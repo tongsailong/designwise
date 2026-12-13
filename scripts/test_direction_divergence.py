@@ -123,11 +123,70 @@ class DirectionDivergenceTest(unittest.TestCase):
         self.assertLess(pair["palette_distance"], 0.06)
         self.assertEqual(pair["verdict"], "reskin")
 
-    def test_strict_exit_code(self):
-        proc, _ = self._run([self.a, self.a2], extra=["--strict"])
+    def test_strict_does_not_block_on_similarity_signal(self):
+        """未校准的相似度只给待复核信号，--strict 不按它阻断。"""
+        proc, data = self._run([self.a, self.a2], extra=["--strict"])
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self._pair(data, "A.png", "A2.png")["verdict"], "reskin")
+        self.assertEqual(data["thresholds"]["source"], "uncalibrated-default")
+
+    def test_strict_rejects_duplicate_image_as_contract_error(self):
+        """同一张图被当成两个方向是客观输入错误，--strict 退出 1。"""
+        proc, _ = self._run([self.a, self.a], extra=["--strict"])
         self.assertEqual(proc.returncode, 1)
-        proc_ok, _ = self._run([self.a, self.d], extra=["--strict"])
+        self.assertIn("sha256 重复", proc.stderr)
+        proc_ok, _ = self._run([self.a, self.a2], extra=["--strict"])
         self.assertEqual(proc_ok.returncode, 0, proc_ok.stderr)
+
+    def test_default_call_also_rejects_duplicate_image(self):
+        """标准多方向流程不带 --strict：重复图片仍必须阻断，相似度仍不阻断。"""
+        proc, data = self._run([self.a, self.a])
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("sha256 重复", proc.stderr)
+        self.assertFalse(data["input_valid"])
+        self.assertTrue(data["input_errors"])
+        self.assertIn("输入不成立", data["conclusion"])
+        proc_ok, data_ok = self._run([self.a, self.a2])
+        self.assertEqual(proc_ok.returncode, 0, proc_ok.stderr)
+        self.assertTrue(data_ok["input_valid"])
+        self.assertEqual(data_ok["input_errors"], [])
+
+    def test_same_bytes_different_path_is_duplicate_input(self):
+        """相同字节、不同文件名仍是同一张图：不能靠改路径绕过输入校验。"""
+        copy = os.path.join(self.dir, "A-copy.png")
+        with open(self.a, "rb") as src, open(copy, "wb") as dst:
+            dst.write(src.read())
+        proc, data = self._run([self.a, copy])
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("sha256 重复", proc.stderr)
+        self.assertFalse(data["input_valid"])
+
+    def test_custom_threshold_reports_cli_override(self):
+        """覆盖阈值时 source 必须说清是调用方覆盖，不能仍报默认未校准。"""
+        proc, data = self._run([self.a, self.b], extra=["--palette-threshold", "0.02"])
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(data["thresholds"]["source"], "cli-override")
+        self.assertEqual(data["thresholds"]["palette"], 0.02)
+        proc_def, data_def = self._run([self.a, self.b])
+        self.assertEqual(data_def["thresholds"]["source"], "uncalibrated-default")
+
+    def test_explicit_default_value_still_counts_as_override(self):
+        """显式传入与默认相同的阈值也算调用方指定，不能记成"未校准默认"。"""
+        proc, data = self._run([self.a, self.b],
+                               extra=["--palette-threshold", "0.06",
+                                      "--skeleton-threshold", "0.55"])
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(data["thresholds"]["source"], "cli-override")
+        self.assertEqual(data["thresholds"]["palette"], 0.06)
+        self.assertEqual(data["thresholds"]["skeleton"], 0.55)
+
+    def test_same_skeleton_pair_passes_in_both_modes(self):
+        """不同 sha、实际判 same-skeleton/reskin 的合法样本：默认与 --strict 都不阻断。"""
+        for extra in ([], ["--strict"]):
+            proc, data = self._run([self.a, self.a2], extra=extra)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(self._pair(data, "A.png", "A2.png")["verdict"], "reskin")
+            self.assertTrue(data["input_valid"])
 
     def test_single_image_is_usage_error(self):
         proc, data = self._run([self.a])
