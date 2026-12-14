@@ -1025,7 +1025,7 @@ class NativeExperienceContractTests(unittest.TestCase):
             self.assertIn(phrase, self.images + self.assets + self.skill)
         self.assertIn("**素材必须进入设计与交付**", self.skill)
         self.assertIn("**先规划再生成**", self.skill)
-        self.assertIn("**实际集成**", self.skill)
+        self.assertIn("只生成不集成", self.skill)
 
     def test_07_stage_flow_includes_new_capabilities(self):
         for num in range(7):

@@ -80,6 +80,20 @@ def gray_correlation(a: Image.Image, b: Image.Image) -> float:
     return float((x * y).sum() / denom)
 
 
+def _pack_rgb(rgb) -> np.ndarray:
+    """把 (N,3) uint8 颜色压成一维 uint32，用一维 unique 替代 unique(axis=0)。
+
+    排序仍按 (r,g,b) 字典序，等价于原 axis=0 的结果，但快一个数量级。
+    """
+    rgb = np.ascontiguousarray(rgb, dtype=np.uint32)
+    return (rgb[:, 0] << 16) | (rgb[:, 1] << 8) | rgb[:, 2]
+
+
+def _unpack_rgb(code: int):
+    code = int(code)
+    return (code >> 16) & 0xFF, (code >> 8) & 0xFF, code & 0xFF
+
+
 def background_color(im: Image.Image):
     """取四角与边缘出现最多的不透明颜色作为背景估计。"""
     arr = np.asarray(im, dtype=np.uint8).reshape(-1, 4)
@@ -94,9 +108,9 @@ def background_color(im: Image.Image):
     opaque = border[border[:, 3] > 0]
     if len(opaque) == 0:
         return (0, 0, 0, 0), 0.0
-    colors, counts = np.unique(opaque[:, :3], axis=0, return_counts=True)
+    codes, counts = np.unique(_pack_rgb(opaque[:, :3]), return_counts=True)
     idx = int(counts.argmax())
-    return tuple(int(v) for v in colors[idx]) + (255,), float(counts[idx] / len(opaque))
+    return _unpack_rgb(codes[idx]) + (255,), float(counts[idx] / len(opaque))
 
 
 def content_bbox(im: Image.Image, bg) -> dict:
@@ -134,11 +148,11 @@ def palette(im: Image.Image, limit: int = 5):
     arr = arr[arr[:, 3] > 0][:, :3]
     if len(arr) == 0:
         return []
-    colors, counts = np.unique(arr, axis=0, return_counts=True)
+    codes, counts = np.unique(_pack_rgb(arr), return_counts=True)
     order = counts.argsort()[::-1][:limit]
     total = int(counts.sum())
     return [
-        {"rgb": [int(v) for v in colors[i]], "hex": "#%02X%02X%02X" % tuple(int(v) for v in colors[i]),
+        {"rgb": list(_unpack_rgb(codes[i])), "hex": "#%06X" % int(codes[i]),
          "ratio": round(float(counts[i]) / total, 4)}
         for i in order
     ]
@@ -170,7 +184,7 @@ def analyze(path: Path, sizes, out_dir: Path) -> dict:
             "size": size,
             "path": str(out_path),
             "sha256": sha256_file(out_path),
-            "unique_colors": int(len(np.unique(np.asarray(small.convert("RGB")).reshape(-1, 3), axis=0))),
+            "unique_colors": int(len(np.unique(_pack_rgb(np.asarray(small.convert("RGB")).reshape(-1, 3))))),
             "edge_density": round(small_edges, 5),
             "roundtrip_correlation": round(gray_correlation(full, back), 4),
         })

@@ -155,7 +155,7 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 
 1. **评审基于当前版本真实截图**：含弹层、空/错/大字体状态；必要时附点击路径或录屏。不得用文字描述、HTML 源码或概念图代替。**已通过且未受本次改动影响的检查直接引用上次有效证据，不重复跑；已确认并修复的缺陷不重复提交相同意见。**
    - **评审范围必须覆盖本轮所有 `rendered` 项**；`coverage.json` 每项写 `review` 状态。全局 token/字体/圆角/视觉语言变化时，先列出 token 消费者，逐项确认 1.0 与最大缩放档的截图与评审；只改局部屏时，未受影响屏可复用上次证据并注明，**受影响的复用屏不得记成「已渲染、未评审」仍算完成**。
-2. **按 §4 判据评审**：六维（概念/立意 + 哲学一致性/视觉层级/细节执行/功能性/创新性；概念维判据与评分上限见 §4 维度 0，≤5 时总分封顶 6.0，是评审提示、不单独阻断交付，否决须写明具体产品事实、失效机制与证据）+ App 三项附加检查（状态完整性/交互真实性/原生可实现性）+ **原生质感与动效附加检查**（平台语法/视觉深度/动效目的与降级/体验转场）。**先做结构层检查**：按 `references/native-composition.md` §6 的模板味 12 项逐屏回答，标出首屏主角、主动作、重复入口、等权块、空态、底栏遮挡；**3 项以上重要级为"是"即判结构问题，回阶段 2 重搭骨架，不进入间距/阴影打磨**。再做**读数与首眼事实检查**：按预先比例尺与 ±1px 容差逐根核对柱高、总计与分项能否同口径同时点加总、状态冗余是否贴在对象上；有条件时先写预期答案再做 3 秒首眼测试，不能做就标 `NOT TESTED`（判据见 `references/critique-guide.md`「意图—渲染对照」与「数据屏补状态读数」）。**多状态同时成立时**（已有结果 × 当前采集/权限/离线受阻）按 `references/critique-guide.md`「组合状态走查」核对主任务答案是否连续、阻断范围是否说清、主动作是否对应真实阻断；环内/圆形/斜切等非矩形容器中的文字按 `references/typography.md` 的实际内宽实测核对间隙，不用外框或设计稿估算。**视觉层级与细节执行必须落到 `references/critique-guide.md`「构成与视觉关系判据」的十条关系**（视觉重心/第一眼对象/视线路径/版式比例/字体节奏/色彩关系/形状线条/材质光/图形图像语言/密度与跨页节奏），不能只写「层级清晰」「比较精致」。逐条指向页面位置与具体改法，区分「截图可证实」与「需原生验证」，并**分开写客观缺陷与主观偏好**。可用 `python3 scripts/design_measure.py --image <截图>` 取留白比例、主色面积、重心等事实，**测量值只作线索，不代替判断**。诊断要有可执行路径：按 `references/visual-diagnosis.md` 做 3 秒首眼 + 十条关系测量 + D1–D20 缺陷库定位「症状 → 根因 → 最小修法 → 复验」；写「再精致一点」「加强质感」不算缺陷描述。
+2. **按 §4 判据评审**：六维 + App 三项附加检查 + **原生质感与动效附加检查**（维度含义与评分上限见 §4，本阶段不另立判据；概念维 ≤5 时总分封顶 6.0，是评审提示、不单独阻断交付，否决须写明具体产品事实、失效机制与证据）。**先做结构层检查**：按 `references/native-composition.md` §6 的模板味 12 项逐屏回答，标出首屏主角、主动作、重复入口、等权块、空态、底栏遮挡；**3 项以上重要级为"是"即判结构问题，回阶段 2 重搭骨架，不进入间距/阴影打磨**。再做**读数与首眼事实检查**：按预先比例尺与 ±1px 容差逐根核对柱高、总计与分项能否同口径同时点加总、状态冗余是否贴在对象上；有条件时先写预期答案再做 3 秒首眼测试，不能做就标 `NOT TESTED`（判据见 `references/critique-guide.md`「意图—渲染对照」与「数据屏补状态读数」）。**多状态同时成立时**（已有结果 × 当前采集/权限/离线受阻）按 `references/critique-guide.md`「组合状态走查」核对主任务答案是否连续、阻断范围是否说清、主动作是否对应真实阻断；环内/圆形/斜切等非矩形容器中的文字按 `references/typography.md` 的实际内宽实测核对间隙，不用外框或设计稿估算。**视觉层级与细节执行必须落到 `references/critique-guide.md`「构成与视觉关系判据」的十条关系**（视觉重心/第一眼对象/视线路径/版式比例/字体节奏/色彩关系/形状线条/材质光/图形图像语言/密度与跨页节奏），不能只写「层级清晰」「比较精致」。逐条指向页面位置与具体改法，区分「截图可证实」与「需原生验证」，并**分开写客观缺陷与主观偏好**。可用 `python3 scripts/design_measure.py --image <截图>` 取留白比例、主色面积、重心等事实，**测量值只作线索，不代替判断**。诊断要有可执行路径：按 `references/visual-diagnosis.md` 做 3 秒首眼 + 十条关系测量 + D1–D20 缺陷库定位「症状 → 根因 → 最小修法 → 复验」；写「再精致一点」「加强质感」不算缺陷描述。
 3. **严重度三级**：致命（阻断交付：状态缺失、假控件、不可读、不可实现、破数据口径）/ 重要（本轮必改）/ 打磨（可排期）。**致命项清零才可离场。**
 4. **打磨环**（方法见 `references/polish-loop.md`）：一轮只改最伤的三处，**顺序固定：构图与主角 → 层级与节奏 → 色彩/字体/材质关系 → 工艺细节**；构图没成立时不往下修间距。改完重渲染受影响屏再看；停止判据是「认真看完找不出值得改的三处」，通常 3–5 轮。≥5 轮仍在改结构 → 问题在方向/结构，停下回头改方案，不要继续抛光和加装饰。**不为凑轮次改，不为分数改。**
 5. **改善用证据证明**：复验受影响项并重出截图；交付时给首末并排。**不编造分数趋势，不用"更漂亮了"当结论。** 同一基准的前后对照用 `python3 scripts/benchmark_packet.py --a <基线> --b <改后> --out-dir <目录>` 生成匿名左右包：`packet.md` 不含版本线索，映射藏在 `mapping.json`，评审结论写下后再打开；评审问题沿用六维，**不新建第二套评分表**。
@@ -318,8 +318,10 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 
 ### 6.1 GPT 生图
 
-- **入口**：`scripts/zcode_image.py`（CPA OpenAI 兼容；默认 `--profile final` = Sunburst / complexity `high` / quality `high`，具体模型绑定见下表；`--health` 零成本，默认档位模型缺失时失败关闭；`--size` + `--fit cover|contain|stretch`；`--n` 默认 1）。
-- **模型路由**（`--profile`，按任务选，不一律用同一档）。下表是**当前环境绑定快照**，以 `scripts/zcode_image.py` 的 `PROFILES` 与配置为准：模型升级只改脚本与配置，不改本流程规则，也不因此改写证据要求。
+**方法、模板、槽位合同、系列锁与失败归因细则见 `references/image-generation.md`；本节只保留必须当场执行的口径与非协商规则。**
+
+- **入口**：`scripts/zcode_image.py`（CPA OpenAI 兼容；默认 `--profile final`；`--health` 零成本，默认档位模型缺失时失败关闭；`--size` + `--fit cover|contain|stretch`；`--n` 默认 1）。
+- **模型路由**（按任务选档，不一律用同一档）。下表是**当前环境绑定快照**，以脚本 `PROFILES` 与配置为准；模型升级只改脚本与配置，不改本流程规则，也不因此改写证据要求。
   | profile | 模型 | complexity | quality | 适用 |
   |---|---|---|---|---|
   | `final`（默认） | `gpt-image-2.6-sunburst` | high | high | 正式素材、常规插画、场景背景 |
@@ -328,26 +330,21 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
   | `explore` | `gpt-image-2.6-flare` | medium | medium | 快速探索、多方案初稿 |
   | `draft` | `gpt-image-2.6-flare` | low | low | 低成本构图验证 |
   `--model` / `--complexity` / `--quality` 可逐项覆盖。**默认不降级旧模型，失败不静默回退**；显式使用非默认档位模型会打印警告，仅供迁移对比。
-- **参数语义**：`complexity` 控制渲染前的场景规划算力（官方省略时默认 high），`quality` 控制渲染细节（`low/medium/high/xhigh/max/auto`）；两者独立，不能把 complexity 当画质、也不能把所有图一律 max。正式素材默认 high/high，精品才升 xhigh/max。
-- **接口与本地规范化**：生成走 `/images/generations`，`--ref` 走 `/images/edits`（模型仍由 `--profile` 决定，不单独绑某个模型）。请求携带 model/quality/complexity/size/background/output_format 与 JPEG/WebP 的 output_compression；当前 CPA 网关可能改写画布尺寸、把 output_format 归为 PNG、不回显 complexity，脚本用 Pillow 严格适配到 `--size`/`--output-format` 并回读校验。网关响应 `quality` 与请求不一致时打印警告并写入 `--meta-out`，**响应字段不能当作生效质量证据**。局部编辑用 `--markup <透明PNG>`（与底图同尺寸、透明 ≥50%、笔迹 ≥0.05%），不暴露 `mask`。
-- **视觉上下文包（生成前必交）**：六槽 = 产品截图 / 品牌资产 / 方向参考 / 草图 / 版式尺寸约束 / 既有方向；缺省要写明缺省。另有三行必写：产品与页面用途、使用场景与背景（须与槽位合同 `background` 一致）、本张素材的三档验收要求。每张参考图必须交代保留 / 借鉴 / 禁止 / 约束，用 `--ref-intent` 逐图注入；**多参考图不写逐图用途即失败关闭**，冲突以靠前者为准；参考图只能是栅格 png/jpeg/webp。看板用 `ref_board.py`，资产规则用 `brand-asset-protocol.md`，不另建机制。
-- **精准编辑优先于重生成**：先 `--markup` 局部修（明确"只改这块、区外保持"）；方向错才带上下文包重生成；已满足区域用确定性合成保留；每次以上一次产物为底图串行链式记录 sha256。**"局部"是近似的**（实测标记区外仍有 6.7% 像素变化），不承诺像素级保持；`/responses` 的会话级多轮上下文未验证，按逐次串行编辑。
-- **编辑质量可量**：改完用 `scripts/edit_quality.py` 对比前后与蒙版，报告区内/区外平均差、变化比例、集中度与越界块；**区外不为零是常态**，但明显漂移必须报告，不能拿"改好了"一句带过。
-- **WebP 与透明**：普通素材优先 WebP（`--output-format webp --compression 80-85`）；透明用 `--background transparent --output-format png|webp`，脚本回读 alpha（完全透明占比、四角与中心、透明像素下无纯白 RGB），没有 alpha 就失败关闭，改用纯色幕布 + `chroma_key.py`；还要合成到目标底色看主体是否可见。
-- **元数据**：`--meta-out <json>` 记录请求（模型/profile/complexity/quality/size/format/compression/background/prompt 指纹/参考图摘要）、响应 usage 与产物 sha256/尺寸/格式；用 `asset_manifest.py register --meta` 写入 manifest，**不得写入 API Key/Token**。
-- **先规划再生成**：阶段 0 先写视觉资产计划（位置/角色/内容职责/来源/尺寸/变体/消费者，见 `references/image-assets.md` §1.5）。GPT 生图是正式设计能力，不是用户点名才考虑；但也不为使用图片而使用图片。计划里没有的图不临时加。
-- **槽位合同先于构图**：生成前按真实容器写槽位合同（容器尺寸/比例/裁切/焦点/安全区/输出像素/透明/图内文字），`scripts/asset_slot.py check` 校验；生成后用真实产物 `preview` 裁到显示尺寸并看中心安全区。`cover` 保留画面不足或放大 >1.05× 判失败——416×900 竖图进 3.23:1 横槽只剩 14.3%，这类错在生成前就该拦下。**禁止"先出好图再塞进页面"**；一个素材撑多个槽位用 `asset_slot` 显式声明复用。
-- **系列风格锁**：同系列（城市/关卡/卡牌/角色）先出锚点并确认，后续每张带锚点 `--ref` + 逐图 `--ref-intent`；规格写进项目 JSON（锚点/色板范围/明度/构图/主体/允许变化/禁止项），批量后用 `scripts/series_check.py` 查漂移与重复，**只重出失败的那几张**。阈值按项目实测包络定，**不设全局色相/亮度硬规则**；统计拦整图漂移，局部小面积错误仍须定点目视。
-- **AI vs 原生路由**：场景插画、复杂背景、艺术主视觉、多参考融合优先 AI；小图标、简单几何、44dp 徽章、精确线条/文字/数字/按钮/数据优先原生矢量或 UI。**同一结构错误重复出现就换路**（重生成/参考约束/`--markup`/VectorDrawable/SVG/原生），不重复同一 prompt 碰运气；路由决定写进 manifest `routing.decision` + `reason`。
-- **艺术方向先定**：正式素材共用一张 art-direction 卡（色板/光照/材质/线宽/构图/禁止项，见 `references/image-generation.md` §3.6）；角色/物体先出 master 再作 `--ref`，保证同一 App 视觉语言一致。
-- **实际集成**：生成物必须进入原型与 `assets/`，登记 `asset-manifest.json`（id/sha256/来源/消费者/变体），并按屏幕比例与裁切验收；**只留下 prompt 或临时图不算完成**。重要文字用真实 UI，不生成进图；不冒充真实产品/品牌/用户照片。
-- **尺寸与格式**：按目标槽位与倍率导出；最终像素与格式由脚本回读校验，不能只信请求参数；透明优先 `--background transparent` 并验证 alpha，网关不支持时用纯色幕布 + 抠图；PNG/WebP/JPEG 按用途选择，记录裁切焦点与暗色变体。`svg`/`gif` 只接受上游真实返回的矢量 XML / 动画 GIF，网关归一成 PNG 时失败关闭——**不改扩展名伪造格式**；本通道 svg 实测不可用、gif 未验证，按结论写明限制而非宣称支持。
+- **参数语义**：`complexity` 是渲染前的场景规划算力，`quality` 是渲染细节（`low/medium/high/xhigh/max/auto`）；两者独立，不把 complexity 当画质、不把所有图一律 max。正式素材默认 high/high，精品才升 xhigh/max。
+- **接口事实**：生成走 `/images/generations`（`--ref` 走 `/images/edits`）；当前 CPA 网关可能改写画布尺寸、把 output_format 归为 PNG、不回显 complexity，脚本用 Pillow 严格适配并回读校验。网关响应的 `quality` 与请求不一致时打印警告并写入 `--meta-out`，**响应字段不能当作生效质量证据**。局部编辑用 `--markup <透明PNG>`（与底图同尺寸、透明 ≥50%、笔迹 ≥0.05%），不暴露 `mask`。
+- **视觉上下文包（生成前必交）**：六槽 = 产品截图 / 品牌资产 / 方向参考 / 草图 / 版式尺寸约束 / 既有方向，缺省要写明缺省；另有三行必写：产品与页面用途、使用场景与背景（须与槽位合同 `background` 一致）、本张素材的三档验收要求。每张参考图必须交代保留 / 借鉴 / 禁止 / 约束，用 `--ref-intent` 逐图注入；**多参考图不写逐图用途即失败关闭**，冲突以靠前者为准；参考图只能是栅格 png/jpeg/webp。
+- **精准编辑优先于重生成**：先 `--markup` 局部修；方向错才带上下文包重生成；已满足区域用确定性合成保留；每次以上一次产物为底图串行链式记录 sha256。**"局部"是近似的**（实测标记区外仍有 6.7% 像素变化），不承诺像素级保持；改完用 `scripts/edit_quality.py` 报告越界块，**区外不为零是常态，但明显漂移必须报告**。
+- **透明与格式**：透明用 `--background transparent --output-format png|webp`，脚本回读 alpha（完全透明占比、四角与中心、透明像素下无纯白 RGB），没有 alpha 就失败关闭，改用纯色幕布 + `chroma_key.py`。`svg`/`gif` 只接受上游真实返回的矢量 XML / 动画 GIF，网关归一成 PNG 时失败关闭——**不改扩展名伪造格式**；本通道 svg 实测不可用、gif 未验证，按结论写明限制而非宣称支持。最终像素与格式以脚本回读为准。
+- **槽位合同先于构图**：生成前按真实容器写槽位合同（尺寸/比例/裁切/焦点/安全区/输出像素/透明/图内文字），`asset_slot.py check` 校验；**禁止"先出好图再塞进页面"**；一个素材撑多个槽位用 `asset_slot` 显式声明复用。
+- **系列锁**：同系列先出锚点并确认，后续每张带锚点 `--ref` + 逐图 `--ref-intent`，批量后用 `series_check.py` 查漂移，**只重出失败的那几张**；阈值按项目实测包络定，**不设全局色相/亮度硬规则**。
+- **AI vs 原生路由**：场景插画、复杂背景、艺术主视觉、多参考融合优先 AI；小图标、简单几何、精确线条/文字/数字/按钮/数据优先原生矢量或 UI。**同一结构错误重复出现就换路**（重生成/参考约束/`--markup`/矢量/原生），不重复同一 prompt 碰运气；路由决定写进 manifest `routing.decision` + `reason`。
+- **艺术方向先定**：正式素材共用一张 art-direction 卡（色板/光照/材质/线宽/构图/禁止项）；角色/物体先出 master 再作 `--ref`。
+- **集成与登记**：生成物必须进入原型与 `assets/` 并登记 `asset-manifest.json`（id/sha256/来源/消费者/变体）；**只留下 prompt 或临时图不算完成**；重要文字用真实 UI，不生成进图；不冒充真实产品/品牌/用户照片。`--meta-out` 记录请求与产物指纹，**不得写入 API Key/Token**。
+- **先规划再生成**：阶段 0 先写视觉资产计划；计划里没有的图不临时加，也不为使用图片而使用图片。
 - **先探测再生成**：`--health` 只证明接口可用，**真实出图成功才算通过**；探测失败报告限制，不静默换链路。
-- **提示词默认中文**，图内描述性文字默认中文；用真实参考名替代形容词；不写 `Subject:/Style:/Constraints:` 伪结构；长度看信息密度。
-- **方向图必须给结构骨架 + 不可迁移声明**；氛围图可以只给气质，方向图不行。
-- **串行生成**，一次一张（`--n` 仅为同一 prompt 的少量变体，≤4；方向图与关键素材仍逐张生成、逐张核验）；失败先读错误再决定，不原样重发碰运气。
-- **失败归因四类**（`references/image-generation.md`）：模型没执行结构指令 / 共用块自相矛盾 / 要求本身不可视化 / 参考不足。每类对应不同改法；反复失败改结构表达或设计假设，不只强化同一句话。
-- **图标不走本节场景模板**：App 图标按 `references/app-icon.md`（一个母题、剪影优先、2–3 色、线宽 ≥3%），提示词不写产品场景，出图后 `scripts/icon_check.py` 导出六档看 48/16 px；`references/image-generation.md` §11.3 的图标模板只用于概念探索，不作交付提示词。
+- **提示词默认中文**，图内描述性文字默认中文；用真实参考名替代形容词；不写 `Subject:/Style:/Constraints:` 伪结构。**方向图必须给结构骨架 + 不可迁移声明**；氛围图可以只给气质，方向图不行。
+- **串行生成**，一次一张（`--n` 仅为同一 prompt 的少量变体，≤4；方向图与关键素材仍逐张核验）；失败先按 `references/image-generation.md` §9 的四类归因（没执行结构指令 / 共用块自相矛盾 / 要求本身不可视化 / 参考不足）改结构表达或设计假设，不原样重发碰运气。
+- **图标不走本节场景模板**：按 `references/app-icon.md`（一个母题、剪影优先、2–3 色、线宽 ≥3%），出图后 `scripts/icon_check.py` 导出六档看 48/16 px；图标模板只用于概念探索，不作交付提示词。
 - 额度与授权按全局规则；任务内正常调用属任务成本，**不新增 Provider、不购买服务/额度**。
 
 ### 6.2 素材复用
@@ -359,8 +356,7 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 
 ### 6.3 覆盖与验证事实源（`coverage.json`）
 
-整机/多页面重设计必需；局部迭代可选。单一事实源，阶段 0 初始化、阶段 2/4/5/6 更新。
-**下面示例是阶段 6 的终版形状**（已含构建绑定、逐档证据、原生完成与 partial 结论）；阶段 0 只初始化已发生的事实，**不得预填渲染、评审、设备 `pass` 或 `build`**，检查器按阶段放宽（见本节末规则）。
+整机/多页面重设计必需；局部迭代可选。单一事实源，阶段 0 初始化、阶段 2/4/5/6 更新。**逐字段规则、枚举与常见失败见 `references/state-map.md` §7；本节只定必须当场守住的契约。** 下面示例是阶段 6 的终版形状；阶段 0 只初始化已发生事实，**不得预填渲染、评审、设备 `pass` 或 `build`**，检查器按阶段放宽。
 
 ```json
 {
@@ -390,20 +386,13 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 }
 ```
 
-规则：
-- `kind` ∈ `page|overlay|state`；`prototype` ∈ `rendered|deferred-native|not-applicable`；`native` ∈ `todo|done|not-applicable`；`device` 值只能是 `pass|fail|not-tested|not-applicable`；`review` ∈ `reviewed|not-reviewed|not-applicable`。
-- **`device` 只证明该档的布局事实**（裁切/重叠/溢出/字号/热区尺寸），不证明交互可达、内容口径或平台行为。同一 item 允许「布局 pass」与「交互 open」并存，但两者必须分别写进 `device` 与 `defects`，报告也要分开写。
-- `rendered` 项从阶段 3 起必须有 `review`；阶段 6 只能是 `reviewed`，否则整体不能 PASS。`not-reviewed` 必须有 `notes` 说明还差哪一屏/哪一档的评审。
-- `rendered` 项必须有非空 `scales_rendered`（**实际渲染过的档位**，不是计划档位；至少一档，高风险结构须含最大档）。
-- `deferred-native` 必须有 `defer_reason` 且 `native_verify: true`。
-- `not-applicable` 必须有 `notes` 说明为什么该页面/状态在这个产品里不存在；它是「本来就没有」，不是跳过必需状态的通道。
-- **已知缺陷不能只写 `notes`**：交互/内容/平台/视觉缺陷登记到顶层 `defects`（`id/item/scale/kind/summary/status`；`kind` ∈ `interaction|content|platform|visual|other`，`status` ∈ `open|fixed|accepted-risk|invalid`）。`open` 表示整体只能 `PARTIAL`，不得写无保留 PASS；`fixed` 必须带 `evidence` 与 `verified_version`（APK sha256 / 构建号 / 提交 / 截图集版本），**不能用修复前的旧 PASS 充当复验**；`accepted-risk` 必须写 `reason`；`invalid` 表示**有反证证明问题不成立、未改代码**，必须写 `evidence` 与 `reason`——把「未成立」记成「已修复」会污染缺陷账本；仅一次未复现不算 `invalid`，仍记 `open` 并在 `notes` 写复现条件。**缺陷级 `evidence`/`reason`/`verified_version` 允许引用验证报告的章节，检查器只做非空与字段约束，反证是否成立、风险是否获准仍由人工核验**（风险接受须写清接受主体、接受范围与理由）；这些字段非空不等于事实已核实。`defects` 可省略（无已知缺陷时）。
-- **证据绑定（阶段 5 起）**：`coverage.json` 顶层 `build` 必须有非空 `id`（APK sha256 / 构建号 / 提交），用于把本版结论绑到被测产物；标 `reviewed` 或 `native: done` 的项必须有 `evidence`（每项含 `kind` ∈ `render|action|reach|device|native` 与真实存在的文件 `path`）。阶段 5 只放宽 `reviewed`/`native: done` 的**最低证据存在性**（有任一 `kind` 的真实文件即可）；`device`/`native` 类型的具体证据从阶段 6（真机验收）起要求。**放宽不适用于主动声明**：任何阶段只要把某档 `device` 记 `pass`，就必须有同档 `kind: device` 证据，`proof` 声明的每类也要有对应证据，这两项检查不按阶段降级。`device` 记 `pass` 的**每一档**都必须有 `kind: device` 且 `scale` 同档的证据，`scale` 还必须在本项 `device` 里声明过——一条证据只算它标注的那一档，多档 pass 不能共用一条，也不能挂到未声明的档位；**同一张截图也不能同时声明为两个档位**（跨 item 共用同一张同档截图允许；门禁只能核验文件存在与同一文件身份，截图内容是否真属那一档仍由验收记录负责）。**证据只证明它实际覆盖的类型**：静态可见不能代替点击后的状态变化，滚动可达要 `reach` 或等价原生证据，布局 pass 不等于交互可达。旧版本证据即使文件仍在也不自动适用于新 `build`——复用必须写明依据，不靠文件时间推断。
-- **汇总结论（阶段 6 必填）**：顶层 `conclusion` ∈ `pass|partial|blocked`；`pass` 不得与 `open` 缺陷、设备 `fail`、`native` 未完成、**范围内有 `not-tested` 档位**或**适用设备档位没有一档 `pass`** 同时成立（`check-deliverables.py` 报 `coverage-conclusion-unsupported`；`not-tested` 是"本版没验"，`not-applicable` 是"范围外"，两者都不支撑 pass，但冲突信息会分别列出）。索引结构合法只说明记录自洽，不等于设计验收成立。
-- **阶段 6 状态自洽（交付完成门）**：`native` 仍为 `todo` 时阶段 6 **不通过**（`check-deliverables.py` 报 `coverage-native-incomplete`、退出非零）——阶段 6 只用来判「交付完成」。范围内没实现就如实保持 `todo`、把整体交付标 `PARTIAL` 并写清未实现范围，等实现后才过阶段 6；**不得把 `todo` 改标 `not-applicable` 凑齐**（`not-applicable` 只表示产品本身不存在该页/状态，理由见上一条）；`native: done` 必须有非空 `device`；**适用档位**（除 `not-applicable` 外）没有一档 `pass` 时只能支撑 `PARTIAL`，不得写成 PASS；**`device` 里出现任一 `not-applicable` 档就必须有 `notes` 说明该档（或共同的）适用性依据**——另一档 `pass` 不能代替这个理由，否则把 `not-tested` 改写成 `not-applicable` 就能绕过未测汇总（`check-deliverables.py` 报 `coverage-device-na-unjustified`）；N/A 只说明该档不适用，不能当作已验收，也不能单独支撑 `pass`。
-- `not-tested` / `fail` 必须有 `notes`。
-- **不得出现地图里没有的 id，也不得让地图里的 id 消失**；`scripts/check-deliverables.py` 会校验。
-- **动效与转场不新增 id**：写入 `prototype-notes.md` 的动效矩阵与 `handoff/states-interactions.md`；`coverage.json` 的 id 集合仍是 `P*`/`S*`/`X*`。
+- 枚举：`kind` ∈ `page|overlay|state`；`prototype` ∈ `rendered|deferred-native|not-applicable`；`native` ∈ `todo|done|not-applicable`；`review` ∈ `reviewed|not-reviewed|not-applicable`；`device` 值 ∈ `pass|fail|not-tested|not-applicable`；`defects[].status` ∈ `open|fixed|accepted-risk|invalid`（`kind` ∈ `interaction|content|platform|visual|other`）。
+- `rendered` 项从阶段 3 起必须有 `review`，阶段 6 只能是 `reviewed`；`not-reviewed` 要写清还差哪一屏/哪一档。`rendered` 项必须有非空 `scales_rendered`（**实际渲染过的档位**，至少一档，高风险结构须含最大档）。**`deferred-native` 必须有 `defer_reason` 且 `native_verify: true`**；`not-applicable` 必须有 `notes` 说明产品里为什么本来就没有该页/状态——它是「本来就没有」，不是跳过必需状态的通道。
+- **`device` 只证明该档的布局事实**（裁切/重叠/溢出/字号/热区尺寸），不证明交互可达、内容口径或平台行为；两者并存时必须分别写进 `device` 与 `defects`。
+- **已知缺陷不能只写 `notes`**：交互/内容/平台/视觉缺陷登记到顶层 `defects`。`open` 表示整体只能 `PARTIAL`；`fixed` 必须带 `evidence` 与 `verified_version`，**不能用修复前的旧 PASS 充当复验**；`accepted-risk` 必须写 `reason`（接受主体、范围、理由）；`invalid` 表示**有反证证明问题不成立、未改代码**，必须写 `evidence` 与 `reason`——仅一次未复现不算 `invalid`。检查器只做非空与字段约束，反证是否成立、风险是否获准仍由人工核验。
+- **证据绑定（阶段 5 起）**：顶层 `build.id` 必须非空，把结论绑到被测产物；标 `reviewed` 或 `native: done` 的项必须有 `evidence`（`kind` ∈ `render|action|reach|device|native` + 真实存在的文件 `path`）。任何阶段只要把某档 `device` 记 `pass`，就必须有同档 `kind: device` 且 `scale` 同档、已在本项 `device` 声明的证据；多档 pass 不能共用一条，同一张截图不能声明为两个档位。**静态 render 不能替代 action，布局 pass 不能替代 reach。**
+- **汇总结论（阶段 6 必填）**：`conclusion` ∈ `pass|partial|blocked`；`pass` 不得与 `open` 缺陷、设备 `fail`、`native` 未完成、范围内 `not-tested` 档位或适用档位无一 `pass` 同时成立（`coverage-conclusion-unsupported`）；`native` 仍为 `todo` 时阶段 6 不通过（`coverage-native-incomplete`）；`device` 出现 `not-applicable` 档必须有 `notes` 说明适用性依据（`coverage-device-na-unjustified`）。**不得把 `todo` 改标 `not-applicable` 凑齐。**
+- **不得出现地图里没有的 id，也不得让地图里的 id 消失**；**动效与转场不新增 id**（写入 `prototype-notes.md` 与 `handoff/states-interactions.md`）。`scripts/check-deliverables.py` 会校验这些结构约束；**索引合法只说明记录自洽，不等于设计验收成立**。
 
 ### 6.4 授权与证据
 

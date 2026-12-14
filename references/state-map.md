@@ -215,6 +215,18 @@
 
 ---
 
+### 7.1 逐条判定的补充口径（原 SKILL.md §6.3 的操作细节）
+
+上面「约束」给的是规则，本节只补判定时容易含糊、且不写清就会被误用的几处：
+
+- **`not-applicable` 的 notes**：item 级和 `device` 档级都必须在 `notes` 写清该页/状态/档位在产品里为什么本来就不存在或不适用；它是「本来就没有」，不是跳过必需状态的通道，也不能当已验收。
+- **缺陷账本的字段语义**：`defects[]` 字段为 `id/item/scale/kind/summary/status`，无已知缺陷时可整段省略。`fixed` 必带 `evidence` 与 `verified_version`（APK sha256 / 构建号 / 提交 / 截图集版本），**修复前的旧 PASS 不算复验**；`accepted-risk` 必带 `reason` 并写清接受主体、范围与理由；`invalid` 必带反证 `evidence` 与 `reason`，仅一次未复现不算 `invalid`（仍记 `open` 并在 `notes` 写复现条件）。**「未成立」不得记成「已修复」。**
+- **旧证据不自动继承**：旧版本证据即使文件仍在，也不自动适用于新 `build`；复用必须写明依据，不靠文件时间推断。
+- **检查器的核验边界**：`evidence`/`reason`/`verified_version` 允许引用验证报告章节，检查器只做非空与字段约束；反证是否成立、风险是否获准仍由人工核验，字段非空不等于事实已核实。
+- **动效与转场不新增 id**：写入 `prototype-notes.md` 的动效矩阵与 `handoff/states-interactions.md`；`coverage.json` 的 id 集合仍是 `P*`/`S*`/`X*`。
+
+---
+
 ## 8. 常见失败（都真实发生过）
 
 | 失败 | 症状 | 防法 |

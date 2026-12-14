@@ -105,12 +105,29 @@ class Report:
         self.checked.append(item)
 
 
+_sha_cache: dict[tuple[str, int, int, int], str] = {}
+
+
 def sha256_file(path: Path) -> str:
+    # 同一文件在一次校验中常被多处引用（coverage/manifest/重复基线），按
+    # (路径, mtime_ns, ctime_ns, 大小) 记忆化。ctime 不可被 utime 还原，
+    # 覆盖“等长改写后恢复时间戳”的情形；文件变动或消失时键不命中，行为与原实现一致。
+    try:
+        st = path.stat()
+        key: tuple[str, int, int, int] | None = (
+            str(path), st.st_mtime_ns, st.st_ctime_ns, st.st_size)
+    except OSError:
+        key = None
+    if key is not None and key in _sha_cache:
+        return _sha_cache[key]
     h = hashlib.sha256()
     with path.open("rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             h.update(chunk)
-    return h.hexdigest()
+    digest = h.hexdigest()
+    if key is not None:
+        _sha_cache[key] = digest
+    return digest
 
 
 def png_size(path: Path) -> tuple[int, int] | None:
