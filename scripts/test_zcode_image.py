@@ -92,7 +92,10 @@ class ImageBatchTests(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
     def _outputs(self):
-        return sorted(os.listdir(self.root))
+        # 生成记录与 prompt 原文默认落在产物旁边（<out>.meta.json / <out>.prompt.txt），
+        # 它们不是「产物」；这里只数图片，避免默认证据链把既有断言全部打红。
+        return sorted(n for n in os.listdir(self.root)
+                      if not n.endswith((".prompt.txt", ".meta.json")))
 
     def test_batch_success_writes_all(self):
         code, out, _ = self._run(
@@ -331,12 +334,108 @@ class ImageBatchTests(unittest.TestCase):
         self.assertNotIn("Authorization", text)
         self.assertNotIn("api_key", text)
 
-    def test_meta_out_is_not_written_when_generation_fails(self):
+    def test_failed_generation_leaves_a_failed_record(self):
+        """失败也要留下 status=failed 的原始记录，且 assets 为空，不冒充成功。"""
         meta_path = os.path.join(self.root, "out.meta.json")
         code, out, _ = self._run(
             {"data": [{"b64_json": b64(BAD)}]}, "--meta-out", meta_path)
         self.assertEqual(code, 1, out)
-        self.assertFalse(os.path.exists(meta_path))
+        with open(meta_path, encoding="utf-8") as fh:
+            meta = json.load(fh)
+        self.assertEqual(meta["status"], "failed")
+        self.assertEqual(meta["assets"], [])
+        self.assertTrue(meta["error"])
+
+    def test_prompt_and_request_record_persist_before_request(self):
+        """请求发出时 prompt 原文与 status=requested 记录必须已经在盘上。"""
+        if Image is None:
+            self.skipTest("Pillow 未安装")
+        meta_path = os.path.join(self.root, "out.meta.json")
+        prompt_path = os.path.join(self.root, "out.prompt.txt")
+        seen = {}
+
+        def fake_post(url, key, payload, timeout):
+            with open(meta_path, encoding="utf-8") as fh:
+                seen["record"] = json.load(fh)
+            with open(prompt_path, encoding="utf-8") as fh:
+                seen["prompt"] = fh.read()
+            return {"data": [{"b64_json": b64(real_png((16, 16)))}]}
+
+        code, out, _ = self._run(
+            {}, "--meta-out", meta_path, "--prompt-out", prompt_path,
+            post=fake_post)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(seen["record"]["status"], "requested")
+        self.assertEqual(seen["record"]["request"]["prompt_file"], prompt_path)
+        self.assertEqual(seen["record"]["request"]["prompt_sha256"],
+                         zi.hashlib.sha256(b"test").hexdigest())
+        # 落盘必须逐字节等于实际发送的 prompt；补换行会让 prompt_sha256 对不上文件，
+        # 事后无法按指纹证明「这次请求实际发了什么」。
+        self.assertEqual(seen["prompt"], "test")
+        self.assertEqual(
+            zi.hashlib.sha256(seen["prompt"].encode("utf-8")).hexdigest(),
+            seen["record"]["request"]["prompt_sha256"])
+        with open(meta_path, encoding="utf-8") as fh:
+            final = json.load(fh)
+        self.assertEqual(final["status"], "ok")
+        self.assertEqual(final["request_id"], seen["record"]["request_id"])
+        self.assertTrue(final["completed_at"])
+
+    def test_prompt_and_record_default_to_output_stem(self):
+        """不传 --prompt-out/--meta-out 也必须先落盘：忘传参数 ≠ 这次生成没有证据。"""
+        if Image is None:
+            self.skipTest("Pillow 未安装")
+        prompt_path = os.path.join(self.root, "out.prompt.txt")
+        meta_path = os.path.join(self.root, "out.meta.json")
+        seen = {}
+
+        def fake_post(url, key, payload, timeout):
+            with open(prompt_path, encoding="utf-8") as fh:
+                seen["prompt"] = fh.read()
+            with open(meta_path, encoding="utf-8") as fh:
+                seen["record"] = json.load(fh)
+            seen["payload"] = payload
+            return {"data": [{"b64_json": b64(real_png((16, 16)))}]}
+
+        code, out, _ = self._run({}, post=fake_post)
+        self.assertEqual(code, 0, out)
+        # 请求已经发出时两条记录都必须在盘上，且 prompt 与真正发送的内容逐字节一致。
+        self.assertEqual(seen["record"]["status"], "requested")
+        self.assertEqual(seen["prompt"], seen["payload"]["prompt"])
+        self.assertEqual(
+            seen["record"]["request"]["prompt_sha256"],
+            zi.hashlib.sha256(seen["payload"]["prompt"].encode("utf-8")).hexdigest())
+        self.assertEqual(seen["record"]["request"]["prompt_file"], prompt_path)
+        with open(meta_path, encoding="utf-8") as fh:
+            final = json.load(fh)
+        self.assertEqual(final["status"], "ok")
+        self.assertTrue(final["request_id"])
+
+    def test_default_record_covers_every_image_in_a_batch(self):
+        """一次请求的批量输出共用一条记录：n=2 的两个产物都要能按 sha256 查到。"""
+        if Image is None:
+            self.skipTest("Pillow 未安装")
+        code, out, _ = self._run(
+            {"data": [{"b64_json": b64(real_png((16, 16)))},
+                      {"b64_json": b64(real_png((16, 16)))}]}, "--n", "2")
+        self.assertEqual(code, 0, out)
+        with open(os.path.join(self.root, "out.meta.json"), encoding="utf-8") as fh:
+            meta = json.load(fh)
+        self.assertEqual(meta["status"], "ok")
+        files = sorted(a["file"] for a in meta["assets"])
+        self.assertEqual([os.path.basename(f) for f in files],
+                         ["out-1.png", "out-2.png"])
+        for asset in meta["assets"]:
+            self.assertTrue(asset["sha256"])
+
+    def test_unwritable_default_record_blocks_the_request(self):
+        """默认记录写不进去就不发请求：没有证据的生成不允许发生。"""
+        # 在默认 prompt 路径上放一个目录，让原子写入失败（EISDIR）。
+        os.makedirs(os.path.join(self.root, "out.prompt.txt"))
+        code, out, _ = self._run({})
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.payloads, [])
+        self.assertIn("未发出生图请求", out)
 
     def test_quality_echo_mismatch_is_reported_but_not_silent(self):
         code, out, _ = self._run(

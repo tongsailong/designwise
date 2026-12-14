@@ -476,8 +476,9 @@ class PrototypeContractTests(unittest.TestCase):
         self.assertIn("**假控件、只展示静态画面、点不动的按钮都不合格。**", self.stage)
 
     def test_02_coverage_matrix_is_closed(self):
-        self.assertIn("**覆盖矩阵闭合**", self.stage)
+        self.assertIn("**覆盖矩阵与原型深度**", self.stage)
         self.assertIn("**页面地图有而原型没有的项不得静默消失。**", self.stage)
+        self.assertIn("`scope`", self.stage)
         for value in ("`rendered`", "`deferred-native`", "`not-applicable`"):
             self.assertIn(value, self.stage)
 
@@ -750,13 +751,72 @@ class CoverageSourceContractTests(unittest.TestCase):
         doc = read("scripts/check-deliverables.py")
         self.assertIn("不判断覆盖去向是否合理", doc)
 
-    def test_06_native_first_path_is_declared_and_judged_by_coverage(self):
-        """全部 deferred-native 的既有产品任务不建 HTML 原型；豁免只由合法 coverage 触发。"""
-        self.assertIn("不建 HTML 原型", self.skill)
-        self.assertIn("不建 HTML 原型", read("references/app-visual-workflow.md"))
+    def test_06_prototype_depth_is_scope_bound_not_self_declared(self):
+        """原型深度由 task scope 决定；全部 deferred-native 不再自动获得豁免。"""
+        self.assertIn("原型是否适用由任务范围决定", self.skill)
+        self.assertIn("不得把所有核心页都标 `deferred-native`", self.skill)
+        self.assertIn("design_validation", self.skill)
+        workflow = read("references/app-visual-workflow.md")
+        self.assertIn("原型是否适用由任务范围决定", workflow)
         doc = read("scripts/check-deliverables.py")
         self.assertIn("HTML_ONLY_ARTIFACTS", doc)
         self.assertIn("html_prototype_applies", doc)
+        self.assertIn("coverage-fullapp-all-deferred", doc)
+
+    def test_07_scope_is_required_from_stage_two_and_conflicts_are_rejected(self):
+        """scope 从阶段 2 起必填；范围与 design_validation 对不上要拒绝。"""
+        self.assertIn("从阶段 2 起", self.section)
+        self.assertIn("coverage-scope-missing", self.section)
+        self.assertIn("coverage-scope-conflict", self.section)
+        self.assertIn("`core`", self.section)
+        doc = read("scripts/check-deliverables.py")
+        for code in ("coverage-scope-missing", "coverage-scope-conflict",
+                     "coverage-design-validation-core-missing",
+                     "coverage-design-validation-core-uncovered"):
+            self.assertIn(code, doc, "检查器缺 %s" % code)
+
+    def test_08_action_reach_evidence_must_be_a_machine_record(self):
+        """action/reach 只认机器运行记录；截图与手写清单不能证明点击后状态变化。"""
+        self.assertIn("机器运行记录", self.section)
+        self.assertIn("`interactions[]`/`reach[]`", self.section)
+        doc = read("scripts/check-deliverables.py")
+        self.assertIn("coverage-evidence-kind-unproven", doc)
+        self.assertIn("check_runtime_record", doc)
+
+    def test_09_page_validation_path_and_deferred_destination(self):
+        """规模/状态声明不能替代页面验收路径；deferred-native 必须落到真实原生。"""
+        self.assertIn("`kind: page` 项须有验收路径", self.section)
+        self.assertIn("coverage-defer-native-contradiction", self.section)
+        doc = read("scripts/check-deliverables.py")
+        for code in ("coverage-defer-native-contradiction", "page_unvalidated"):
+            self.assertIn(code, doc, "检查器缺 %s" % code)
+        state = read("references/state-map.md")
+        self.assertIn("coverage-defer-native-contradiction", state)
+        self.assertIn("省的是原型，不是受影响页面的验收", state)
+        tests = read("scripts/test_check_deliverables.py")
+        self.assertIn("test_declaration_only_scope_downgrade_cannot_claim_pass", tests)
+
+
+class ConceptIndexContractTests(unittest.TestCase):
+    """方向索引的 A/B 声明、生成记录绑定与 prompt 落盘必须与检查器一致。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.skill = read("SKILL.md")
+        cls.checker = load_checker()
+
+    def test_01_ab_is_a_structured_declaration(self):
+        self.assertIn("`comparison`", self.skill)
+        for value in ("`single`", "`ab`"):
+            self.assertIn(value, self.skill)
+        self.assertIn("meta_file", self.skill)
+
+    def test_02_prompt_and_record_are_persisted_by_default(self):
+        self.assertIn("缺省自动落盘", self.skill)
+        self.assertIn("路径不可写则请求不发出", self.skill)
+        doc = read("scripts/zcode_image.py")
+        self.assertIn(".prompt.txt", doc)
+        self.assertIn(".meta.json", doc)
 
 
 class FailureHandlingContractTests(unittest.TestCase):
@@ -784,7 +844,8 @@ class FailureHandlingContractTests(unittest.TestCase):
 
     def test_05_coverage_not_closed(self):
         self.assertIn("原型覆盖不闭合", self.table)
-        self.assertIn("原生验证义务", self.table)
+        self.assertIn("结构化 `defer`", self.table)
+        self.assertIn("替代验证", self.table)
 
     def test_06_max_font_breaks_structure(self):
         self.assertIn("最大字号下结构崩", self.table)

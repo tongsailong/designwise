@@ -217,6 +217,35 @@ class RegisterTests(ManifestTestBase):
         self.assertIn("credential-like", err)
         self.assertNotIn("should-never-be-here", err)
 
+    def test_08b_register_rejects_failed_generation_meta(self):
+        """失败/未完成的生成记录不能登记成成功素材。"""
+        self.write("assets/images/hero.png")
+        for status in ("failed", "requested"):
+            with self.subTest(status=status):
+                meta = self.generation_meta()
+                with open(meta, encoding="utf-8") as fh:
+                    data = json.load(fh)
+                data["status"] = status
+                with open(meta, "w", encoding="utf-8") as fh:
+                    json.dump(data, fh)
+                code, _, err = self.register(meta=meta)
+                self.assertEqual(code, 1)
+                self.assertIn("status", err)
+
+    def test_08c_register_ingests_prompt_file_from_meta(self):
+        """meta 的 request.prompt_file 直接进入 provenance，避免手填漏项。"""
+        self.write("assets/images/hero.png")
+        meta = self.generation_meta()
+        with open(meta, encoding="utf-8") as fh:
+            data = json.load(fh)
+        data["request"]["prompt_file"] = "assets/prompts/hero.md"
+        with open(meta, "w", encoding="utf-8") as fh:
+            json.dump(data, fh)
+        code, out, _ = self.register(meta=meta)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.load()["assets"][0]["provenance"]["prompt_file"],
+                         "assets/prompts/hero.md")
+
     def test_09_explicit_args_override_meta_fields(self):
         self.write("assets/images/hero.png")
         meta = self.generation_meta()

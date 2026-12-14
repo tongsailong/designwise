@@ -257,7 +257,7 @@ python3 scripts/direction_divergence.py --image concepts/A.png --image concepts/
 1. 只做已选定方向；不做未采用方向的 HTML。
 2. 默认单页 inline React；iOS 用 `assets/ios_frame.jsx`，Android 用 `assets/android_frame.jsx`；**不手写设备外框**。
 3. 真实交互：tab 切换、按钮/卡片/开关、弹层开合、返回可达、关键流程走通。
-4. `P*`/`S*`/`X*` 逐项有去向：`rendered` / `deferred-native`(+理由+`native_verify`) / `not-applicable`(+理由)。
+4. `P*`/`S*`/`X*` 逐项有去向：`rendered` / `deferred-native`(+理由+`native_verify`，且 `native` 不得为 `not-applicable`) / `not-applicable`(+理由)。**原型是否适用由任务范围决定**（`coverage.json` 的 `scope`）：`local-patch` 不建新原型（但省的是原型，不是受影响页面的验收：每个页面项仍要有 `rendered` 的 action/reach 或 `native: done` 的 device/native 证据才能 `conclusion: pass`）；`single-page` 看结构与交互是否变化；`multi-page` 至少一个 `rendered` 或代表性页面 `native-runtime` 的 action/reach 证据；`full-app` 必须覆盖核心页面与复杂交互并写 `design_validation`（medium + **`core` 必验核心页列表** + ≥2 个唯一 representative 页面 + evidence）；`action`/`reach` 证据要是 `check-ui.mjs` 机器记录（`allPass` + `ok` 断言），截图不算。
 5. 缩放矩阵：`1.0/1.3/1.6/2.0`；多列、label+value 同行、固定高度结构**必须在最大档渲染**。
 6. 真实素材或阶段 3 生成，不用灰块/色块/手画 SVG 顶替。
 7. 概念图的伪控件、编造数据、不可实现效果按真实产品修正，并记录修正点。
@@ -267,7 +267,7 @@ python3 scripts/direction_divergence.py --image concepts/A.png --image concepts/
 11. **动效与反馈**：motion token + 基础动效（按压/选中/tab/弹层/加载/内容入场/结果）+ 必要的转场/共享元素；可中断、可重复触发、减少动态有降级；动效矩阵写入 `prototype-notes.md`。
 12. **完整体验状态**：数据态 + 交互态 + 转场态可演；乐观更新失败回滚；完成态有下一步。状态切换不改布局骨架。
 
-**native-first（全部 `deferred-native` / `not-applicable`，既有产品直接改原生）**：不建 HTML 原型，本阶段原型产物与阶段 4 七件套按不适用处理；替代证据是 coverage 每项的理由与原生验证义务、验证报告的工程/设计双验收、逐项真机证据。`check-deliverables.py` 按 coverage 里有没有 `rendered` 项判定适用性并给出提示，不因缺原型放行，也不因缺原型误杀。
+**全 `deferred-native` 不再是自动豁免**：`deferred-native` 必须逐项写结构化 `defer`（具体页面 / 为什么不用原型 / 已有替代验证 / 风险 / 是否影响后续设计判断）。只有本次确实不产生新界面（纯原生实现、仅换 token、只改业务逻辑）才允许整册无原型；`multi-page` / `full-app` 全册推给原生会被 `check-deliverables.py` 挡下。`native-runtime` 路线必须提供真实运行/交互（action/reach）证据，静态截图不算；`full-app` 至少要有一个核心页 rendered，或有 `native: done` 页面项的 action/reach 证据。`design_validation` 里的 action 证据只证明那次验证发生过，不能替已标 `deferred-native` 的页面作证。
 
 ### 3.2 覆盖矩阵模板（写入 `prototype-notes.md`）
 
@@ -446,7 +446,7 @@ handoff/
 
 ### 5.7 SG4 核对口径
 
-按 `SKILL.md` §2 阶段 4 的证据门核对；判定标准是实现端看完不需要回来问"这个状态长什么样、这个按钮能不能替换"。**局部修正不重做七件套**，只补受影响规格。**native-first 任务（阶段 2 全部 `deferred-native`/`not-applicable`）不重造七件套**：说明原生工程内哪些既有 token/组件与验证报告的落地对照替代了哪一件，不凭空补文件凑数。
+按 `SKILL.md` §2 阶段 4 的证据门核对；判定标准是实现端看完不需要回来问"这个状态长什么样、这个按钮能不能替换"。**局部修正不重做七件套**，只补受影响规格。**确实无原型产物的任务（`local-patch`，或经范围判定不产生新界面）不重造七件套**：说明原生工程内哪些既有 token/组件与验证报告的落地对照替代了哪一件，不凭空补文件凑数；`multi-page` / `full-app` 不能以「全册 deferred-native」为由跳过代表性设计与交接。
 
 ---
 

@@ -147,6 +147,7 @@
 ```json
 {
   "schema": "designwise-coverage/v1",
+  "scope": "multi-page",
   "scales": ["1.0", "1.3", "1.6", "2.0"],
   "build": {"id": "apk:sha256:<64hex>", "note": "本版结论绑定的被测构建"},
   "conclusion": "partial",
@@ -161,10 +162,11 @@
       "evidence": [
         {"kind": "render", "path": "prototype/screenshots/p3-today-1.0.png", "note": "1.0 评审截图"},
         {"kind": "render", "path": "prototype/screenshots/p3-today-1.6.png", "note": "1.6 评审截图"},
+        {"kind": "action", "path": "prototype/screenshots/p3-goal-action.json", "note": "目标弹层开合断言"},
         {"kind": "device", "path": "verification/p3-device-1.0.png", "scale": "1.0", "note": "真机 1.0"},
         {"kind": "device", "path": "verification/p3-device-1.6.png", "scale": "1.6", "note": "真机 1.6"}
       ],
-      "proof": ["render", "device"],
+      "proof": ["render", "action", "device"],
       "notes": "1.3/2.0 未测：设备只支持 1.0/1.6 两档"
     },
     {
@@ -180,6 +182,13 @@
       "prototype": "deferred-native", "screens": [],
       "defer_reason": "HTML 无法模拟广告 SDK 回调；原生用假配额驱动",
       "native_verify": true,
+      "defer": {
+        "pages": "激励视频不可用状态",
+        "why": "广告 SDK 回调与假配额只能原生驱动",
+        "alternative_evidence": "原生假配额设备截图（X6@1.0）",
+        "risk": "HTML 无法复核该状态转场",
+        "affects_design": false
+      },
       "native": "todo", "device": {}
     }
   ]
@@ -190,6 +199,7 @@
 
 | 字段 | 允许值 |
 |---|---|
+| `scope`（顶层） | `local-patch` / `single-page` / `multi-page` / `full-app`；有页面地图的任务**从阶段 2 起**必填（`coverage-scope-missing`），缺省不算「未定」；`local-patch`/`single-page` 带 `design_validation`，或出现 ≥2 个 `kind: page` 的 `rendered` 项，都是冲突（`coverage-scope-conflict`）——多页原型已属 multi-page/full-app，降 `scope` 或删 `design_validation` 都去不掉验证要求 |
 | `kind` | `page` / `overlay` / `state` |
 | `prototype` | `rendered` / `deferred-native` / `not-applicable` |
 | `review` | `reviewed` / `not-reviewed` / `not-applicable` |
@@ -197,19 +207,26 @@
 | `device.<scale>` | `pass` / `fail` / `not-tested` / `not-applicable` |
 | `evidence[].kind` | `render` / `action` / `reach` / `device` / `native` |
 | `evidence[].scale` | `device` 证据必填：它证明的档位（多档 pass 各需一条，不能共用） |
+| `evidence[].build` | 证据所属 `build.id`；阶段 ≥5 的 `action`/`reach` **必填**（缺 `coverage-evidence-candidate-unbound`，不一致 `coverage-evidence-candidate-stale`）；其他 kind 可选但标注即须一致 |
+| `evidence[].assertion`（可选，action/reach 用） | 该页那条断言目标；必须**逐字等于**记录里的 `click`/`expect`/`selector`，找不到即不算通过 |
+| `defer`（多页/整机必填） | `pages` / `why` / `alternative_evidence` / `risk` 非空字符串 + `affects_design` 布尔 |
+| `design_validation`（full-app 必填） | `medium` ∈ `html-prototype|native-runtime|mixed`；`core` 必验核心页 id 列表（非空，`core` 缺失/漏列即不通过）；`representative` ≥2 个**唯一** item id（同一页列两次不算）；`evidence[]` 含 `item/kind/path`（action/reach 同样要绑本版 `build`） |
 | `proof[]`（可选） | 声明本项结论依赖的证明类型；**只描述已声明的证明，不等于「未声明的证明无需做」**——交互/设备/可达性是否必测由任务范围决定，由设计评审判断，不由本字段豁免 |
 | `conclusion`（顶层） | `pass` / `partial` / `blocked` |
 
 约束：
 
 - `rendered` 项从阶段 3 起必须有 `review`；阶段 6 只能是 `reviewed`。`not-reviewed` 必须有 `notes` 说明还差哪一屏/哪一档；**「已渲染、未评审」不得被当成完成覆盖**。
-- `deferred-native` 必须有 `defer_reason` 且 `native_verify: true`。
+- `deferred-native` 必须有 `defer_reason` 且 `native_verify: true`，并指向真实原生实现（`native` 为 `todo`/`done`）；与 `native: not-applicable` 同置是自相矛盾（`coverage-defer-native-contradiction`）——不实现原生就该按产品事实标 N/A 并写 `notes`，「改原生」不能当跳过原型的理由。`multi-page` / `full-app` 还要有结构化 `defer`（`pages` / `why` / `alternative_evidence` / `risk` 非空 + 布尔 `affects_design`）；**全册 `deferred-native` 不再自动豁免**。
+- **范围决定深度**：`full-app` 必须有 `design_validation`（至少 2 个代表性页面 + 真实 action/reach 证据）；全部页面项都 `deferred-native` 且没有页面级 action/reach 证据会被拒绝。`multi-page` 至少要有一个 `rendered` 项，或有 `native: done` 页面项的 action/reach 证据。`design_validation.evidence` 不能替 item 声明可达性：它只证明那次验证真实发生，原生路线必须把 action/reach 绑在 `native: done` 的页面项上。`representative` 中**每一项**（页面、状态、弹层）都要各自带 action/reach 且证据写明 `assertion`（`rendered` 或 `native: done`）；只列 id、把证据指向别处会触发 `coverage-design-validation-unbacked`。`core` 里的非页面项（状态/弹层）也要有自己的运行证据，否则 `coverage-design-validation-core-unproven`——不能靠把核心页改建成状态项省掉验证。
+- **`rendered` 只有静态截图**（无 action/reach）时只能支撑 `PARTIAL`；宣称 `pass` 会失败。
+- **`action`/`reach` 证据必须是机器运行记录**：`check-ui.mjs` 输出的 JSON（`allPass`/`pass: true` 且含 `ok: true` 的 `interactions[]`/`reach[]`），或原生同形状记录；截图、日志、手写清单不算。记录里的成功项必须有可定位目标（`click`/`expect`/`selector`），只有 `ok` 的空目标不算；写 `assertion` 时，记录里必须有一项 `click`/`expect`/`selector` 与它逐字相同且通过；子串命中不算。阶段 ≥5 还要求证据标注本版 `build`。
 - `not-tested` / `fail` 必须有 `notes` 说明缺什么条件或怎么修。
 - `scales_rendered` 是实际渲染过的档位，不是打算渲染的档位；`rendered` 项至少记录一档，高风险结构必须包含最大档。
 - **地图与 coverage 的 id 集合必须一致**；不得新增未登记的 id，也不得让已登记 id 消失。
 - **阶段 6 自洽**：`native` 不得仍为 `todo`；`native: done` 必须有非空 `device`；**适用档位**（除 `not-applicable` 外）没有一档 `pass` 时只能支撑 `PARTIAL`；**`device` 出现任一 `not-applicable` 档就必须有 `notes` 说明该档（或共同的）适用性依据**，另一档 `pass` 不能代替该理由，否则可把未测改写成 N/A 绕过汇总；N/A 不能算已验收（口径见 `SKILL.md` §6.3）。
 - **证据绑定（阶段 5 起必填 `build.id`）**：`build.id` 是被测产物标识（APK sha256 / 构建号 / 提交）；标 `reviewed` 或 `native: done` 的项必须给 `evidence`，每条含 `kind`、**真实存在的文件** `path`（相对任务目录或绝对路径；目录不算）与 `scale`（仅 `device` 必填，写它证明的档位）。阶段 5 放宽的只是这两类项的**最低证据存在性**；`device`/`native` 类型证据从阶段 6 起要求，但只要某档 `device` 记 `pass`（任何阶段），就必须有同档 `kind: device` 证据，一条证据只算它标注的那一档，`scale` 必须在本项 `device` 里声明过，同一文件不能声明为两个档位（跨 item 共用同档截图允许）；声明了 `proof` 的，每类证明都要有对应 kind 的证据。**静态 `render` 不能替代 `action`（点击后状态变化），布局 pass 不能替代 `reach` 或原生交互证据。**
-- **汇总结论（阶段 6 必填）**：`conclusion: pass` 不得与 `open` 缺陷、设备 `fail`、`native` 未完成、**范围内有 `not-tested` 档位**、**适用设备档位没有一档 `pass`** 同时成立；`partial` / `blocked` 如实写。`not-tested` 是"本版没验"、`not-applicable` 是"范围外"，两者都不支撑 `pass`。索引结构合法只证明记录自洽，不等于设计验收成立。
+- **汇总结论（阶段 6 必填）**：`conclusion: pass` 不得与 `open` 缺陷、设备 `fail`、`native` 未完成、**范围内有 `not-tested` 档位**、**适用设备档位没有一档 `pass`** 同时成立，且每个 `kind: page` 项必须有自己的验收路径——`rendered` 且有通过校验的 `action`/`reach`，或 `native: done` 且有 `device`/`native` 证据（`coverage-conclusion-unsupported`）。**只改 `scope`（含 `local-patch` 的 native-first 豁免）、改 `deferred-native` 或清空证据都不降低这条硬条件**：`local-patch` 省的是原型，不是受影响页面的验收。`partial` / `blocked` 如实写。`not-tested` 是"本版没验"、`not-applicable` 是"范围外"，两者都不支撑 `pass`。索引结构合法只证明记录自洽，不等于设计验收成立。
 - **缺陷状态**：`open` / `fixed` / `accepted-risk` / `invalid`。`invalid` 表示**有反证证明问题不成立、未改代码**，必须写 `evidence` 与 `reason`；仅一次未复现不算 `invalid`，仍记 `open` 并在 `notes` 写复现条件。
 - 文件由 `scripts/check-deliverables.py` 校验结构、枚举、证据存在性与汇总结论；**结构合法不等于覆盖合理**，语义仍由设计判断。
 
@@ -221,7 +238,7 @@
 
 - **`not-applicable` 的 notes**：item 级和 `device` 档级都必须在 `notes` 写清该页/状态/档位在产品里为什么本来就不存在或不适用；它是「本来就没有」，不是跳过必需状态的通道，也不能当已验收。
 - **缺陷账本的字段语义**：`defects[]` 字段为 `id/item/scale/kind/summary/status`，无已知缺陷时可整段省略。`fixed` 必带 `evidence` 与 `verified_version`（APK sha256 / 构建号 / 提交 / 截图集版本），**修复前的旧 PASS 不算复验**；`accepted-risk` 必带 `reason` 并写清接受主体、范围与理由；`invalid` 必带反证 `evidence` 与 `reason`，仅一次未复现不算 `invalid`（仍记 `open` 并在 `notes` 写复现条件）。**「未成立」不得记成「已修复」。**
-- **旧证据不自动继承**：旧版本证据即使文件仍在，也不自动适用于新 `build`；复用必须写明依据，不靠文件时间推断。
+- **旧证据不自动继承**：旧版本证据即使文件仍在，也不自动适用于新 `build`；复用必须写明依据，不靠文件时间推断。阶段 6 的 `verification-report.md` 必须引用本版 `build.id`；顶层 `review.candidate` 必须等于 `build.id` 且 `review.record` 文件存在；单条 `evidence.build` 如标注也必须一致。
 - **检查器的核验边界**：`evidence`/`reason`/`verified_version` 允许引用验证报告章节，检查器只做非空与字段约束；反证是否成立、风险是否获准仍由人工核验，字段非空不等于事实已核实。
 - **动效与转场不新增 id**：写入 `prototype-notes.md` 的动效矩阵与 `handoff/states-interactions.md`；`coverage.json` 的 id 集合仍是 `P*`/`S*`/`X*`。
 

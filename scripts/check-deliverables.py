@@ -56,6 +56,10 @@ COVERAGE_NATIVE = ("todo", "done", "not-applicable")
 COVERAGE_DEVICE = ("pass", "fail", "not-tested", "not-applicable")
 COVERAGE_EVIDENCE_KINDS = ("render", "action", "reach", "device", "native")
 COVERAGE_CONCLUSIONS = ("pass", "partial", "blocked")
+COVERAGE_SCOPES = ("local-patch", "single-page", "multi-page", "full-app")
+# 全应用/多页任务里，deferred-native 的跳过必须写清这五项，而不是一句「直接改原生」。
+DEFER_FIELDS = ("pages", "why", "alternative_evidence", "risk")
+DESIGN_VALIDATION_MEDIA = ("html-prototype", "native-runtime", "mixed")
 COVERAGE_DEFECT_KINDS = ("interaction", "content", "platform", "visual", "other")
 COVERAGE_DEFECT_STATUS = ("open", "fixed", "accepted-risk", "invalid")
 MAP_ID_RE = re.compile(r"(?<![A-Za-z0-9])([PSX]\d{1,3})(?![0-9])")
@@ -194,9 +198,10 @@ def evidence_identity(task: Path, raw: str) -> tuple[str, str]:
 def html_prototype_applies(task: Path) -> bool | None:
     """coverage 是否声明了 HTML 原型项。
 
-    `False`：coverage 合法且每项都是 `deferred-native`/`not-applicable` —— 既有产品直接改原生
-    （native-first），阶段 2 原型与阶段 4 七件套不适用；`None`：没有可判定的 coverage
-    （缺失、旧格式、items 为空），保持原有产物要求，避免用「没写覆盖」换豁免。
+    `False`：coverage 合法、声明了 `scope`、且每项都是 `deferred-native`/`not-applicable`
+    —— 任务范围允许直接改原生（native-first），阶段 2 原型与阶段 4 七件套不适用。
+    `None`：没有可判定的 coverage（缺失、旧格式、items 为空、**没有声明 scope**），
+    保持原有产物要求。原型适用性由任务范围决定；只靠「反正是没做原型」不换豁免。
     """
     path = task / "coverage.json"
     try:
@@ -205,12 +210,102 @@ def html_prototype_applies(task: Path) -> bool | None:
         return None
     if not isinstance(data, dict):
         return None
+    if data.get("scope") not in COVERAGE_SCOPES:
+        return None
     items = data.get("items")
     if not isinstance(items, list) or not items:
         return None
     if not all(isinstance(item, dict) for item in items):
         return None
     return any(item.get("prototype") == "rendered" for item in items)
+
+
+def _assertion_records(data: dict) -> list[dict[str, object]]:
+    """从运行记录里抽出「断言 → 是否通过」，兼容 check-ui 与原生同形状记录。
+
+    check-ui 的结果是 `reports[]`，每份报告里有 `interactions[]`（click / expect / ok /
+    newErrors）与 `reach[]`（selector / ok）；原生路线按同一形状导出（顶层 `pass` +
+    `interactions` / `reach`）。只认这些结构化字段：PNG、日志、空 JSON 里没有断言。
+    """
+    records: list[dict[str, object]] = []
+
+    def _add_action(raw: dict) -> None:
+        ok = raw.get("ok") is True and raw.get("newErrors", 0) == 0
+        click = str(raw.get("click") or "").strip()
+        expect = str(raw.get("expect") or "").strip()
+        records.append({
+            "kind": "action", "ok": ok,
+            "assertion": " ".join([click, expect]).strip(),
+            "targets": [t for t in (click, expect) if t],
+        })
+
+    def _add_reach(raw: dict) -> None:
+        selector = str(raw.get("selector") or "").strip()
+        records.append({"kind": "reach", "ok": raw.get("ok") is True,
+                        "assertion": selector, "targets": [selector] if selector else []})
+
+    reports = data.get("reports")
+    if isinstance(reports, list):
+        for r in reports:
+            if not isinstance(r, dict):
+                continue
+            for it in r.get("interactions") or []:
+                if isinstance(it, dict):
+                    _add_action(it)
+            for rc in r.get("reach") or []:
+                if isinstance(rc, dict):
+                    _add_reach(rc)
+        return records
+    for it in data.get("interactions") or []:
+        if isinstance(it, dict):
+            _add_action(it)
+    for rc in data.get("reach") or []:
+        if isinstance(rc, dict):
+            _add_reach(rc)
+    return records
+
+
+def check_runtime_record(path: Path, want: str, assertion: str = "") -> str:
+    """校验一条 action/reach 证据是不是「真实成功的运行/交互记录」。
+
+    返回空串表示通过，否则返回不通过原因。`want` ∈ action/reach；`assertion` 非空时
+    要求记录里能定位到这条断言目标——同一份交互链可以被多个页面复用，但每一页都要能
+    指到自己那条成功断言。
+    """
+    try:
+        data = json.loads(read_text(path))
+    except (OSError, json.JSONDecodeError):
+        return "不是可解析的 JSON 运行记录（截图、日志、空文件不能证明点击后状态变化）"
+    if not isinstance(data, dict):
+        return "运行记录顶层必须是对象"
+    overall = data.get("allPass")
+    if overall is None:
+        overall = data.get("pass")
+    if overall is not True:
+        return "运行记录没有 allPass/pass=true，不能当作成功证据"
+    records = _assertion_records(data)
+    hits = [r for r in records if r["kind"] == want]
+    if not hits:
+        kinds = sorted({str(r["kind"]) for r in records})
+        return f"记录里没有 {want} 断言（只有 {'/'.join(kinds) or '空'}）"
+    if not all(r["ok"] is True for r in hits):
+        return f"记录里的 {want} 断言存在失败项"
+    # 只有 ok:true 不构成证据：必须能指出「点了什么、期望什么」或「哪个选择器可达」。
+    # 空目标的成功标记可以给任意页面复用，等于没有证明。
+    targeted = [r for r in hits if str(r.get("assertion") or "").strip()]
+    if not targeted:
+        return (f"{want} 断言没有可定位的目标（click/expect/selector 为空）；"
+                "空目标的成功标记不能证明这一次交互或可达")
+    needle = assertion.strip()
+    if needle:
+        # 断言必须逐字命中记录里的目标；子串命中会把同页的相似选择器算成另一条证据。
+        matched = [r for r in targeted
+                   if needle in (r.get("targets") or [])]
+        if not matched:
+            return f"记录里找不到这条断言目标：{needle}"
+        if not all(r["ok"] is True for r in matched):
+            return f"断言目标 {needle} 在记录里没有通过"
+    return ""
 
 
 def check_artifacts(root: Path, task: Path, stage: int, rep: Report) -> None:
@@ -229,10 +324,97 @@ def check_artifacts(root: Path, task: Path, stage: int, rep: Report) -> None:
                 rep.error("missing-artifact", str(target), f"阶段 {s} 声明要求的产物不存在")
     if skipped:
         rep.warn("native-first-artifacts-skipped", str(task / "coverage.json"),
-                 "coverage 声明无 HTML 原型项（全部 deferred-native / not-applicable），"
+                 "coverage 声明了 scope 且无 HTML 原型项（全部 deferred-native / not-applicable），"
                  "不要求原型与交接装订：" + "、".join(skipped)
                  + "；替代证据是每项的 defer_reason/native_verify 与 verification-report 的"
                  "工程/设计双验收，缺状态、缺实现或缺真机证据仍会失败")
+
+
+def _claims_ab(text: str) -> bool:
+    """方向记录是否声明了 A/B 对照（而不是单方案）。
+
+    只认结构信号：出现 A/B 字样，或同时提到「方向 A」与「方向 B」。声明 A/B 就必须有
+    至少两个独立真实生成结果；单方案要明确写单方案，不能把一张图拆成 A/B。
+    """
+    lowered = text.replace("／", "/")
+    if re.search(r"A\s*/\s*B", lowered):
+        return True
+    has_a = "方向 A" in text or "方向A" in text
+    has_b = "方向 B" in text or "方向B" in text
+    if has_a and has_b:
+        return True
+    return bool(re.search(r"方向\s*A\b.*方向\s*B\b", lowered, re.S))
+
+
+def _concept_generation_bound(concept: dict, image_sha: str,
+                              root: Path, task: Path) -> tuple[str, str]:
+    """方向是否绑定到一次独立、成功的真实生成。
+
+    返回 `(request_id, 原因)`：原因为空串表示绑定成立，否则 request_id 为空。
+    判定只认结构化记录：`meta_file` 指向 `designwise-image-meta/v1` 且 `status: ok`，
+    其 `request_id` 与本方向一致，`request.request.prompt_sha256` 与本方向声明一致，
+    `request.model` 与声明一致，且 `assets[]` 里有一项的 sha256 等于本方向的图。
+    这样「一张图裁成两个衍生文件」或「没有成功生成记录的第二方向」都不能充当独立方向。
+    """
+    meta_rel = concept.get("meta_file")
+    if not isinstance(meta_rel, str) or not meta_rel.strip():
+        return "", "缺少 meta_file（成功生成记录）；方向必须绑定到一次真实生成"
+    meta_path = Path(meta_rel.strip())
+    if not meta_path.is_absolute():
+        canonical = resolve(root, meta_rel.strip())
+        meta_path = canonical if canonical.exists() else task / meta_rel.strip()
+    if not meta_path.is_file():
+        return "", f"meta_file 不存在：{meta_rel}"
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return "", f"meta_file 无法解析：{exc}"
+    if not isinstance(meta, dict):
+        return "", "meta_file 顶层不是对象"
+    if meta.get("schema") != "designwise-image-meta/v1":
+        return "", (f"生成记录 schema={meta.get('schema')!r}；需要 "
+                    "designwise-image-meta/v1")
+    if meta.get("status") != "ok":
+        return "", (f"生成记录 status={meta.get('status')!r}；只有 ok 的真实生成"
+                    "才能登记为方向")
+    meta_rid = meta.get("request_id")
+    own_rid = concept.get("request_id")
+    if not isinstance(meta_rid, str) or not meta_rid.strip():
+        return "", "生成记录缺少 request_id"
+    if isinstance(own_rid, str) and own_rid.strip() and own_rid.strip() != meta_rid.strip():
+        return "", f"方向声明的 request_id={own_rid!r} 与生成记录 {meta_rid!r} 不一致"
+    req = meta.get("request") if isinstance(meta.get("request"), dict) else {}
+    own_prompt_sha = str(concept.get("prompt_sha256") or "").lower()
+    meta_prompt_sha = str(req.get("prompt_sha256") or "").lower()
+    if not own_prompt_sha:
+        return "", ("方向缺少 prompt_sha256；没有 prompt 指纹就无法证明图和 prompt 来自"
+                    "同一次生成")
+    if not meta_prompt_sha:
+        return "", "生成记录没有 request.prompt_sha256，无法核对方向用的是哪份 prompt"
+    if meta_prompt_sha != own_prompt_sha:
+        return "", ("生成记录的 request.prompt_sha256 与本方向声明的 prompt_sha256 "
+                    "不一致；图和 prompt 不是同一次生成")
+    own_model = str(concept.get("model") or "").strip()
+    meta_model = str(req.get("model") or "").strip()
+    if not own_model:
+        return "", "方向缺少 model；无法核对生成用的是哪个模型"
+    if not meta_model:
+        return "", "生成记录没有 request.model；无法核对生成用的是哪个模型"
+    if own_model != meta_model:
+        return "", f"方向声明 model={own_model!r} 与生成记录 {meta_model!r} 不一致"
+    persisted = concept.get("prompt_persisted_at")
+    requested = req.get("requested_at") or meta.get("requested_at")
+    if isinstance(persisted, str) and isinstance(requested, str) \
+            and persisted.strip() and requested.strip() and persisted.strip() > requested.strip():
+        return "", (f"prompt_persisted_at={persisted} 晚于生成记录 requested_at={requested}；"
+                    "prompt 必须在请求前落盘")
+    assets = meta.get("assets")
+    if not isinstance(assets, list) or not assets:
+        return "", "生成记录没有 assets（没有成功产物）"
+    shas = {str(a.get("sha256") or "").lower() for a in assets if isinstance(a, dict)}
+    if image_sha.lower() not in shas:
+        return "", "生成记录的 assets 里没有本方向的图（sha256 不匹配）"
+    return meta_rid.strip(), ""
 
 
 def check_concept_index(root: Path, task: Path, min_concepts: int, rep: Report) -> None:
@@ -252,6 +434,27 @@ def check_concept_index(root: Path, task: Path, min_concepts: int, rep: Report) 
     if len(concepts) < min_concepts:
         rep.error("concept-count", str(path),
                   f"只有 {len(concepts)} 个方向，低于要求的 {min_concepts} 个")
+    # A/B 对照是结构化声明，不从正文里猜：多个方向时必须在 concept-index 里说明
+    # 是「单方案 / 独立探索（single）」还是「A/B 对照（ab）」。正文里出现 A/B 字样
+    # 既可能是声明，也可能是诚实说明「没有做 A/B」，不能当判据。
+    comparison = data.get("comparison")
+    if comparison is not None and comparison not in ("single", "ab"):
+        rep.error("concept-comparison-invalid", str(path),
+                  f"comparison={comparison!r}，只能是 single / ab")
+        comparison = None
+    if comparison is None and len(concepts) >= 2:
+        rep.error("concept-comparison-missing", str(path),
+                  "有多个方向时必须声明 comparison（single = 独立方向探索，ab = 同一页的"
+                  "A/B 对照）；声明 A/B 就要有两个独立成功的真实生成")
+    if comparison is None and len(concepts) < 2:
+        # 单方向记录里正文提到 A/B 只作提示：诚实写「没有做 A/B」也会命中，不能据此拒绝。
+        if _claims_ab(read_text(task / "direction-approved.md")):
+            rep.warn("concept-comparison-undeclared", str(path),
+                     "正文出现 A/B 字样，但 concept-index 没有 comparison；"
+                     "结构化声明才是判据（single = 单方案/独立探索，ab = 两次独立出图），"
+                     "确认后补写字段")
+    ab_claim = comparison == "ab"
+    ab_bound: list[str] = []
     seen_sha: dict[str, str] = {}
     sizes: dict[tuple[int, int], list[str]] = {}
     for i, c in enumerate(concepts):
@@ -262,10 +465,32 @@ def check_concept_index(root: Path, task: Path, min_concepts: int, rep: Report) 
         for field in ("file", "sha256"):
             if not c.get(field):
                 rep.error("concept-field-missing", str(path), f"方向 {cid} 缺少 {field}")
-        if c.get("prompt_file") and not resolve_artifact(
-                root, task, c["prompt_file"], str(path), rep).exists():
-            rep.error("prompt-file-missing", str(path),
-                      f"方向 {cid} 的 prompt 文件不存在：{c['prompt_file']}")
+        # 生成证据链：每个方向都要有 prompt 原文与「生成前已落盘」的事实。
+        # 没有 prompt 文件、或自报 prompt 是事后补记，都不能算真实方向探索。
+        prompt_file = c.get("prompt_file")
+        if not isinstance(prompt_file, str) or not prompt_file.strip():
+            rep.error("concept-prompt-missing", str(path),
+                      f"方向 {cid} 缺少 prompt_file；真实生成必须先把 prompt 落盘再请求")
+        else:
+            ppath = resolve_artifact(root, task, prompt_file, str(path), rep)
+            if not ppath.is_file():
+                rep.error("prompt-file-missing", str(path),
+                          f"方向 {cid} 的 prompt 文件不存在：{prompt_file}")
+            elif c.get("prompt_sha256"):
+                actual_prompt_sha = sha256_file(ppath)
+                if actual_prompt_sha != str(c["prompt_sha256"]).lower():
+                    rep.error("concept-prompt-sha-mismatch", str(path),
+                              f"方向 {cid} 的 prompt_sha256 与 prompt 原文不一致")
+        if c.get("prompt_persisted") is False:
+            rep.error("concept-prompt-not-persisted", str(path),
+                      f"方向 {cid} 自报 prompt_persisted=false；生成前未落盘的 prompt "
+                      "不能作为可追溯证据")
+        pa, ga = c.get("prompt_persisted_at"), c.get("generated_at")
+        if isinstance(pa, str) and isinstance(ga, str) and pa.strip() and ga.strip() \
+                and pa.strip() > ga.strip():
+            rep.error("concept-prompt-after-generation", str(path),
+                      f"方向 {cid} 的 prompt_persisted_at 晚于 generated_at；"
+                      "prompt 必须在请求前落盘，不能生成后补写")
         rel = c.get("file")
         if not rel:
             continue
@@ -282,6 +507,14 @@ def check_concept_index(root: Path, task: Path, min_concepts: int, rep: Report) 
             rep.error("concept-duplicate", str(path),
                       f"方向 {cid} 与 {seen_sha[actual_sha]} 是同一张图（sha256 相同）")
         seen_sha[actual_sha] = cid
+        # 每个生成型方向都要能回指一次成功生成（single 与 ab 同一把尺）：
+        # 图片、prompt、模型与产物必须来自同一条记录，A/B 只在此之上再加独立性。
+        rid, why = _concept_generation_bound(c, actual_sha, root, task)
+        if why:
+            rep.error("concept-generation-unbound", str(path),
+                      f"方向 {cid} 无法绑定到一次独立、成功的真实生成：{why}")
+        elif ab_claim:
+            ab_bound.append(rid)
         size = png_size(image)
         if size:
             sizes.setdefault(size, []).append(cid)
@@ -294,6 +527,15 @@ def check_concept_index(root: Path, task: Path, min_concepts: int, rep: Report) 
     if len(sizes) > 1:
         rep.error("concept-size-variance", str(path),
                   "方向图尺寸不一致：" + "，".join(f"{s[0]}x{s[1]}" for s in sizes))
+    if ab_claim:
+        # A/B 必须是两次独立成功的生成：同一请求的多个衍生文件、或没有成功记录的
+        # 第二方向，都不满足。去重后的 request_id 数量就是「独立方向数」。
+        independent = {rid for rid in ab_bound if rid}
+        if len(independent) < 2:
+            rep.error("concept-ab-inconsistent", str(path),
+                      f"concept-index 声明 comparison=ab，但只有 {len(independent)} 个可绑定到"
+                      "独立成功生成（request_id）的方向；A/B 必须是两次独立出图，"
+                      "同一张图的衍生文件不算第二方向。没做就写 comparison: single")
 
 
 def _table_rows(text: str) -> list[list[str]]:
@@ -631,9 +873,46 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
         rep.error("coverage-invalid", str(coverage_path), "缺少非空 items 数组")
         return
 
+    # 任务范围决定设计深度：范围必须显式声明，不能由「做没做原型」反推。
+    # 阶段 2 起（原型适用性首次判定之前）就要有 scope；只靠缺省 scope 跳过
+    # 多页/整机的代表性验证，是流程退化成「事后看做了多少」的入口。
+    scope = data.get("scope")
+    if scope is not None and scope not in COVERAGE_SCOPES:
+        rep.error("coverage-scope-invalid", str(coverage_path),
+                  f"scope={scope!r}，只能是 {'/'.join(COVERAGE_SCOPES)}")
+        scope = None
+    if stage >= 2 and brief_ids and scope is None:
+        rep.error("coverage-scope-missing", str(coverage_path),
+                  "有页面地图的任务从阶段 2 起必须声明 scope（local-patch / single-page / "
+                  "multi-page / full-app）；设计深度由任务范围决定，不能靠事后是否做了原型反推，"
+                  "也不能靠缺省 scope 跳过代表性验证")
+    if scope in ("local-patch", "single-page") and isinstance(
+            data.get("design_validation"), dict):
+        rep.error("coverage-scope-conflict", str(coverage_path),
+                  f"scope={scope} 却带 design_validation（代表性设计验证只属于 multi-page / "
+                  "full-app）；范围与验证记录对不上，先纠正声明再交付")
+    if scope in ("local-patch", "single-page"):
+        # 声明降级不能把多页设计验证变成「删掉 design_validation 就算没有要求」：
+        # 适用性同时看已发生的产物。local-patch 不建新原型，single-page 最多只有该页；
+        # 一旦出现两个及以上页面原型，工作深度已经是 multi-page / full-app，必须按那个
+        # 范围声明并接受相应验证要求。只改 scope 或删 design_validation 都过不去。
+        rendered_pages = [
+            str(it.get("id")).strip() for it in items
+            if isinstance(it, dict)
+            and it.get("kind") == "page"
+            and it.get("prototype") == "rendered"
+            and str(it.get("id") or "").strip()
+        ]
+        if len(rendered_pages) >= 2:
+            rep.error("coverage-scope-conflict", str(coverage_path),
+                      f"scope={scope} 却渲染了 {len(rendered_pages)} 个页面原型"
+                      f"（{'、'.join(rendered_pages)}）；多页原型属于 multi-page / full-app "
+                      "的设计验证深度，不能靠降级 scope 或删除 design_validation 去掉")
+
     # 构建绑定：阶段 5 起必须说明本版结论测的是哪个产物（APK sha256 / 构建号 / 提交）。
     # 不按文件时间推断新旧；只要求把结论绑到一个可追溯标识上。
     build = data.get("build")
+    build_id = None
     if build is None:
         if stage >= 5:
             rep.error("coverage-build-missing", str(coverage_path),
@@ -643,6 +922,7 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
         rep.error("coverage-build-missing", str(coverage_path),
                   "build 必须是含非空 id 的对象（APK sha256 / 构建号 / 提交）")
     else:
+        build_id = build["id"].strip()
         artifact = build.get("artifact")
         if isinstance(artifact, str) and artifact.strip():
             apath = Path(artifact)
@@ -651,15 +931,52 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
                 rep.warn("coverage-build-artifact-missing", str(coverage_path),
                          f"build.artifact 指向的产物不存在：{artifact}")
 
+    # 候选绑定：覆盖证据、REVIEW 记录与验证报告必须指向同一个 build.id。
+    # 候选变化后旧 REVIEW/旧证据不能自动沿用——这正是「换候选不重审」的绕过口。
+    if stage >= 6 and build_id:
+        report_text = read_text(task / "verification-report.md")
+        if report_text and build_id not in report_text:
+            rep.error("coverage-report-build-mismatch", str(coverage_path),
+                      f"verification-report.md 未引用本版 build.id（{build_id[:24]}…）；"
+                      "报告结论必须绑定被测候选，不能沿用旧候选的验收")
+        review = data.get("review")
+        if isinstance(review, dict):
+            cand = review.get("candidate")
+            if not isinstance(cand, str) or not cand.strip():
+                rep.error("coverage-review-binding-missing", str(coverage_path),
+                          "顶层 review 存在但缺少 candidate（它审的是哪个 build.id）")
+            elif cand.strip() != build_id:
+                rep.error("coverage-review-candidate-stale", str(coverage_path),
+                          f"review.candidate={cand!r} 与 build.id={build_id!r} 不一致；"
+                          "候选变化后必须重评审，旧 REVIEW 不能绑定新候选")
+            rec = review.get("record")
+            if not isinstance(rec, str) or not rec.strip():
+                rep.error("coverage-review-binding-missing", str(coverage_path),
+                          "顶层 review 存在但缺少 record（REVIEW 记录文件）")
+            else:
+                rpath = Path(rec)
+                rpath = rpath if rpath.is_absolute() else task / rpath
+                if not rpath.is_file():
+                    rep.error("coverage-review-binding-missing", str(coverage_path),
+                              f"review.record 指向的 REVIEW 记录不存在：{rec}")
+
     scales = data.get("scales")
     scale_set = {str(s) for s in scales} if isinstance(scales, list) else None
 
     seen: set[str] = set()
     coverage_ids: set[str] = set()
+    # 已通过内容校验的运行证据：item id → {action, reach}。标签本身不算证明，
+    # 只有记录里能找到成功断言（check-ui 或同形状的原生记录）才计入。
+    proof_runtime: dict[str, set[str]] = {}
+    # 带 assertion 的运行证据（能指到这一页自己的断言）。代表性页面必须自己有一条。
+    proof_assertion: dict[str, set[str]] = {}
     device_untested_ids: list[str] = []
     device_not_tested_ids: list[str] = []
     device_fail_ids: list[str] = []
     native_todo_ids: list[str] = []
+    # 没有任何被真实证据支撑的验收路径的页面项。conclusion=pass 时不得出现：
+    # 范围声明、规模分级或「直接改原生」都不能替代受影响页面自己的运行证据。
+    page_unvalidated: list[str] = []
     open_defect_ids: list[str] = []
     # 按档证据跨整个 coverage 聚合：同一份截图不能被不同 item 或同一 item 的
     # 两条记录分别声明为两个档位；跨 item 共用同一张同档截图仍允许。
@@ -743,6 +1060,35 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
             if item.get("native_verify") is not True:
                 rep.error("coverage-defer-verify-missing", str(coverage_path),
                           f"{cid} 标为 deferred-native，但没有 native_verify: true")
+            # deferred-native 的意思是「改到原生里」，所以原生目标必须存在。
+            # 与 native=not-applicable 同时出现是自相矛盾：既然不实现原生，
+            # 就没有「改到原生」这回事，只是把跳过原型换了个写法。
+            if native == "not-applicable":
+                rep.error("coverage-defer-native-contradiction", str(coverage_path),
+                          f"{cid} 标为 deferred-native，但 native=not-applicable；"
+                          "deferred-native 必须指向真实原生实现（native 为 todo 或 done）。"
+                          "产品里没有该页/状态时，prototype 与 native 都该标 not-applicable "
+                          "并写 notes；不能用「改原生」当作跳过原型的理由")
+            # 多页/全应用任务里，跳过原型不能是一句「直接改原生」。必须写清具体页面、
+            # 原因、替代验证方法、风险，以及是否影响后续设计判断（affects_design）。
+            if scope in ("multi-page", "full-app"):
+                defer = item.get("defer")
+                if not isinstance(defer, dict):
+                    rep.error("coverage-defer-structure-missing", str(coverage_path),
+                              f"{cid} 在 {scope} 任务里标为 deferred-native，但没有结构化的 "
+                              "defer（pages/why/alternative_evidence/risk/affects_design）")
+                else:
+                    for field in DEFER_FIELDS:
+                        val = defer.get(field)
+                        if not isinstance(val, str) or not val.strip():
+                            rep.error("coverage-defer-structure-incomplete",
+                                      str(coverage_path),
+                                      f"{cid} 的 defer 缺少非空的 {field}")
+                    if "affects_design" not in defer or not isinstance(
+                            defer.get("affects_design"), bool):
+                        rep.error("coverage-defer-structure-incomplete",
+                                  str(coverage_path),
+                                  f"{cid} 的 defer 缺少布尔 affects_design（是否影响后续设计判断）")
 
         rendered = item.get("scales_rendered")
         needs_notes = False
@@ -815,6 +1161,11 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
                 # 存在性检查与文件身份比较用同一个去空白后的路径，避免首尾空白文件名
                 # 让两处看到不同文件（身份只在同设备内有意义，硬链接本身不能跨设备）。
                 raw_path = raw.strip()
+                ev_build = ev.get("build")
+                if ev_build is not None and build_id and str(ev_build).strip() != build_id:
+                    rep.error("coverage-evidence-candidate-stale", str(coverage_path),
+                              f"{cid} 的 evidence[{j}] 标注 build={ev_build!r}，与本版 "
+                              f"build.id={build_id!r} 不一致；旧候选的证据不能绑定新候选")
                 if kind_ok and kind == "device":
                     # 一条 device 证据只证明它标注的那一档设备状态；
                     # 多档 pass 各需一条同档证据，不能用一条截图串档。
@@ -840,6 +1191,26 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
                     rep.error("coverage-evidence-missing", str(coverage_path),
                               f"{cid} 的 evidence[{j}] 路径不存在或不是文件：{raw}"
                               "（证据必须能定位到真实文件）")
+                elif kind_ok and kind in ("action", "reach"):
+                    # 「标成 action」不等于「真的点出了一次状态变化」：必须能在记录里
+                    # 找到成功的交互/可达断言。PNG、空 JSON、失败交互、无断言记录都不算。
+                    why = check_runtime_record(epath, kind, str(ev.get("assertion") or ""))
+                    if why:
+                        rep.error("coverage-evidence-kind-unproven", str(coverage_path),
+                                  f"{cid} 的 evidence[{j}] 标为 {kind}，但{why}")
+                    else:
+                        proof_runtime.setdefault(cid, set()).add(kind)
+                        if str(ev.get("assertion") or "").strip():
+                            proof_assertion.setdefault(cid, set()).add(kind)
+                    # 运行记录也必须绑定本版候选：省略 build 不等于「等于当前候选」，
+                    # 旧候选的成功运行不能因为外层字段缺失就被算进新候选。
+                    if stage >= 5 and build_id:
+                        if str(ev.get("build") or "").strip() != build_id:
+                            rep.error("coverage-evidence-candidate-unbound",
+                                      str(coverage_path),
+                                      f"{cid} 的 evidence[{j}] 是 {kind} 运行记录但没有绑定"
+                                      f"本版 build.id（{build_id[:24]}…）；旧候选的运行结果"
+                                      "不能省略 build 就当作当前候选证据，重跑后标注本版")
         proof = item.get("proof")
         if proof is not None:
             if not isinstance(proof, list) or not proof:
@@ -869,6 +1240,20 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
         if stage >= 6 and native == "done" and not (evidence_kinds & {"device", "native"}):
             rep.error("coverage-native-evidence-missing", str(coverage_path),
                       f"{cid} 的 native=done，但没有 device/native 证据")
+        # 原型不能只靠静态截图过关：rendered 项必须能指到真实运行/交互证据
+        # （check-ui 的 action/reach）。声明 pass 时是硬错误；partial/blocked 时
+        # 降为警告——诚实记录「原型仅静态」仍可，但不能据此宣告通过。
+        if stage >= 6 and proto == "rendered" and not (proof_runtime.get(cid, set())
+                                                       & {"action", "reach"}):
+            static_only_msg = (
+                f"{cid} 标为 rendered，但没有可校验的 action/reach 运行记录"
+                "（只有静态 render/device 证据，或交互记录里没有成功断言）；"
+                "静态截图不能替代真实运行与交互验证")
+            if data.get("conclusion") == "pass":
+                rep.error("coverage-rendered-static-only", str(coverage_path), static_only_msg)
+            else:
+                rep.warn("coverage-rendered-static-only", str(coverage_path),
+                         static_only_msg + "；只能支撑 PARTIAL")
         if stage >= 6:
             for scale, state in device.items():
                 if state == "fail":
@@ -916,6 +1301,19 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
                              "不得在验证矩阵或报告里写成 PASS")
                     device_untested_ids.append(cid)
 
+        # 页面项的验收路径：要么 rendered 且有可校验的 action/reach 运行记录，
+        # 要么原生已落地（native=done）且有 device/native 证据。两条都没有的页面项
+        # 不能靠 scope（含 local-patch 的 native-first 豁免）、defer 文案或状态字段
+        # 支撑 conclusion=pass。local-patch 省的是原型，不是受影响页面的验收。
+        # 注意：上面的证据循环把 `kind` 重绑成了证据类型，这里必须重新读 item 的类型，
+        # 否则「有 render 证据的页面项」会被漏判。
+        if item.get("kind") == "page":
+            runtime_ok = proto == "rendered" and bool(
+                proof_runtime.get(cid, set()) & {"action", "reach"})
+            native_ok = native == "done" and bool(evidence_kinds & {"device", "native"})
+            if not (runtime_ok or native_ok):
+                page_unvalidated.append(cid)
+
     # 同一份截图不能声明为两个档位：一张截图只对应一个缩放档。作用域是整个 coverage
     # （跨 item），比较用文件真实身份，`./`、等价相对路径、绝对路径与链接别名视为同一文件；
     # 跨 item 共用同一张同档截图仍允许（同一屏被两项引用）。
@@ -936,8 +1334,197 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
                       f"{'、'.join(sorted(scales))} 档；一张截图只对应一个缩放档，"
                       "各档需各自的证据文件（按真实文件身份比较，别名写法不绕过）")
 
-    # 已知缺陷：device 只记录布局证据，交互/内容/平台缺陷不能只藏在 notes 里，
-    # 也不能在没有最终产物版本复验的情况下写「已修」。
+    # 全应用/多页：必须证明「代表性设计验证」真实发生，不能把所有关键页统一 deferred。
+    # medium 不强制 HTML：html-prototype / native-runtime / mixed 都可以，但必须有真实
+    # 运行或交互证据（action/reach），静态截图不算。阶段 2 起就拦「全册推给原生」，
+    # 阶段 6 再要求结构化的 design_validation 与至少两个代表性页面。
+    if stage >= 2 and scope in ("multi-page", "full-app"):
+        item_map = {str(it.get("id")).strip(): it for it in items
+                    if isinstance(it, dict) and it.get("id")}
+        page_ids = [cid for cid, it in item_map.items() if it.get("kind") == "page"]
+        rendered_ids = [cid for cid, it in item_map.items()
+                        if it.get("prototype") == "rendered"]
+        page_action_items: set[str] = {
+            cid for cid, it in item_map.items()
+            if it.get("kind") == "page"
+            and ((proof_runtime.get(cid) or set()) & {"action", "reach"})
+        }
+        dv = data.get("design_validation")
+        medium = None
+        rep_ids: list[str] = []
+        if dv is not None and not isinstance(dv, dict):
+            rep.error("coverage-design-validation-invalid", str(coverage_path),
+                      "design_validation 必须是对象")
+            dv = None
+        if dv is not None:
+            medium = dv.get("medium")
+            if medium not in DESIGN_VALIDATION_MEDIA:
+                rep.error("coverage-design-validation-invalid", str(coverage_path),
+                          f"design_validation.medium={medium!r}，只能是 "
+                          f"{'/'.join(DESIGN_VALIDATION_MEDIA)}")
+            representative = dv.get("representative")
+            if not isinstance(representative, list) or not [
+                    r for r in representative if str(r).strip()]:
+                rep.error("coverage-design-validation-invalid", str(coverage_path),
+                          "design_validation.representative 必须是非空数组（代表性页面 id）")
+                representative = []
+            for rid in representative:
+                if str(rid).strip() not in item_map:
+                    rep.error("coverage-design-validation-invalid", str(coverage_path),
+                              f"design_validation.representative 含不在 coverage.items 的 id：{rid!r}")
+            rep_ids = [str(r).strip() for r in representative if str(r).strip()]
+            dup_reps = sorted({rid for rid in rep_ids if rep_ids.count(rid) > 1})
+            if dup_reps:
+                rep.error("coverage-design-validation-invalid", str(coverage_path),
+                          "design_validation.representative 重复列出同一 id："
+                          + "、".join(dup_reps)
+                          + "；代表性数量按唯一页面计，同一页列两次不算两个代表页")
+            ev_list = dv.get("evidence")
+            if not isinstance(ev_list, list) or not ev_list:
+                rep.error("coverage-design-validation-invalid", str(coverage_path),
+                          "design_validation.evidence 必须是非空数组（真实运行/交互证据）")
+                ev_list = []
+            for k, ev in enumerate(ev_list):
+                if not isinstance(ev, dict):
+                    rep.error("coverage-design-validation-invalid", str(coverage_path),
+                              f"design_validation.evidence[{k}] 不是对象")
+                    continue
+                eitem = str(ev.get("item") or "").strip()
+                ekind = ev.get("kind")
+                epath_raw = ev.get("path")
+                if eitem not in item_map:
+                    rep.error("coverage-design-validation-invalid", str(coverage_path),
+                              f"design_validation.evidence[{k}].item={eitem!r} 不在 coverage.items")
+                if ekind not in COVERAGE_EVIDENCE_KINDS:
+                    rep.error("coverage-design-validation-invalid", str(coverage_path),
+                              f"design_validation.evidence[{k}].kind={ekind!r} 不合法")
+                if not isinstance(epath_raw, str) or not epath_raw.strip():
+                    rep.error("coverage-design-validation-invalid", str(coverage_path),
+                              f"design_validation.evidence[{k}] 缺少 path")
+                else:
+                    ep = Path(epath_raw.strip())
+                    ep = ep if ep.is_absolute() else task / ep
+                    if not ep.is_file():
+                        rep.error("coverage-design-validation-invalid", str(coverage_path),
+                                  f"design_validation.evidence[{k}] 路径不存在：{epath_raw}")
+                    elif ekind in ("action", "reach"):
+                        why = check_runtime_record(
+                            ep, ekind, str(ev.get("assertion") or ""))
+                        if why:
+                            rep.error("coverage-design-validation-unproven",
+                                      str(coverage_path),
+                                      f"design_validation.evidence[{k}] 标为 {ekind}，但{why}")
+                        if stage >= 5 and build_id and \
+                                str(ev.get("build") or "").strip() != build_id:
+                            rep.error("coverage-evidence-candidate-unbound",
+                                      str(coverage_path),
+                                      f"design_validation.evidence[{k}] 没有绑定本版 build.id"
+                                      f"（{build_id[:24]}…）；代表性验证也要重跑并标注本版")
+                # design_validation 里的 action 证据只证明「那次验证真实发生」，
+                # 不能反过来替 item 声明「这一页有可交互原型」：否则把页面改标
+                # deferred-native、保留旧的 dv 证据，就能绕过 all-deferred 检查。
+                # 原生路线的代表性验证必须绑定 native=done 的页面项。
+        native_action_items = {
+            cid for cid in page_action_items
+            if item_map.get(cid, {}).get("native") == "done"
+        }
+        if scope == "full-app":
+            if page_ids and not (set(page_ids) & set(rendered_ids)) and not native_action_items:
+                rep.error("coverage-fullapp-all-deferred", str(coverage_path),
+                          "full-app 重设计的全部页面项都 deferred-native；必须至少有一个"
+                          "核心页有真实原型，或有 native=done 页面项的原生运行/交互证据"
+                          "（画一张静态图不算）")
+            if stage >= 6:
+                if not isinstance(dv, dict):
+                    rep.error("coverage-design-validation-missing", str(coverage_path),
+                              "full-app 重设计必须有 design_validation（medium + representative + "
+                              "evidence）；不能用「全部 deferred-native」代替代表性设计验证")
+                if medium != "native-runtime" and not rendered_ids:
+                    rep.error("coverage-fullapp-no-representative", str(coverage_path),
+                              "full-app 重设计没有任何 rendered 原型项；必须对代表性页面做真实"
+                              "渲染验证，或改用 native-runtime 并附 action/reach 证据")
+                # 代表性数量按唯一页面计：同一页列两次、或拿状态项凑数，都不算两个代表页。
+                uniq_pages = [rid for rid in dict.fromkeys(rep_ids)
+                              if item_map.get(rid, {}).get("kind") == "page"]
+                if isinstance(dv, dict) and len(uniq_pages) < 2:
+                    rep.error("coverage-design-validation-insufficient", str(coverage_path),
+                              f"full-app 重设计至少要有 2 个不同的代表性页面（当前唯一页面 "
+                              f"{len(uniq_pages)} 个）；状态/弹层项可以列入，但不能替代页面")
+                # 必验核心页由任务自己声明（`core`），representative 必须覆盖全部 core：
+                # 「核心页漏做」不能靠代表页数量看起来够就过。
+                if isinstance(dv, dict):
+                    core = dv.get("core")
+                    if not isinstance(core, list) or not [
+                            c for c in core if str(c).strip()]:
+                        rep.error("coverage-design-validation-core-missing",
+                                  str(coverage_path),
+                                  "full-app 重设计的 design_validation 必须声明 core"
+                                  "（本次必验的核心页面 id 列表）；核心页集合不能省略")
+                        core = []
+                    core_ids = [str(c).strip() for c in core if str(c).strip()]
+                    missing_core = [c for c in core_ids if c not in item_map]
+                    if missing_core:
+                        rep.error("coverage-design-validation-core-missing",
+                                  str(coverage_path),
+                                  "design_validation.core 含不在 coverage.items 的 id："
+                                  + "、".join(missing_core))
+                    uncovered = [c for c in core_ids if c not in rep_ids]
+                    if uncovered:
+                        rep.error("coverage-design-validation-core-uncovered",
+                                  str(coverage_path),
+                                  "核心页没有列入代表性验证：" + "、".join(uncovered)
+                                  + "；full-app 的核心页必须逐项被代表性原型/原生验证覆盖，"
+                                  "可以合并进少量原型，但不能漏")
+                # 代表性对象必须自己带真实验证：rendered 项要有带 assertion 的 action/reach，
+                # 原生项要 native=done 且有同样带 assertion 的记录。只把 id 列进
+                # representative、再用 dv.evidence 指向别处的证据，不算这一项被验证过。
+                # 页面、状态、弹层一视同仁：状态项不能被拿来凑数后免检。
+                if isinstance(dv, dict) and isinstance(dv.get("representative"), list):
+                    unbacked = []
+                    for rid in dv["representative"]:
+                        rid = str(rid).strip()
+                        it = item_map.get(rid)
+                        if not isinstance(it, dict):
+                            continue
+                        has_runtime = bool((proof_runtime.get(rid) or set())
+                                           & {"action", "reach"})
+                        owns_assertion = bool(proof_assertion.get(rid))
+                        if it.get("prototype") == "rendered":
+                            ok = has_runtime and owns_assertion
+                        else:
+                            ok = (it.get("native") == "done" and has_runtime
+                                  and owns_assertion)
+                        if not ok:
+                            unbacked.append(rid)
+                    if unbacked:
+                        rep.error("coverage-design-validation-unbacked", str(coverage_path),
+                                  "代表性对象没有绑定到自己的真实验证：" + "、".join(unbacked)
+                                  + "；rendered 项要有 action/reach 且证据写明 assertion（这条"
+                                  "断言属于这一项），原生项要 native=done 且同样可定位。"
+                                  "别把 id 列进来再用别处的证据充当这一项自己的验证")
+                # 核心对象即使是状态/弹层，也不能只被列进 core 就算覆盖：它要有自己的
+                # 成功运行证据，否则「核心页漏做」会通过改建模粒度（页面改成状态）绕过。
+                if isinstance(dv, dict):
+                    core_new = [str(c).strip() for c in (dv.get("core") or [])
+                                if str(c).strip()]
+                    core_unproven = [c for c in core_new
+                                     if c in item_map
+                                     and item_map[c].get("kind") != "page"
+                                     and not ((proof_runtime.get(c) or set())
+                                              & {"action", "reach"})]
+                    if core_unproven:
+                        rep.error("coverage-design-validation-core-unproven",
+                                  str(coverage_path),
+                                  "核心对象没有自己的运行证据：" + "、".join(core_unproven)
+                                  + "；把核心页改建成状态/弹层也必须单独证明它可用，"
+                                  "不能靠改建模粒度省掉验证")
+        elif scope == "multi-page":
+            if not rendered_ids and not native_action_items:
+                rep.error("coverage-multipage-no-validation", str(coverage_path),
+                          "多页改版至少要有一个 rendered 原型，或有 native=done 页面项的"
+                          " action/reach 证据；不能整册只有 deferred-native")
+
+
     defects = data.get("defects")
     if defects is not None and not isinstance(defects, list):
         rep.error("coverage-defects-invalid", str(coverage_path),
@@ -1038,6 +1625,11 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
                 conflicts.append("适用设备档位没有一档 pass：" + "、".join(sorted(device_untested_ids)))
             if device_not_tested_ids:
                 conflicts.append("范围内有未测档位：" + "、".join(sorted(device_not_tested_ids)))
+            if page_unvalidated:
+                conflicts.append(
+                    "页面项没有可校验的验收路径：" + "、".join(page_unvalidated)
+                    + "（rendered 需 action/reach 运行记录；原生需 native=done 且有 "
+                    "device/native 证据。改 scope、改 deferred-native 或改状态字段都不算）")
             if conflicts:
                 rep.error("coverage-conclusion-unsupported", str(coverage_path),
                           "conclusion=pass 与以下事实冲突，应写 partial/blocked：" + "；".join(conflicts))
@@ -1077,7 +1669,8 @@ def check_manifest(root: Path, task: Path, rep: Report) -> None:
     rep.mark("asset-manifest.json")
     try:
         proc = subprocess.run(
-            [sys.executable, str(HERE / "asset_manifest.py"), "verify", "--manifest", str(path)],
+            [sys.executable, str(HERE / "asset_manifest.py"), "verify",
+             "--manifest", str(path), "--strict-provenance"],
             capture_output=True, text=True, timeout=120,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:

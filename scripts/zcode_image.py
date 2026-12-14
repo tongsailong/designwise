@@ -56,6 +56,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import uuid
 from datetime import datetime
 
 CONFIG = os.path.expanduser(
@@ -610,7 +611,13 @@ def image_info(path):
 
 
 def write_meta(path, meta):
-    """原子写入生成元数据 JSON；不包含 prompt 正文或任何凭据。"""
+    """原子写入生成元数据 JSON；不包含任何凭据（prompt 正文见 --prompt-out）。
+
+    证据纪律：`--meta-out` 会在请求发出**前**先写一份 `status: "requested"` 的记录，
+    请求结束后原路径原子改写为 `status: "ok" | "failed"`。一次真实生成因此对应
+    一条带 `request_id` / `requested_at` / `prompt_sha256` 的原始记录；失败也会留下
+    `status: "failed"` 且 `assets: []`，不会被误记成成功。
+    """
     path = os.path.abspath(path)
     out_dir = os.path.dirname(path) or "."
     os.makedirs(out_dir, exist_ok=True)
@@ -619,6 +626,29 @@ def write_meta(path, meta):
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(meta, fh, ensure_ascii=False, indent=2)
             fh.write("\n")
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
+def write_text_atomic(path, text):
+    """原子写入 prompt 原文；请求发出前调用，保证 prompt 先于生成落盘。
+
+    必须逐字节写入 `text`，不补换行：meta 里的 `prompt_sha256` 是对
+    `prompt.encode("utf-8")` 计算的，文件若附加换行就与记录不一致，事后无法按
+    指纹核验「这次请求实际发了什么」。
+    """
+    path = os.path.abspath(path)
+    out_dir = os.path.dirname(path) or "."
+    os.makedirs(out_dir, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".zcode-prompt-", suffix=".txt", dir=out_dir)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):
@@ -647,7 +677,13 @@ def main():
     ap.add_argument("--background", choices=BACKGROUND_VALUES, default=None,
                     help="背景：auto / opaque / transparent（透明需回读 alpha 验证）")
     ap.add_argument("--meta-out", default=None,
-                    help="把请求参数与产物元数据写成 JSON（不含 prompt 正文与凭据）")
+                    help="生成记录 JSON：请求前写 status=requested，结束后改写为 ok/failed"
+                         "（含 request_id/prompt_sha256/产物 sha256）；默认 <out>.meta.json")
+    ap.add_argument("--prompt-out", default=None,
+                    help="把本次实际发送的 prompt 原文在请求前原子落盘（生成证据链必需）；"
+                         "默认 <out>.prompt.txt")
+    ap.add_argument("--request-id", default=None,
+                    help="本次生成记录 id；默认自动生成 uuid4")
     ap.add_argument("--size", default=None, help="如 1536x1024；网关可能只近似遵守，最终尺寸由本地 Pillow 保证")
     ap.add_argument("--fit", choices=["cover", "contain", "stretch"], default="cover",
                     help="尺寸适配模式：cover 居中裁剪（默认）/ contain 留白完整保留 / stretch 直接拉伸")
@@ -833,27 +869,113 @@ def main():
           f"size={a.size or 'auto'} · background={a.background or 'default'}"
           + (f" · compression={compression}" if compression is not None else "")
           + (f" · markup={os.path.basename(markup['file'])}" if markup else ""))
+
+    # 证据链：prompt 原文与请求记录必须在请求发出前落盘。这样「一次真实生成」对应
+    # 一条带 request_id 的原始记录，prompt 不会在生成后被反向补写，失败也不会被记成成功。
+    # 不给路径也要落盘：默认写到产物同名的 `.prompt.txt` / `.meta.json`——
+    # 「忘了传 --prompt-out」不能等于「这次生成没有可追溯记录」。写不进去就不发请求。
+    meta_requested = a.meta_out is not None
+    if not a.prompt_out:
+        a.prompt_out = stem + ".prompt.txt"
+    if not a.meta_out:
+        a.meta_out = stem + ".meta.json"
+    request_id = a.request_id or uuid.uuid4().hex
+    prompt_sha = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+    requested_at = datetime.now().astimezone().isoformat(timespec="seconds")
+    prompt_out_path = None
+    if a.prompt_out:
+        prompt_out_path = os.path.abspath(os.path.expanduser(a.prompt_out))
+        try:
+            write_text_atomic(prompt_out_path, prompt)
+        except OSError as exc:
+            print(f"❌ prompt 落盘失败（{type(exc).__name__}）：{prompt_out_path}；未发出生图请求")
+            return 1
+        print(f"prompt 已落盘（请求前）：{prompt_out_path} · sha256 {prompt_sha[:16]}")
+    request_block = {
+        "model": model,
+        "profile": a.profile,
+        "profile_purpose": profile.get("purpose"),
+        "complexity": complexity,
+        "quality": quality,
+        "size": a.size,
+        "fit": a.fit if target else None,
+        "output_format": fmt,
+        "compression": compression,
+        "background": a.background,
+        "n": n,
+        "prompt_file": prompt_out_path,
+        "prompt_sha256": prompt_sha,
+        "refs": [{"file": p, "sha256": hashlib.sha256(r).hexdigest(),
+                  "intent": intents[i] if i < len(intents) else None}
+                 for i, (p, r, _) in enumerate(refs)],
+        "ref_intent_block_sha256": (
+            hashlib.sha256(ref_intent_block(refs, intents).encode("utf-8")).hexdigest()
+            if intents else None),
+        "markup": ({k: v for k, v in markup.items() if k != "file"}
+                   if markup else None),
+    }
+
+    def build_record(status, *, error=None, response=None, assets=None):
+        return {
+            "schema": "designwise-image-meta/v1",
+            "request_id": request_id,
+            "status": status,                      # requested | ok | failed
+            "requested_at": requested_at,
+            "generated_at": requested_at,          # 兼容旧字段名：记录创建时刻
+            "completed_at": datetime.now().astimezone().isoformat(timespec="seconds")
+            if status != "requested" else None,
+            "endpoint": endpoint,
+            "elapsed_s": elapsed_s if status != "requested" else None,
+            "error": error,
+            "request": request_block,
+            "response": response,
+            "assets": assets or [],
+        }
+
+    def write_record(status, *, error=None, response=None, assets=None):
+        if not a.meta_out:
+            return
+        try:
+            write_meta(a.meta_out, build_record(status, error=error,
+                                                response=response, assets=assets))
+        except OSError as exc:
+            print(f"⚠️ 生成记录写入失败（{type(exc).__name__}）：{a.meta_out}")
+
+    # 请求前先写 pending 记录；结束后同一路径改写为最终状态。
+    if a.meta_out:
+        try:
+            write_meta(a.meta_out, build_record("requested"))
+        except OSError as exc:
+            print(f"❌ 生成记录写入失败（{type(exc).__name__}）：{a.meta_out}；未发出生图请求")
+            return 1
+
+    elapsed_s = None
     request_started = time.time()
     try:
         data = post(base + endpoint, key, payload, a.timeout)
     except urllib.error.HTTPError as e:
         body = e.read()[:300].decode("utf-8", "replace")
         print(f"❌ HTTP {e.code}：{body}")
+        write_record("failed", error=f"HTTP {e.code}: {body}")
         return 1
     except Exception as e:
         print(f"❌ {type(e).__name__}：{str(e)[:200]}")
+        write_record("failed", error=f"{type(e).__name__}: {str(e)[:200]}")
         return 1
     elapsed_s = round(time.time() - request_started, 2)
 
     if not isinstance(data, dict):
         print("❌ 响应不是 JSON 对象（接口未真正返回图片数据）")
+        write_record("failed", error="response is not a JSON object")
         return 1
     items = data.get("data")
     if not isinstance(items, list) or not items:
         print("❌ 响应里没有图片数据（接口未真正出图）")
+        write_record("failed", error="response has no image data")
         return 1
     if len(items) < n:
         print(f"❌ 只返回 {len(items)}/{n} 张图片，结果不完整")
+        write_record("failed", error=f"only {len(items)}/{n} images returned")
         return 1
     items = items[:n]
 
@@ -923,7 +1045,16 @@ def main():
                                   **{k: v for k, v in info.items() if k != "bytes"}}
                 pending[-1] = (out, tmp, [n for n in notes if n], final_kind, asset_meta)
                 continue
-            source_info = image_info(tmp) if a.meta_out else None
+            # 记录默认落盘后 a.meta_out 恒为真；没有 Pillow（或产物无法解码）时只降到
+            # 「sha256 + 字节数」，不因为「要写记录」把本来可用的 PNG 直出路径整条拒掉。
+            # 但显式要求 --meta-out 的时候仍按原契约回读，回读不了就是失败。
+            has_pil = importlib.util.find_spec("PIL") is not None
+            source_info = None
+            if a.meta_out and has_pil:
+                try:
+                    source_info = image_info(tmp)
+                except FitError:
+                    source_info = None
             if target:
                 notes.append(fit_to_size(tmp, a.size, a.fit))
             with open(tmp, "rb") as fh:
@@ -941,8 +1072,19 @@ def main():
                 raise FitError("最终文件不是完整受支持图片")
             if final_kind != fmt:
                 raise FitError(f"最终格式 {final_kind} 与请求的 {fmt} 不一致")
-            info = image_info(tmp) if (target or a.meta_out
-                                       or a.background == "transparent") else None
+            info = None
+            if target or a.background == "transparent":
+                info = image_info(tmp)
+            elif a.meta_out:
+                if not has_pil:
+                    notes.append("未安装 Pillow：记录只含 sha256 与字节数，未回读尺寸/格式")
+                else:
+                    try:
+                        info = image_info(tmp)
+                    except FitError as exc:
+                        if meta_requested:
+                            raise
+                        notes.append(f"无法回读尺寸/格式（{exc}）：记录只含 sha256 与字节数")
             if target and (info["width"], info["height"]) != target:
                 raise FitError(
                     f"最终尺寸 {info['width']}x{info['height']} 与请求的 {a.size} 不一致")
@@ -951,15 +1093,16 @@ def main():
                                "不得把不透明图当作透明素材交付（可改用纯色幕布 + chroma_key）")
             if a.meta_out:
                 clean_notes = [n for n in notes if n]
+                seen_info = info or {}
                 asset_meta = {
                     "file": out,
                     "sha256": sha256_file(tmp),
-                    "bytes": info["bytes"],
-                    "width": info["width"],
-                    "height": info["height"],
-                    "format": info["format"],
-                    "mode": info["mode"],
-                    "has_alpha": info.get("has_alpha"),
+                    "bytes": seen_info.get("bytes") or os.path.getsize(tmp),
+                    "width": seen_info.get("width"),
+                    "height": seen_info.get("height"),
+                    "format": seen_info.get("format"),
+                    "mode": seen_info.get("mode"),
+                    "has_alpha": seen_info.get("has_alpha"),
                     "source_format": (source_info or {}).get("format"),
                     "source_width": (source_info or {}).get("width"),
                     "source_height": (source_info or {}).get("height"),
@@ -980,6 +1123,7 @@ def main():
             except OSError:
                 pass
         print(f"❌ {exc}（未写入或覆盖任何输出）")
+        write_record("failed", error=str(exc))
         return 1
 
     backups = []   # (out, backup) for files that existed before this run
@@ -1026,6 +1170,7 @@ def main():
                 except OSError:
                     pass
         print(f"❌ 写入输出失败（{type(exc).__name__}）：{exc}（已尝试回滚）")
+        write_record("failed", error=f"write failed: {type(exc).__name__}: {exc}")
         return 1
 
     for _, backup in backups:
@@ -1035,42 +1180,10 @@ def main():
             pass
 
     if a.meta_out:
-        meta = {
-            "schema": "designwise-image-meta/v1",
-            "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-            "endpoint": endpoint,
-            "elapsed_s": elapsed_s,
-            "request": {
-                "model": model,
-                "profile": a.profile,
-                "profile_purpose": profile.get("purpose"),
-                "complexity": complexity,
-                "quality": quality,
-                "size": a.size,
-                "fit": a.fit if target else None,
-                "output_format": fmt,
-                "compression": compression,
-                "background": a.background,
-                "n": n,
-                "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
-                "refs": [{"file": p, "sha256": hashlib.sha256(r).hexdigest(),
-                          "intent": intents[i] if i < len(intents) else None}
-                         for i, (p, r, _) in enumerate(refs)],
-                "ref_intent_block_sha256": (
-                    hashlib.sha256(ref_intent_block(refs, intents).encode("utf-8")).hexdigest()
-                    if intents else None),
-                "markup": ({k: v for k, v in markup.items() if k != "file"}
-                           if markup else None),
-            },
-            "response": response_meta,
-            "assets": [m for _, _, _, _, m in pending if m],
-        }
-        try:
-            write_meta(a.meta_out, meta)
-        except OSError as exc:
-            print(f"❌ 元数据写入失败（{type(exc).__name__}）：{a.meta_out}；图片已写入")
-            return 1
-        print(f"元数据：{a.meta_out}")
+        write_record("ok", response=response_meta,
+                     assets=[m for _, _, _, _, m in pending if m])
+        print(f"生成记录：{a.meta_out} · request_id {request_id} · "
+              f"prompt_sha256 {prompt_sha[:16]}")
     return 0
 
 

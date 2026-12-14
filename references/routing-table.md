@@ -50,6 +50,8 @@
 | 跨多页面视觉体系 / 品牌探索 | 阶段 0 起完整走 |
 | 用户要求"再探索几个方向" | 阶段 1，不是局部迭代 |
 
+**深度要写进 `coverage.json.scope`**（`local-patch` / `single-page` / `multi-page` / `full-app`，有页面地图的任务从阶段 2 起必填），不能靠「反正是直接改原生」自动跳过：`multi-page` 至少一个 rendered 或代表性页面 action/reach 证据，`full-app` 必须有代表性 `design_validation`；`deferred-native` 逐项要有结构化 `defer`。详见 `SKILL.md` 阶段 2 与 `state-map.md` §7。
+
 ---
 
 ## 3. 特殊入口
