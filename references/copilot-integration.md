@@ -105,8 +105,12 @@
   不复用早期绿灯。
 - 退出码 1 时不得把对应完成条件标 `met`；未测/未实现按 `PARTIAL` 如实登记。
   `--skip-artifacts` 只用于局部迭代，不能用来掩盖全量任务缺失的原型/交接产物。
-- 适用性由 `coverage.json` 判定：全部 `deferred-native`/`not-applicable` 的 native-first 任务
-  不要求 HTML 原型与七件套；缺状态、缺实现或缺真机证据仍失败，`deferred-native` 不是豁免开关。
+- 适用性由 `coverage.json` 的 `scope` 与 `design_validation` 判定：`local-patch` 或确实不产生新界面的任务可无原型；
+  `multi-page` / `full-app` 必须给出 rendered 项或代表性页面的原生 action/reach 证据，全册
+  `deferred-native` 不再自动豁免；`deferred-native` 逐项要有结构化 `defer` 与真机证据，它不是豁免开关。
+- 生成证据：`concept-index.json` 每项必须有 `prompt_file` 与生成前落盘事实，并用 `meta_file` 绑定一次 `status: ok` 的成功生成（prompt 指纹/模型一致）；A/B 声明另需 ≥2 个独立 `request_id`；
+  `asset-manifest.json` 的 generated 素材必须有 `provenance.prompt_file` / `model` / `created_at`，
+  缺失按 `manifest-verify-failed` 处理。
 - 它只证明声明、枚举、指纹与 id 集合一致，不证明设计质量；设计验收仍由 `verification-report.md`
   的工程/设计双结论承担。
 

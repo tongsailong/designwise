@@ -1,6 +1,6 @@
 ---
 name: designwise
-version: 2.4.1
+version: 2.5.0
 description: DesignWise · App UI 设计与落地（V3）。App 设计的单一标准流程，深度按改动范围自适应：页面-状态地图与真实出处 → 方向按场景定数（新产品概念默认三个独立结构假设，已有产品按实质分歧 1..N；方向卡 + 真实 GPT 生成 + 差异实测）→ ZCode 设计决策（采用/融合/拒绝）→ 可交互 HTML 原型与 P*/S*/X* 覆盖闭合（含原生平台语法、动效与完整体验状态）→ 六维 + App 附加判据的设计评审与打磨环 → 原生交接（组件等价、绘制层级、滚动可达、动效与触感、业务出处）→ 原生实现 → 四态真机矩阵与工程/设计双验收。局部修正复用已有记录，不重做方向与全量验证。设计判断与实施由 ZCode 原生 Agent 负责，Copilot 只做治理。只做 App UI。触发词：App 设计、用户心理洞察、移动应用 UI、iOS/Android 界面、App 原型、界面改版、设计方向、UI mockup、原生质感、动效设计、交互反馈、视觉素材生成、原生交接、真机验收。
 when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面视觉体系、可交互高保真原型、设计方向探索、原生 App 质感与动效、App UI 图片素材、设计交付与原生实现、真机视觉与交互验收时。新视觉体系走完整 0–6；已有有效产物从对应阶段进入；局部修正只做受影响项；已定方向的局部迭代复用方向记录。不适用：幻灯片/PPT、视频/动画成片、配音/音频、信息图/海报、生产级 Web App、需要后端的系统、纯代码重构。
 ---
@@ -125,6 +125,9 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
    - 多方向时：**任务块**与**原则转译块**逐字相同，只在**方向块**不同；共用块锁定目标、必要功能、关键信息优先级、数据口径与硬约束，**不锁定布局骨架与视觉母题**。
 4. **原则转译**：把「有用 → 好懂 → 舒服 → 有意义」转成 4–6 条本页可检查的要求（第一眼看什么、信息与操作顺序、状态与反馈、密度/留白/触控、本次不做的机制）。不写原则名称或口号。
 5. **真实生成**：先 `python3 scripts/zcode_image.py --health` 零成本核验，再逐张串行生成并逐张核验；同比例、同尺寸、同模型、同质量档。App 默认竖版 `1024x1536`。**不得用 HTML/CSS/SVG/占位图或文字描述冒充概念图。**
+   - **prompt 必须先落盘再请求**：用 `--prompt-out <任务目录>/concepts/prompts/<id>.md` 让脚本在发请求前写入 prompt 原文；**不得生成后补写 prompt**，事后补记的 prompt 不能作为可追溯证据。**缺省自动落盘**：不传参数时写 `<out>` 同名 `.prompt.txt`/`.meta.json`，路径不可写则请求不发出。每项记 `prompt_file` / `prompt_sha256` / `prompt_persisted_at` / `generated_at`（后两者由工具记录，落盘须早于生成）。
+   - **每次真实生成一条可回溯记录**：`--meta-out` 写 `designwise-image-meta/v1`，请求前先落 `status: "requested"`，完成后写 `ok` 或 `failed`，含 `request_id`、模型、尺寸/格式、`generated_at`、`prompt_sha256`、失败原因与重试。**失败/拒绝/超时/空结果必须保持 `failed`，不得登记为成功素材，也不得静默改用旧图。** 历史任务缺记录时如实写「provenance incomplete」，不补造。
+   - **A/B 是结构化声明**：`concept-index.json` 顶层 `comparison`：`single`（独立方向）或 `ab`（同页对照）。每个方向（含 `single`）都绑 `meta_file`（`status: ok`、`request_id`、prompt 指纹/模型一致、`assets[].sha256` 含本图）；`ab` 还要 ≥2 个独立 `request_id`，同一请求的衍生文件不算第二方向。正文 A/B 不算声明；1 张图就写 `single`。
 6. **逐张自检**：可解码、尺寸/比例符合、结构差异可辨、共用块逐字一致、中文示意文字不当文案、硬约束未破、无 AI slop 与编造数据。
 7. **差异实测**：多方向时按 `references/direction-strategy.md` §5 运行 `python3 scripts/direction_divergence.py`（重复图片默认即阻断）。输出色板距离与版式骨架相关性；脚本只给事实，最终判断由 ZCode 结合方向卡给出；**不得用"看起来不一样"替代实测**。
 8. **设计决策**（写入 `direction-approved.md`）：逐方向合格性（核心需求、信息与操作清晰度、严重可用性/可读性问题、是否违反产品规则、是否编造数据或诱导、原生可实现性）→ 三出口之一：
@@ -142,7 +145,14 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 2. 默认**单页 inline React**（屏、样式、图片同页，`file://` 双击可开，本地图 base64 内嵌）；第三方库可用本地 `vendor/`。>1000 行难维护或多 agent 并行才按屏拆，拆了必须附启动命令。
 3. iOS 用 `assets/ios_frame.jsx`，Android 用 `assets/android_frame.jsx`。**禁止手写 Dynamic Island、状态栏、Home Indicator 或设备外框。**
 4. **交互与状态必须真实**（守则见 `references/app-prototype.md`）：tab 可切、按钮/卡片/开关可点、弹层可开可关、返回可达；关键流程要能走通；每个 `S*`/`X*` 要么可到达，要么在覆盖矩阵写 `deferred-native` + 理由 + 原生验证义务，或标 `not-applicable` + 理由。**假控件、只展示静态画面、点不动的按钮都不合格。**
-5. **覆盖矩阵闭合**（写入 `prototype-notes.md`，并同步 `coverage.json`）：`P*`/`S*`/`X*` 逐项标 `rendered`（附屏名）/ `deferred-native`（附理由）/ `not-applicable`。**页面地图有而原型没有的项不得静默消失。** **范围内每一项都是 `deferred-native` / `not-applicable` 时（既有产品直接改原生），不建 HTML 原型**：本阶段原型产物与阶段 4 七件套按不适用处理，替代证据是 coverage 每项的 `defer_reason` / `native_verify` 与验证报告的工程/设计双验收；`check-deliverables.py` 按 coverage 判定适用性，缺状态、缺实现或缺真机证据仍失败。
+5. **覆盖矩阵与原型深度**（写入 `prototype-notes.md`，并同步 `coverage.json`）：`P*`/`S*`/`X*` 逐项标 `rendered`（附屏名）/ `deferred-native`（附理由）/ `not-applicable`。**页面地图有而原型没有的项不得静默消失。**
+   - **原型是否适用由任务范围决定，不能由「反正没做原型」反推**（`coverage.json` **从阶段 2 起**必须显式写 `scope`；缺省不通过）：
+     - `local-patch`（文案/间距/token/单组件）：不建新原型，复用已验证设计直接改，只复验受影响项；
+     - `single-page`：按结构与交互复杂度判断——结构照旧、只改视觉/文案可直接原生；结构或交互会变则先做该页 HTML 原型；
+     - `multi-page`：至少一个 `rendered` 原型，或对代表性页面给出 `native-runtime` 的真实 action/reach 证据（该证据必须挂在 `native: done` 的页面项上）；
+     - `full-app`（整机 / 新体系 / 重大重设计）：必须做代表性验证，覆盖核心页面与复杂交互（至少今日/统计/环球/隐私授权这类核心页，可按信息结构合并进少量原型），并写 `design_validation`（medium + **`core` 必验核心页列表** + ≥2 个唯一 representative 页面 + evidence）；**不得把所有核心页都标 `deferred-native` 后声称完成了设计探索**，`core` 漏进 representative 即不通过。`design_validation.evidence` 只证明那次验证发生过，不能替已改标 `deferred-native` 的页面作证；原生路线必须绑到 `native: done` 且带 action/reach 的页面项。每个 `kind: page` 代表项要各自带 action/reach（`rendered` 或 `native: done`），只列 id 或同一页列两次都不算。`local-patch`/`single-page` 不带 `design_validation`（冲突）。
+   - **`deferred-native` 不是默认出口**：每一项写清 `defer.pages`（具体页面/状态）、`defer.why`（为什么不用原型）、`defer.alternative_evidence`（已有替代验证）、`defer.risk`、`defer.affects_design`（是否影响后续设计判断）；多页/整机任务缺结构化 `defer` 直接不通过。`native-runtime` 路线必须提供真实运行/交互证据，静态截图不算。
+   - 整册无原型只在本次确实不产生新界面（纯原生实现、仅换 token、改业务逻辑）时允许，仍要写 `scope` 与逐项 `defer` 依据；检查器按范围与证据判定，不把「全部 deferred-native」当豁免。
 6. **缩放矩阵**：默认 `1.0 / 1.3 / 1.6 / 2.0`（项目有规定按项目，更严取更严）。**多列布局、label+value 同行、固定高度弹层/卡片必须在最大档渲染**；渲染方式（`?fs=` 参数或 CSS 变量）写进原型说明。
 7. **忠实还原视觉**：视觉价值依赖图片时必须用真实素材或阶段 3 生成；不得用灰块/色块/手画 SVG 顶替。
 8. **概念图不是 UI 真相**：图内文字、伪控件、不可实现效果、不足对比度、错误信息架构一律按真实产品与平台规范修正，并把修正点写进 `prototype-notes.md`。
@@ -361,8 +371,9 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 ```json
 {
   "schema": "designwise-coverage/v1",
+  "scope": "multi-page",
   "scales": ["1.0", "1.3", "1.6", "2.0"],
-  "build": {"id": "apk:sha256:9b44bbb4...（本版被测产物）"},
+  "build": {"id": "apk:sha256:9b44bbb4…（本版被测产物）"},
   "conclusion": "partial",
   "items": [
     {"id": "P1", "kind": "page", "title": "今日",
@@ -372,10 +383,12 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
      "evidence": [
        {"kind": "render", "path": "prototype/today-1.0.png"},
        {"kind": "render", "path": "prototype/today-1.6.png"},
+       {"kind": "action", "path": "prototype/today-action.json",
+        "build": "apk:sha256:9b44bbb4…（本版被测产物）"},
        {"kind": "device", "path": "verification/today-device-1.0.png", "scale": "1.0"},
        {"kind": "device", "path": "verification/today-device-1.6.png", "scale": "1.6"}
      ],
-     "proof": ["render", "device"],
+     "proof": ["render", "action", "device"],
      "notes": "2.0 未在真机验证：设备最大 1.6，因此整体只能 partial"}
   ],
   "defects": [
@@ -387,11 +400,13 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 ```
 
 - 枚举：`kind` ∈ `page|overlay|state`；`prototype` ∈ `rendered|deferred-native|not-applicable`；`native` ∈ `todo|done|not-applicable`；`review` ∈ `reviewed|not-reviewed|not-applicable`；`device` 值 ∈ `pass|fail|not-tested|not-applicable`；`defects[].status` ∈ `open|fixed|accepted-risk|invalid`（`kind` ∈ `interaction|content|platform|visual|other`）。
-- `rendered` 项从阶段 3 起必须有 `review`，阶段 6 只能是 `reviewed`；`not-reviewed` 要写清还差哪一屏/哪一档。`rendered` 项必须有非空 `scales_rendered`（**实际渲染过的档位**，至少一档，高风险结构须含最大档）。**`deferred-native` 必须有 `defer_reason` 且 `native_verify: true`**；`not-applicable` 必须有 `notes` 说明产品里为什么本来就没有该页/状态——它是「本来就没有」，不是跳过必需状态的通道。
+- **任务范围与设计深度**：`scope` ∈ `local-patch|single-page|multi-page|full-app`；有页面地图的任务**从阶段 2 起**必须显式声明（`coverage-scope-missing`），**深度由范围决定，不由原型定**；`local-patch`/`single-page` 带 `design_validation` 是范围冲突（`coverage-scope-conflict`）。多页/整机的 `deferred-native` 需结构化 `defer`（五字段见 `state-map.md` §7）。`full-app` 另需 `design_validation`：`medium` ∈ `html-prototype|native-runtime|mixed`、**`core` 必验核心页 id 列表**、≥2 个唯一 `representative` 页面、真实 action/reach `evidence`；`core` 缺失/漏列/代表页重复，或全册 deferred 无原生运行证据，均不通过。
+- `rendered` 项从阶段 3 起必须有 `review`，阶段 6 只能是 `reviewed`；`not-reviewed` 要写清还差哪一屏/哪一档。`rendered` 项必须有非空 `scales_rendered`（**实际渲染过的档位**，至少一档，高风险结构须含最大档）。**`deferred-native` 必须有 `defer_reason` 且 `native_verify: true`**；`not-applicable` 必须有 `notes` 说明产品里为什么本来就没有该页/状态——它是「本来就没有」，不是跳过必需状态的通道。**`rendered` 项只有 render/device 静态证据、没有 action/reach 时，结论只能 `partial`；宣称 `pass` 会被拦下。**
 - **`device` 只证明该档的布局事实**（裁切/重叠/溢出/字号/热区尺寸），不证明交互可达、内容口径或平台行为；两者并存时必须分别写进 `device` 与 `defects`。
 - **已知缺陷不能只写 `notes`**：交互/内容/平台/视觉缺陷登记到顶层 `defects`。`open` 表示整体只能 `PARTIAL`；`fixed` 必须带 `evidence` 与 `verified_version`，**不能用修复前的旧 PASS 充当复验**；`accepted-risk` 必须写 `reason`（接受主体、范围、理由）；`invalid` 表示**有反证证明问题不成立、未改代码**，必须写 `evidence` 与 `reason`——仅一次未复现不算 `invalid`。检查器只做非空与字段约束，反证是否成立、风险是否获准仍由人工核验。
-- **证据绑定（阶段 5 起）**：顶层 `build.id` 必须非空，把结论绑到被测产物；标 `reviewed` 或 `native: done` 的项必须有 `evidence`（`kind` ∈ `render|action|reach|device|native` + 真实存在的文件 `path`）。任何阶段只要把某档 `device` 记 `pass`，就必须有同档 `kind: device` 且 `scale` 同档、已在本项 `device` 声明的证据；多档 pass 不能共用一条，同一张截图不能声明为两个档位。**静态 render 不能替代 action，布局 pass 不能替代 reach。**
-- **汇总结论（阶段 6 必填）**：`conclusion` ∈ `pass|partial|blocked`；`pass` 不得与 `open` 缺陷、设备 `fail`、`native` 未完成、范围内 `not-tested` 档位或适用档位无一 `pass` 同时成立（`coverage-conclusion-unsupported`）；`native` 仍为 `todo` 时阶段 6 不通过（`coverage-native-incomplete`）；`device` 出现 `not-applicable` 档必须有 `notes` 说明适用性依据（`coverage-device-na-unjustified`）。**不得把 `todo` 改标 `not-applicable` 凑齐。**
+- **证据绑定（阶段 5 起）**：顶层 `build.id` 必须非空，把结论绑到被测产物；标 `reviewed` 或 `native: done` 的项必须有 `evidence`（`kind` ∈ `render|action|reach|device|native` + 真实存在的文件 `path`）。任何阶段只要把某档 `device` 记 `pass`，就必须有同档 `kind: device` 且 `scale` 同档、已在本项 `device` 声明的证据；多档 pass 不能共用一条，同一张截图不能声明为两个档位。**静态 render 不能替代 action，布局 pass 不能替代 reach。** `action`/`reach` 必须是**机器运行记录**（`check-ui.mjs` JSON：`allPass/pass: true` 且含 `ok: true` 的 `interactions[]`/`reach[]`；原生同形状），截图/日志/手写清单不算；可选 `assertion` 须逐字命中记录中的 `click`/`expect`/`selector`，否则不算通过。
+- **候选绑定（阶段 6）**：`verification-report.md` 必须引用本版 `build.id`；顶层 `review`（如记录）必须写 `candidate`（等于 `build.id`）与已存在的 `record` 文件；单条 `evidence.build` 如标注，必须与 `build.id` 一致。**候选变化后，旧评审、旧报告、旧截图的结论不能自动平移到新候选**，必须重新评审或明确标注为历史证据。
+- **结论（阶段 6）**：`conclusion` ∈ `pass|partial|blocked`；`pass` 不得与 open 缺陷、设备 fail、native 未完成、未测/无 pass 档冲突（`coverage-conclusion-unsupported`）；`kind: page` 项须有验收路径；`deferred-native` 不得配 `native: not-applicable`（`coverage-defer-native-contradiction`）；`native` 仍 `todo` 则不通过（`coverage-native-incomplete`）；`device` N/A 档需 `notes` 说明依据（`coverage-device-na-unjustified`）。**不得改标凑齐。**
 - **不得出现地图里没有的 id，也不得让地图里的 id 消失**；**动效与转场不新增 id**（写入 `prototype-notes.md` 与 `handoff/states-interactions.md`）。`scripts/check-deliverables.py` 会校验这些结构约束；**索引合法只说明记录自洽，不等于设计验收成立**。
 
 ### 6.4 授权与证据
@@ -431,7 +446,7 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 |---|---|---|
 | `design-brief.md` | 产品理解、`P*`/`S*`/`X*` 地图与出处、目标映射、硬/可探索约束、平台可行性、假设 | 阶段 0 起；局部迭代复用 |
 | `coverage.json` | 覆盖与验证单一事实源（原型/原生/真机 × 档位四态 + 设计评审状态） | 整机/多页面必需；局部迭代可选 |
-| `concept-prompts.md` / `concept-index.json` | 方向卡、prompt 原文、真实文件指纹、模型与尺寸 | 阶段 1 |
+| `concept-prompts.md` / `concept-index.json` | 方向卡、prompt 原文与落盘时间、真实文件指纹、模型与尺寸；顶层 `comparison`（`single`/`ab`）；每项绑 `meta_file` 与 prompt 指纹/落盘时间 | 阶段 1；有方向图就有 |
 | `direction-divergence.json` | 方向差异实测（色板距离/骨架相关性） | 多方向时 |
 | `direction-approved.md` | **ZCode 设计决策记录**：合格性、采用/融合/拒绝、理由、风险、用户否决原话、可选复核意见；**状态字段（实施基线 / 实验推荐）——唯一实施基线** | 阶段 1 后、原型前 |
 | `prototype/` + `prototype-notes.md` | HTML 原型、覆盖矩阵、动效矩阵、概念偏差修正、评审与打磨记录、已知限制 | 阶段 2–3 |
@@ -453,7 +468,13 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 | 全部方向不合格 | 按修正项改 prompt，只重出受影响方向；原因指向需求本身时与用户确认设计目标，不自行降低产品原则 |
 | 融合后是拼图式堆叠 | 视为方向未定；回到方向记录写清保留/舍弃与统一层级，或改为直接采用一个方向 |
 | 用户否决设计决策 | 记录原话与理由，按用户方向继续；用户要求重新探索则重走阶段 1 |
-| 原型覆盖不闭合 | 不得进入评审；补渲染或写 `deferred-native` + 理由 + 原生验证义务 |
+| 原型覆盖不闭合 | 不得进入评审；补渲染或写 `deferred-native` + 结构化 `defer`（页面/原因/替代验证/风险/是否影响设计判断） |
+| 整机/多页任务全册 deferred-native | 按 `scope` 回阶段 2 补代表性原型或原生运行证据；不能把「直接改原生」当默认深度 |
+| 原型只有静态截图 | 补 `check-ui.mjs` 的 action/reach 真实交互证据；只有静态 render 时结论只能 `partial`，不得宣称 `pass` |
+| 方向记录声称 A/B 但只有一张真实图 | 补第二张独立真实生成，或改写为单方案；不得把同一张图/同一 prompt 的变体拆成 A/B |
+| prompt 是生成后补写的 / 没有生成记录 | 如实标 `provenance incomplete`，不得补造时间或把旧图登记为新生成；后续用 `--prompt-out` + `--meta-out` |
+| 生成失败/超时/空结果 | 保持 `status: failed` 并写原因，不得当成功素材；重试需另一条 `request_id` 记录 |
+| 候选已变但沿用旧评审/旧证据 | 旧记录标注历史或重新评审；`review.candidate` / `evidence.build` 必须等于本版 `build.id` |
 | 最大字号下结构崩 | 按缺陷修结构（改同行/多列为分行、去固定高度），不用缩小字号或裁剪掩盖 |
 | 评审不可用（无截图/无渲染） | 不得声称 SG3 通过；先补真实渲染，或如实标注缺口并保持 `PARTIAL` |
 | 原生只换了皮 | 回阶段 5 按落地映射重构关键结构；不以"构建成功、测试通过"收口 |

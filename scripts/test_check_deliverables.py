@@ -65,9 +65,28 @@ class CheckDeliverablesTest(unittest.TestCase):
         return hashlib.sha256(self.concepts[tag]).hexdigest()
 
     def write_concept_index(self, mutate=None, tags=("A", "B", "C")):
+        for tag in tags:
+            # 每个方向都要能回指一次成功生成：测试夹具写同形状的 meta 记录。
+            prompt_sha = __import__("hashlib").sha256(
+                (f"# {tag}\n").encode("utf-8")).hexdigest()
+            meta = {
+                "schema": "designwise-image-meta/v1",
+                "request_id": f"req-{tag}",
+                "status": "ok",
+                "requested_at": "2026-01-01T00:00:00+00:00",
+                "request": {"model": "gpt-image-2.6-sunburst",
+                            "prompt_sha256": prompt_sha,
+                            "prompt_file": f"design-demos/t1/concepts/prompts/{tag}.md"},
+                "assets": [{"file": f"design-demos/t1/concepts/{tag}.png",
+                            "sha256": self.sha(tag)}],
+            }
+            (self.task / "concepts" / f"{tag}.meta.json").write_text(
+                json.dumps(meta, ensure_ascii=False), encoding="utf-8")
         data = {
             "task": "t1",
             "requested_size": "1x1",
+            # 多方向必须说明是独立探索还是 A/B 对照（结构化判据，不从正文猜）
+            "comparison": "single",
             "concepts": [
                 {
                     "id": tag,
@@ -77,6 +96,13 @@ class CheckDeliverablesTest(unittest.TestCase):
                     "width": 1,
                     "height": 1,
                     "prompt_file": f"design-demos/t1/concepts/prompts/{tag}.md",
+                    "prompt_sha256": __import__("hashlib").sha256(
+                        (f"# {tag}\n").encode("utf-8")).hexdigest(),
+                    "prompt_persisted_at": "2026-01-01T00:00:00+00:00",
+                    "generated_at": "2026-01-01T00:00:10+00:00",
+                    "model": "gpt-image-2.6-sunburst",
+                    "request_id": f"req-{tag}",
+                    "meta_file": f"design-demos/t1/concepts/{tag}.meta.json",
                 }
                 for tag in tags
             ],
@@ -153,6 +179,7 @@ class CheckDeliverablesTest(unittest.TestCase):
 
         单项测试从这份基线出发改一处，才能证明失败来自被测条件，
         而不是默认夹具里的 native todo / proof 缺证据等无关错误。
+        P1 作为 rendered 原型额外带 action 证据（静态截图不能替代运行/交互）。
         """
         return [
             {"id": "P1", "kind": "page", "title": "今日", "prototype": "rendered",
@@ -160,20 +187,27 @@ class CheckDeliverablesTest(unittest.TestCase):
              "review": "reviewed", "native": "done", "device": {"1.0": "pass"},
              "evidence": [
                  {"kind": "render", "path": "evidence/p1-render.png"},
+                 {"kind": "action", "path": "evidence/p1-action.json",
+                  "build": "test-build-0001", "assertion": "#goal-sheet.open"},
                  {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
              ],
-             "proof": ["render", "device"]},
+             "proof": ["render", "action", "device"]},
             {"id": "X6", "kind": "state", "title": "激励视频不可用",
              "prototype": "deferred-native", "screens": [],
              "defer_reason": "HTML 无法模拟广告 SDK 回调，原生用假配额驱动",
              "native_verify": True, "native": "done", "device": {"1.0": "pass"},
-             "evidence": [{"kind": "device", "path": "evidence/p1-device.png",
-                           "scale": "1.0"}]},
+             "evidence": [
+                 {"kind": "action", "path": "evidence/p1-action.json",
+                  "build": "test-build-0001", "assertion": "#goal-sheet.open"},
+                 {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+             ]},
         ]
 
-    def write_coverage(self, items=None, mutate=None, schema="designwise-coverage/v1"):
+    def write_coverage(self, items=None, mutate=None, schema="designwise-coverage/v1",
+                       scope="single-page"):
         data = {
             "schema": schema,
+            "scope": scope,
             "scales": ["1.0", "1.3", "1.6", "2.0"],
             "build": {"id": "test-build-0001"},
             "conclusion": "partial",
@@ -183,6 +217,36 @@ class CheckDeliverablesTest(unittest.TestCase):
         evidence.mkdir(exist_ok=True)
         for name in ("p1-render.png", "p1-device.png"):
             (evidence / name).write_bytes(b"\x89PNG\r\n\x1a\n")
+        # action 证据必须是真实成功的运行记录：check-ui 形状（allPass + interactions）
+        (evidence / "p1-action.json").write_text(
+            json.dumps({"allPass": True, "reports": [{
+                "pass": True,
+                "interactions": [{"click": "#goal", "expect": "#goal-sheet.open",
+                                  "ok": True, "change": "appeared", "newErrors": 0}],
+            }]}, ensure_ascii=False), encoding="utf-8")
+        # 夹具基线：运行记录默认绑定本版 build，代表性项带可定位断言。
+        # 单项测试仍可在 mutate 里删改这些字段来验证对应门禁。
+        build_id = (data.get("build") or {}).get("id") if isinstance(
+            data.get("build"), dict) else None
+        reps = set()
+        dv = data.get("design_validation")
+        if isinstance(dv, dict) and isinstance(dv.get("representative"), list):
+            reps = {str(r).strip() for r in dv["representative"] if str(r).strip()}
+        for it in data.get("items") or []:
+            if not isinstance(it, dict):
+                continue
+            for ev in it.get("evidence") or []:
+                if isinstance(ev, dict) and ev.get("kind") in ("action", "reach"):
+                    if build_id:
+                        ev.setdefault("build", build_id)
+                    if str(it.get("id") or "").strip() in reps:
+                        ev.setdefault("assertion", "#goal-sheet.open")
+        if isinstance(dv, dict):
+            for ev in dv.get("evidence") or []:
+                if isinstance(ev, dict) and ev.get("kind") in ("action", "reach"):
+                    if build_id:
+                        ev.setdefault("build", build_id)
+                    ev.setdefault("assertion", "#goal-sheet.open")
         if mutate:
             mutate(data)
         (self.task / "coverage.json").write_text(
@@ -617,7 +681,7 @@ class CheckDeliverablesTest(unittest.TestCase):
              "proof": ["device"]},
         ])
         (self.task / "verification-report.md").write_text(
-            "# 验证报告\n\n## 工程验收\n- 构建与真机通过\n\n## 设计验收\n- 设计意图逐项对照\n",
+            "# 验证报告\n\n被测候选：test-build-0001\n\n## 工程验收\n- 构建与真机通过\n\n## 设计验收\n- 设计意图逐项对照\n",
             encoding="utf-8")
         proc, data = self.run_check(stage="6")
         self.assertEqual(proc.returncode, 0, data)
@@ -942,9 +1006,12 @@ class CheckDeliverablesTest(unittest.TestCase):
             p1.pop("notes")
             p1["evidence"] = [
                 {"kind": "render", "path": "evidence/p1-render.png"},
+                {"kind": "action", "path": "evidence/p1-action.json",
+                 "build": "test-build-0001"},
                 {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
                 {"kind": "device", "path": "evidence/p1-render.png", "scale": "1.6"},
             ]
+            p1["proof"] = ["render", "action", "device"]
             x6["native"] = "done"
             x6["device"] = {"1.0": "pass"}
             x6["evidence"] = [{"kind": "device", "path": "evidence/p1-device.png",
@@ -1046,6 +1113,8 @@ class CheckDeliverablesTest(unittest.TestCase):
             p1["notes"] = "1.6 档该形态不存在：design-brief 未列 1.6 专属页面"
             p1["evidence"] = [
                 {"kind": "render", "path": "evidence/p1-render.png"},
+                {"kind": "action", "path": "evidence/p1-action.json",
+                 "build": "test-build-0001"},
                 {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
             ]
 
@@ -1592,8 +1661,11 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.write_coverage(items=self.legal_stage6_items(), mutate=claim_pass)
         proc, data = self.run_check("--skip-artifacts", stage="6")
         self.assertEqual(proc.returncode, 1)
-        self.assertEqual([e["code"] for e in data["errors"]],
-                         ["coverage-conclusion-unsupported"])
+        error_codes = [e["code"] for e in data["errors"]]
+        self.assertIn("coverage-conclusion-unsupported", error_codes)
+        # 同一记录把 rendered 原型只留静态 render/native 证据后还宣称 pass，
+        # 是另一条独立缺陷：原型没有真实运行/交互证据，不能作为通过依据。
+        self.assertIn("coverage-rendered-static-only", error_codes)
         msg = self.message(data, "coverage-conclusion-unsupported")
         self.assertIn("P1@1.0", msg)
         self.assertIn("X6@1.0", msg)
@@ -1826,6 +1898,933 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, data)
         self.assertIn("coverage-scale-unknown", self.codes(data))
 
+    # --- 生成证据链与设计深度的负向用例 ---
+    def test_ab_claim_with_one_image_is_rejected(self):
+        """结构化声明 A/B 对照，却只有一张真实生成图：不能把单方案包装成 A/B。"""
+        def mutate(data):
+            data["comparison"] = "ab"
+
+        self.write_concept_index(mutate, tags=("A",))
+        self.write_direction(tags=("A",))
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("concept-ab-inconsistent", self.codes(data))
+
+    def test_honest_ab_denial_in_prose_is_not_an_ab_claim(self):
+        """正文诚实写「没有做 A/B」不是 A/B 声明：不能因此判成缺第二个方向。"""
+        self.write_concept_index(tags=("A",))
+        self.write_direction(tags=("A",), extra="\n- 对照：没有做 A/B 页面级候选渲染\n")
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertNotIn("concept-ab-inconsistent", self.codes(data))
+
+    def test_multiple_concepts_without_comparison_is_rejected(self):
+        """多方向记录必须说明是独立探索还是 A/B：结构化字段缺失不能靠正文推断。"""
+        def mutate(data):
+            data.pop("comparison")
+
+        self.write_concept_index(mutate)
+        self.write_direction()
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("concept-comparison-missing", self.codes(data))
+
+    def _write_generation_meta(self, tag, request_id, sha):
+        meta = {
+            "schema": "designwise-image-meta/v1",
+            "request_id": request_id,
+            "status": "ok",
+            "requested_at": "2026-12-14T10:00:00+08:00",
+            "completed_at": "2026-12-14T10:00:30+08:00",
+            "request": {
+                "model": "gpt-image-2.6-sunburst",
+                "prompt_sha256": __import__("hashlib").sha256(
+                    f"# {tag}\n".encode("utf-8")).hexdigest(),
+            },
+            "assets": [{"file": f"concepts/{tag}.png", "sha256": sha}],
+        }
+        path = self.task / "concepts" / f"{tag}.meta.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+        return path
+
+    def test_ab_claim_with_two_independent_generations_passes(self):
+        """正例：A/B 两个方向各自绑定一次独立成功生成（不同 request_id 与产物 sha）。"""
+        def mutate(data):
+            data["comparison"] = "ab"
+            for tag in ("A", "B"):
+                c = next(x for x in data["concepts"] if x["id"] == tag)
+                meta = self._write_generation_meta(tag, f"req-{tag}", self.sha(tag))
+                c["request_id"] = f"req-{tag}"
+                c["meta_file"] = str(meta)
+
+        self.write_concept_index(mutate, tags=("A", "B"))
+        self.write_direction(tags=("A", "B"))
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertNotIn("concept-ab-inconsistent", self.codes(data))
+
+    def test_ab_claim_with_derived_variant_is_rejected(self):
+        """同一请求的衍生文件不是第二个方向：request_id 相同即不独立。"""
+        def mutate(data):
+            data["comparison"] = "ab"
+            for tag in ("A", "B"):
+                c = next(x for x in data["concepts"] if x["id"] == tag)
+                meta = self._write_generation_meta(tag, "req-same", self.sha(tag))
+                c["request_id"] = "req-same"
+                c["meta_file"] = str(meta)
+
+        self.write_concept_index(mutate, tags=("A", "B"))
+        self.write_direction(tags=("A", "B"))
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("concept-ab-inconsistent", self.codes(data))
+
+    def test_ab_direction_without_success_meta_is_rejected(self):
+        """A/B 方向没有成功生成记录（或记录 status=failed）不能算独立出图。"""
+        def mutate(data):
+            data["comparison"] = "ab"
+            c = next(x for x in data["concepts"] if x["id"] == "A")
+            meta = self._write_generation_meta("A", "req-A", self.sha("A"))
+            c["request_id"] = "req-A"
+            c["meta_file"] = str(meta)
+            failed = json.loads(meta.read_text(encoding="utf-8"))
+            failed["status"] = "failed"
+            meta.write_text(json.dumps(failed, ensure_ascii=False), encoding="utf-8")
+
+        self.write_concept_index(mutate)
+        self.write_direction()
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("concept-generation-unbound", self.codes(data))
+
+    def test_single_direction_without_success_meta_is_rejected(self):
+        """single 方向也要能回指一次成功生成：缺 meta_file 不能算真实探索。"""
+        def mutate(data):
+            data["concepts"][0].pop("meta_file")
+
+        self.write_concept_index(mutate)
+        self.write_direction()
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("concept-generation-unbound", self.codes(data))
+        self.assertIn("meta_file", self.message(data, "concept-generation-unbound"))
+
+    def test_direction_meta_prompt_sha_mismatch_is_rejected(self):
+        """生成记录里的 prompt 指纹与方向声明的 prompt 不一致：图和 prompt 不是同一次。"""
+        def mutate(data):
+            path = self.task / "concepts" / "A.meta.json"
+            meta = json.loads(path.read_text(encoding="utf-8"))
+            meta["request"]["prompt_sha256"] = "0" * 64
+            path.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+
+        self.write_concept_index(mutate)
+        self.write_direction()
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("concept-generation-unbound", self.codes(data))
+        self.assertIn("prompt_sha256", self.message(data, "concept-generation-unbound"))
+
+    def test_direction_without_prompt_sha_is_rejected(self):
+        """方向省略 prompt_sha256：图和 prompt 是否同一次生成就无法核对。"""
+        def mutate(data):
+            data["concepts"][0].pop("prompt_sha256")
+
+        self.write_concept_index(mutate)
+        self.write_direction()
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("prompt_sha256", self.message(data, "concept-generation-unbound"))
+
+    def test_generation_meta_without_model_is_rejected(self):
+        """生成记录没有 request.model：无法核对方向用的是哪个模型。"""
+        def mutate(data):
+            path = self.task / "concepts" / "A.meta.json"
+            meta = json.loads(path.read_text(encoding="utf-8"))
+            meta["request"].pop("model")
+            path.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+
+        self.write_concept_index(mutate)
+        self.write_direction()
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("request.model", self.message(data, "concept-generation-unbound"))
+
+    def test_targetless_action_record_is_rejected(self):
+        """记录里只有 ok、没有可定位目标：空目标的成功标记不能证明交互发生。"""
+        def mutate(data):
+            (self.task / "evidence" / "p1-blank.json").write_text(
+                json.dumps({"allPass": True, "reports": [{
+                    "pass": True,
+                    "interactions": [{"ok": True, "change": "appeared"}],
+                }]}), encoding="utf-8")
+            data["items"][0]["evidence"][1] = {
+                "kind": "action", "path": "evidence/p1-blank.json",
+                "build": "test-build-0001"}
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-evidence-kind-unproven", self.codes(data))
+        self.assertIn("可定位的目标", self.message(
+            data, "coverage-evidence-kind-unproven"))
+
+    def test_representative_non_page_core_needs_own_runtime_proof(self):
+        """核心对象被建成状态项也要单独证明：删掉它的 action 证据不能靠别处充数。"""
+        def mutate(data):
+            x6 = next(it for it in data["items"] if it["id"] == "X6")
+            x6["evidence"] = [ev for ev in x6["evidence"]
+                              if ev.get("kind") != "action"]
+            x6["defer"] = {
+                "pages": "激励视频不可用状态", "why": "广告 SDK 回调只能原生驱动",
+                "alternative_evidence": "原生假配额设备截图",
+                "risk": "HTML 无法复核该状态转场", "affects_design": False}
+            data["design_validation"] = self.full_app_validation()
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate,
+                            scope="full-app")
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-design-validation-core-unproven", self.codes(data))
+
+    def test_stage6_action_evidence_must_bind_current_build(self):
+        """阶段 6 的运行证据省略 build：旧候选结果不能自动算作当前候选证据。"""
+        def mutate(data):
+            data["items"][0]["evidence"][1].pop("build")
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-evidence-candidate-unbound", self.codes(data))
+
+    def test_concept_without_prompt_file_is_rejected(self):
+        """方向图没有 prompt 原文记录：无法证明它来自一次真实生成请求。"""
+        def mutate(data):
+            data["concepts"][0].pop("prompt_file")
+
+        self.write_concept_index(mutate)
+        self.write_direction()
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("concept-prompt-missing", self.codes(data))
+
+    def test_prompt_recorded_after_generation_is_rejected(self):
+        """prompt 落盘时间晚于生成时间 = 事后补记，不能算生成前证据。"""
+        def mutate(data):
+            c = data["concepts"][0]
+            c["prompt_persisted_at"] = "2026-12-14T10:00:00+08:00"
+            c["generated_at"] = "2026-12-14T09:00:00+08:00"
+
+        self.write_concept_index(mutate)
+        self.write_direction()
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("concept-prompt-after-generation", self.codes(data))
+
+    def test_prompt_sha_must_match_persisted_text(self):
+        """声明 prompt_sha256 就必须与落盘原文一致，否则记录与证据脱节。"""
+        def mutate(data):
+            data["concepts"][0]["prompt_sha256"] = "0" * 64
+
+        self.write_concept_index(mutate)
+        self.write_direction()
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("concept-prompt-sha-mismatch", self.codes(data))
+
+    def test_generated_asset_without_prompt_file_is_rejected(self):
+        """素材清单声明 generated，但没有 prompt_file：生成来源不完整。"""
+        self.write_concept_index()
+        self.write_direction()
+        images = self.task / "assets" / "images"
+        images.mkdir(parents=True)
+        (images / "hero.png").write_bytes(PNG_1PX)
+        manifest = {
+            "version": 1,
+            "assets": [{
+                "id": "hero", "file": "assets/images/hero.png", "type": "image",
+                "source": "generated", "license": "project", "status": "final",
+                "provenance": {
+                    "model": "gpt-image-2.6-sunburst",
+                    "created_at": "2026-12-14T10:00:00+08:00",
+                },
+            }],
+        }
+        (self.task / "asset-manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("manifest-verify-failed", self.codes(data))
+
+    def test_generated_asset_with_prompt_file_passes(self):
+        """正例：prompt 原文与 sha256 都在，严格 provenance 不误杀。"""
+        import hashlib
+
+        self.write_concept_index()
+        self.write_direction()
+        images = self.task / "assets" / "images"
+        images.mkdir(parents=True)
+        (images / "hero.png").write_bytes(PNG_1PX)
+        prompt_dir = self.task / "assets" / "prompts"
+        prompt_dir.mkdir(parents=True)
+        prompt_text = "夜航图鉴：深蓝底、等距等高线、单一光源\n"
+        (prompt_dir / "hero.md").write_text(prompt_text, encoding="utf-8")
+        manifest = {
+            "version": 1,
+            "assets": [{
+                "id": "hero", "file": "assets/images/hero.png", "type": "image",
+                "source": "generated", "license": "project", "status": "final",
+                "provenance": {
+                    "model": "gpt-image-2.6-sunburst",
+                    "created_at": "2026-12-14T10:00:00+08:00",
+                    "prompt_file": "assets/prompts/hero.md",
+                    "prompt_sha256": hashlib.sha256(prompt_text.encode()).hexdigest(),
+                },
+            }],
+        }
+        (self.task / "asset-manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+        proc, data = self.run_check()
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertEqual(data["errors"], [])
+
+    def check_full_app(self, items, mutate=None):
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=items, mutate=mutate, scope="full-app")
+        return self.run_check("--skip-artifacts", stage="6")
+
+    @staticmethod
+    def full_app_validation():
+        return {
+            "medium": "html-prototype",
+            "core": ["P1", "X6"],
+            "representative": ["P1", "X6"],
+            "evidence": [
+                {"item": "P1", "kind": "action", "path": "evidence/p1-action.json",
+                 "build": "test-build-0001", "assertion": "#goal-sheet.open"},
+            ],
+        }
+
+    def add_second_rendered_page(self, data):
+        """加一个真正 rendered 的 P2：full-app 的「2 个代表页」必须是两个不同页面。"""
+        data["items"].append({
+            "id": "P2", "kind": "page", "title": "统计",
+            "prototype": "rendered", "screens": ["p2-stats"],
+            "scales_rendered": ["1.0"], "review": "reviewed",
+            "native": "done", "device": {"1.0": "pass"},
+            "evidence": [
+                {"kind": "render", "path": "evidence/p1-render.png"},
+                {"kind": "action", "path": "evidence/p1-action.json",
+                 "build": "test-build-0001", "assertion": "#goal-sheet.open"},
+                {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+            ],
+            "proof": ["render", "action", "device"],
+        })
+        dv = data["design_validation"]
+        dv["core"] = ["P1", "P2"]
+        dv["representative"] = ["P1", "P2"]
+
+    def test_full_app_all_deferred_native_is_rejected(self):
+        """整机重设计不能把所有关键页面都标 deferred-native 就算设计过。"""
+        def mutate(data):
+            p1 = data["items"][0]
+            p1["prototype"] = "deferred-native"
+            p1["screens"] = []
+            p1.pop("scales_rendered")
+            p1["evidence"] = [
+                {"kind": "render", "path": "evidence/p1-render.png"},
+                {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+            ]
+            p1["proof"] = ["render", "device"]
+            p1["defer"] = {
+                "pages": "今日、统计、环球、隐私授权",
+                "why": "时间不够，先做原生",
+                "alternative_evidence": "无",
+                "risk": "未评估",
+                "affects_design": True,
+            }
+
+        proc, data = self.check_full_app(self.legal_stage6_items(), mutate)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-fullapp-all-deferred", self.codes(data))
+
+    def test_full_app_all_deferred_with_only_dv_action_evidence_is_rejected(self):
+        """design_validation 里的旧 action 证据不能替已改标 deferred 的页面作证。"""
+        def mutate(data):
+            p1 = data["items"][0]
+            p1["prototype"] = "deferred-native"
+            p1["screens"] = []
+            p1.pop("scales_rendered")
+            p1["evidence"] = [
+                {"kind": "render", "path": "evidence/p1-render.png"},
+                {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+            ]
+            p1["proof"] = ["render", "device"]
+            p1["defer"] = {
+                "pages": "今日、统计、环球、隐私授权",
+                "why": "全部改原生",
+                "alternative_evidence": "历史交付记录",
+                "risk": "未重新验证",
+                "affects_design": False,
+            }
+            data["design_validation"] = self.full_app_validation()
+
+        proc, data = self.check_full_app(self.legal_stage6_items(), mutate)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-fullapp-all-deferred", self.codes(data))
+
+    def test_multi_page_all_deferred_with_only_dv_action_evidence_is_rejected(self):
+        """多页任务同样不能靠 design_validation 的旧 action 证据豁免 rendered 要求。"""
+        def mutate(data):
+            p1 = data["items"][0]
+            p1["prototype"] = "deferred-native"
+            p1["screens"] = []
+            p1.pop("scales_rendered")
+            p1["evidence"] = [
+                {"kind": "render", "path": "evidence/p1-render.png"},
+                {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+            ]
+            p1["proof"] = ["render", "device"]
+            p1["defer"] = {
+                "pages": "今日",
+                "why": "改原生",
+                "alternative_evidence": "历史交付记录",
+                "risk": "未重新验证",
+                "affects_design": False,
+            }
+            data["design_validation"] = self.full_app_validation()
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate,
+                            scope="multi-page")
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-multipage-no-validation", self.codes(data))
+
+    def _check_full_app_with_page(self, p3_evidence):
+        """在合法 full-app 基线上加一个原生 P3，并用它做第二个代表性页面。"""
+        def mutate(data):
+            data["items"][1]["defer"] = {
+                "pages": "激励视频不可用状态", "why": "广告 SDK 回调只能原生驱动",
+                "alternative_evidence": "原生假配额设备截图",
+                "risk": "HTML 无法复核该状态转场", "affects_design": False,
+            }
+            data["items"].append({
+                "id": "P3", "kind": "page", "title": "统计",
+                "prototype": "deferred-native", "screens": [],
+                "defer_reason": "统计页由原生实现，页面级交互在原生验证",
+                "native_verify": True, "native": "done", "device": {"1.0": "pass"},
+                "evidence": p3_evidence,
+                "defer": {"pages": "统计", "why": "原生驱动",
+                          "alternative_evidence": "原生运行截图与交互记录",
+                          "risk": "未做 HTML 交互", "affects_design": False},
+            })
+            data["design_validation"] = {
+                "medium": "mixed",
+                "core": ["P1", "P3"],
+                "representative": ["P1", "P3"],
+                "evidence": [{"item": "P3", "kind": "action",
+                              "path": "evidence/p1-action.json",
+                              "build": "test-build-0001",
+                              "assertion": "#goal-sheet.open"}],
+            }
+
+        self.write_brief(("P1", "X6", "P3"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate,
+                            scope="full-app")
+        return self.run_check("--skip-artifacts", stage="6")
+
+    def test_full_app_representative_page_needs_its_own_runtime_evidence(self):
+        """代表性页面只列 id、没有自己的 action/reach：dv 证据不能替它作证。"""
+        proc, data = self._check_full_app_with_page([
+            {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+        ])
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-design-validation-unbacked", self.codes(data))
+
+    def test_full_app_representative_page_with_own_action_evidence_passes(self):
+        """正例：代表性原生页自己带 action 证据，可以过（不强制补 HTML 原型）。"""
+        proc, data = self._check_full_app_with_page([
+            {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+            {"kind": "action", "path": "evidence/p1-action.json",
+             "build": "test-build-0001", "assertion": "#goal-sheet.open"},
+        ])
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertEqual(data["errors"], [])
+
+    def test_full_app_without_any_rendered_prototype_is_rejected(self):
+        """声明 html-prototype 路线却没有任何 rendered 项：代表性设计验证缺失。"""
+        def mutate(data):
+            p1 = data["items"][0]
+            p1["prototype"] = "deferred-native"
+            p1["screens"] = []
+            p1.pop("scales_rendered")
+            p1["defer"] = {
+                "pages": "今日",
+                "why": "直接用原生运行验证",
+                "alternative_evidence": "真机 action 记录",
+                "risk": "结构与动效未在浏览器复核",
+                "affects_design": False,
+            }
+            data["design_validation"] = self.full_app_validation()
+
+        proc, data = self.check_full_app(self.legal_stage6_items(), mutate)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-fullapp-no-representative", self.codes(data))
+
+    def test_full_app_deferred_native_needs_structured_reason(self):
+        """多页/整机跳原型必须写具体页面、原因、替代验证、风险与是否影响设计判断。"""
+        proc, data = self.check_full_app(
+            self.legal_stage6_items(), mutate=None)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-defer-structure-missing", self.codes(data))
+
+    def test_full_app_valid_representative_validation_passes(self):
+        """正例：两个真实 rendered 页面 + 结构化 defer + 代表性验证记录，可以过。"""
+        def mutate(data):
+            x6 = data["items"][1]
+            x6["defer"] = {
+                "pages": "激励视频不可用状态",
+                "why": "广告 SDK 回调与假配额只能原生驱动",
+                "alternative_evidence": "原生假配额设备截图（X6@1.0）",
+                "risk": "HTML 无法复核该状态转场",
+                "affects_design": False,
+            }
+            data["design_validation"] = self.full_app_validation()
+            self.add_second_rendered_page(data)
+
+        self.write_brief(("P1", "P2", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate,
+                            scope="full-app")
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertEqual(data["errors"], [])
+
+    def test_rendered_prototype_static_only_cannot_claim_pass(self):
+        """原型只有静态截图却宣告 pass：拦下；同一记录保持 partial 只告警。"""
+        def drop_interaction(data):
+            p1 = data["items"][0]
+            p1["evidence"] = [
+                {"kind": "render", "path": "evidence/p1-render.png"},
+                {"kind": "device", "path": "evidence/p1-device.png", "scale": "1.0"},
+            ]
+            p1["proof"] = ["render", "device"]
+
+        def claim_pass(data):
+            drop_interaction(data)
+            data["conclusion"] = "pass"
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=drop_interaction)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertEqual(data["errors"], [])
+        self.assertIn("coverage-rendered-static-only", self.codes(data))
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=claim_pass)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-rendered-static-only", self.codes(data))
+
+    def test_review_bound_to_old_candidate_is_rejected(self):
+        """候选变化后旧 REVIEW 不能自动沿用：review.candidate 必须等于 build.id。"""
+        def mutate(data):
+            data["review"] = {"candidate": "old-build-0000", "record": "review.md"}
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        (self.task / "review.md").write_text("# REVIEW\n", encoding="utf-8")
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-review-candidate-stale", self.codes(data))
+
+    def test_evidence_from_old_candidate_is_rejected(self):
+        """旧候选的真机证据不能被新候选沿用：evidence.build 必须等于 build.id。"""
+        def mutate(data):
+            data["items"][0]["evidence"][0]["build"] = "old-build-0000"
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-evidence-candidate-stale", self.codes(data))
+
+    def test_stage6_brief_task_without_scope_is_rejected(self):
+        """有页面地图的交付任务必须显式声明 scope，不能由「做没做原型」反推深度。"""
+        def mutate(data):
+            data.pop("scope")
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-scope-missing", self.codes(data))
+
+    def test_stage2_brief_task_without_scope_is_rejected(self):
+        """阶段 2 就要定范围：缺省 scope 不能拖到阶段 6 才检查（否则先去做了原型）。"""
+        def mutate(data):
+            data.pop("scope")
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="2")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-scope-missing", self.codes(data))
+
+    def test_local_patch_scope_with_design_validation_is_a_conflict(self):
+        """声明 local-patch 却带代表性设计验证：范围与验证记录对不上，不能两者兼得。"""
+        def mutate(data):
+            data["design_validation"] = self.full_app_validation()
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate,
+                            scope="local-patch")
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-scope-conflict", self.codes(data))
+
+    def test_scope_downgrade_and_design_validation_deletion_is_still_a_conflict(self):
+        """合规全应用基线只改声明（降为 local-patch 并删 design_validation）仍被拦。
+
+        反例针对「联合改字段消除设计验证要求」：固定页面地图、候选、原型与真机证据，
+        只把 scope 降级并删掉 design_validation。适用性看已发生的多页原型，不看那个
+        可删除的字段；舞台仍是阶段 6 的合规基线，所以失败只来自这次声明改动。
+        """
+        def mutate(data):
+            data["items"][1]["defer"] = {
+                "pages": "激励视频不可用状态",
+                "why": "广告 SDK 回调与假配额只能原生驱动",
+                "alternative_evidence": "原生假配额设备截图（X6@1.0）",
+                "risk": "HTML 无法复核该状态转场",
+                "affects_design": False,
+            }
+            data["design_validation"] = self.full_app_validation()
+            self.add_second_rendered_page(data)
+            data["scope"] = "local-patch"
+            data.pop("design_validation", None)
+
+        self.write_brief(("P1", "P2", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate,
+                            scope="local-patch")
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertEqual([e["code"] for e in data["errors"]],
+                         ["coverage-scope-conflict"], data)
+
+    def test_native_first_exemption_needs_a_declared_scope(self):
+        """没声明 scope 的「全 deferred」不能换原生优先豁免：原型产物仍要求。"""
+        def mutate(data):
+            data.pop("scope")
+            for item in data["items"]:
+                item["prototype"] = "deferred-native"
+                item["screens"] = []
+                item.pop("scales_rendered", None)
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check(stage="2")
+        self.assertEqual(proc.returncode, 1)
+        codes = self.codes(data)
+        self.assertIn("missing-artifact", codes)
+        self.assertNotIn("native-first-artifacts-skipped", codes)
+
+    def test_deferred_native_needs_a_real_native_destination(self):
+        """deferred-native 却 native=not-applicable：只是把「跳过原型」换个写法。"""
+        def mutate(data):
+            x6 = data["items"][1]
+            x6["native"] = "not-applicable"
+            x6["device"] = {}
+            x6["evidence"] = []
+            x6["notes"] = "状态不需要原生"
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-defer-native-contradiction", self.codes(data))
+
+    def test_pass_claim_requires_each_page_to_have_a_validation_path(self):
+        """页面项只有静态 render、没有运行证据时，conclusion=pass 不能靠声明收口。
+
+        页面项带 render 证据是真实场景（不是空 evidence），它也验证页面验收路径判断
+        没有被证据循环里的 `kind` 重绑遮蔽。
+        """
+        items = self.legal_stage6_items()
+        p1 = items[0]
+        p1["prototype"] = "not-applicable"
+        p1["screens"] = []
+        p1.pop("scales_rendered")
+        p1.pop("proof")
+        p1["review"] = "not-applicable"
+        p1["native"] = "not-applicable"
+        p1["device"] = {}
+        p1["evidence"] = [{"kind": "render", "path": "evidence/p1-render.png"}]
+        p1["notes"] = "视为本版不涉及的页面，只留一张静态图"
+
+        def mutate(data):
+            data["conclusion"] = "pass"
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=items, mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-conclusion-unsupported", self.codes(data))
+        self.assertIn("P1", self.message(data, "coverage-conclusion-unsupported"))
+        self.assertIn("验收路径", self.message(data, "coverage-conclusion-unsupported"))
+
+    def test_declaration_only_scope_downgrade_cannot_claim_pass(self):
+        """只改声明（scope=local-patch、全 deferred、native=N/A、清空证据）不能 PASS。"""
+        items = []
+        for pid in ("P1", "P2"):
+            items.append({
+                "id": pid, "kind": "page", "title": pid,
+                "prototype": "deferred-native", "screens": [],
+                "review": "not-applicable", "scales_rendered": [],
+                "native": "not-applicable", "device": {}, "evidence": [],
+                "notes": "声明为局部修改，直接改原生",
+                "defer_reason": "直接改原生", "native_verify": True,
+            })
+
+        def mutate(data):
+            data["conclusion"] = "pass"
+
+        self.write_brief(("P1", "P2"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=items, mutate=mutate, scope="local-patch")
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        codes = self.codes(data)
+        self.assertIn("coverage-defer-native-contradiction", codes)
+        self.assertIn("coverage-conclusion-unsupported", codes)
+
+    def test_honest_local_patch_can_still_close_pass_with_device_evidence(self):
+        """真做了原生落地且有真机证据的局部修改仍可 PASS：修复不拦合法小任务。"""
+        items = [{
+            "id": "P1", "kind": "page", "title": "今日",
+            "prototype": "deferred-native", "screens": [],
+            "review": "not-applicable", "native": "done", "device": {"1.0": "pass"},
+            "evidence": [{"kind": "device", "path": "evidence/p1-device.png",
+                          "scale": "1.0"}],
+            "proof": ["device"],
+            "notes": "只改既有组件 token，未新建原型；真机截图比对",
+            "defer_reason": "复用已验证设计，直接改原生 token",
+            "native_verify": True,
+        }]
+
+        def mutate(data):
+            data["conclusion"] = "pass"
+
+        self.write_brief(("P1",))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=items, mutate=mutate, scope="local-patch")
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(data["errors"], [])
+        self.assertEqual(proc.returncode, 0)
+
+    def test_representative_duplicate_ids_is_rejected(self):
+        """代表性按唯一页面计：同一页列两次不能凑够两个代表页。"""
+        def mutate(data):
+            dv = self.full_app_validation()
+            dv["core"] = ["P1"]
+            dv["representative"] = ["P1", "P1"]
+            data["design_validation"] = dv
+            data["items"][1]["defer"] = {
+                "pages": "激励视频不可用状态", "why": "广告 SDK 回调只能原生驱动",
+                "alternative_evidence": "原生假配额截图",
+                "risk": "HTML 无法复核转场", "affects_design": False,
+            }
+
+        proc, data = self.check_full_app(self.legal_stage6_items(), mutate)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-design-validation-invalid", self.codes(data))
+
+    def test_full_app_core_pages_must_be_declared(self):
+        """full-app 必须声明本次必验核心页：不写 core 就是没交代核心范围。"""
+        def mutate(data):
+            dv = self.full_app_validation()
+            dv.pop("core")
+            data["design_validation"] = dv
+            data["items"][1]["defer"] = {
+                "pages": "激励视频不可用状态", "why": "广告 SDK 回调只能原生驱动",
+                "alternative_evidence": "原生假配额截图",
+                "risk": "HTML 无法复核转场", "affects_design": False,
+            }
+            self.add_second_rendered_page(data)
+            data["design_validation"].pop("core")
+
+        self.write_brief(("P1", "P2", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate,
+                            scope="full-app")
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-design-validation-core-missing", self.codes(data))
+
+    def test_full_app_core_page_missing_from_representative_is_rejected(self):
+        """核心页没进 representative：代表页数量看起来够，也不能漏掉必验核心页。"""
+        def mutate(data):
+            dv = self.full_app_validation()
+            data["design_validation"] = dv
+            data["items"][1]["defer"] = {
+                "pages": "激励视频不可用状态", "why": "广告 SDK 回调只能原生驱动",
+                "alternative_evidence": "原生假配额截图",
+                "risk": "HTML 无法复核转场", "affects_design": False,
+            }
+            self.add_second_rendered_page(data)
+            data["design_validation"]["core"] = ["P1", "P2", "X6"]
+            data["design_validation"]["representative"] = ["P1", "P2"]
+
+        self.write_brief(("P1", "P2", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate,
+                            scope="full-app")
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-design-validation-core-uncovered", self.codes(data))
+
+    def test_action_evidence_must_be_a_runtime_record(self):
+        """把截图标成 action 不算交互证据：记录里没有可校验的成功断言。"""
+        def mutate(data):
+            data["items"][0]["evidence"][1] = {
+                "kind": "action", "path": "evidence/p1-render.png"}
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-evidence-kind-unproven", self.codes(data))
+
+    def test_failed_interaction_record_is_rejected(self):
+        """交互记录里 ok=false：失败交互即使文件名像记录也算不了 action。"""
+        def mutate(data):
+            path = self.task / "evidence" / "p1-failed.json"
+            path.write_text(json.dumps({
+                "allPass": False,
+                "reports": [{"pass": False, "interactions": [{
+                    "click": "#goal", "expect": "#goal-sheet.open",
+                    "ok": False, "change": "none", "newErrors": 1}]}],
+            }, ensure_ascii=False), encoding="utf-8")
+            data["items"][0]["evidence"][1] = {
+                "kind": "action", "path": "evidence/p1-failed.json"}
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-evidence-kind-unproven", self.codes(data))
+
+    def test_reach_evidence_needs_a_reach_assertion(self):
+        """只有点击断言的记录不能充当 reach：可达性要自己的断言与结果。"""
+        def mutate(data):
+            data["items"][0]["evidence"][1] = {
+                "kind": "reach", "path": "evidence/p1-action.json"}
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-evidence-kind-unproven", self.codes(data))
+
+    def test_evidence_assertion_must_be_locatable_in_the_record(self):
+        """证据声明了断言目标，就要在记录里找得到；指向别处的断言不算这一页的证明。"""
+        def mutate(data):
+            data["items"][0]["evidence"][1] = {
+                "kind": "action", "path": "evidence/p1-action.json",
+                "assertion": "#another-page"}
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-evidence-kind-unproven", self.codes(data))
+
+    def test_evidence_assertion_found_in_the_record_passes(self):
+        """正例：断言目标能在记录里定位时，证据成立。"""
+        def mutate(data):
+            data["items"][0]["evidence"][1] = {
+                "kind": "action", "path": "evidence/p1-action.json",
+                "build": "test-build-0001", "assertion": "#goal-sheet.open"}
+
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertEqual(data["errors"], [])
+
+    def test_design_validation_action_evidence_must_be_real(self):
+        """design_validation 里的 action 证据同样要能解析出成功断言。"""
+        def mutate(data):
+            dv = self.full_app_validation()
+            dv["evidence"] = [{"item": "P1", "kind": "action",
+                               "path": "evidence/p1-render.png"}]
+            data["design_validation"] = dv
+            data["items"][1]["defer"] = {
+                "pages": "激励视频不可用状态", "why": "广告 SDK 回调只能原生驱动",
+                "alternative_evidence": "原生假配额截图",
+                "risk": "HTML 无法复核转场", "affects_design": False,
+            }
+            self.add_second_rendered_page(data)
+
+        self.write_brief(("P1", "P2", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+        self.write_coverage(items=self.legal_stage6_items(), mutate=mutate,
+                            scope="full-app")
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-design-validation-unproven", self.codes(data))
+
 
 class EvidenceIdentityTest(unittest.TestCase):
     """evidence_identity 的三条路径：真实文件、stat 失败、resolve 抛 RuntimeError。"""
@@ -1929,7 +2928,19 @@ class SkillCoverageExampleTest(unittest.TestCase):
                 for ev in item.get("evidence", []):
                     target = example_evidence_path(task, ev["path"])
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_bytes(PNG_1PX)
+                    if ev.get("kind") in ("action", "reach"):
+                        # 运行证据必须是真实成功的记录；示例里的路径也要写成合法形状，
+                        # 否则文档示例本身就在示范「拿截图当交互证据」。
+                        target.write_text(json.dumps({
+                            "allPass": True,
+                            "reports": [{"pass": True, "interactions": [{
+                                "click": "#goal", "expect": "#goal-sheet.open",
+                                "ok": True, "change": "appeared", "newErrors": 0}],
+                                "reach": [{"selector": "#goal", "ok": True,
+                                           "change": "reachable"}]}],
+                        }), encoding="utf-8")
+                    else:
+                        target.write_bytes(PNG_1PX)
             spec = importlib.util.spec_from_file_location("dw_check_deliverables", SCRIPT)
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)

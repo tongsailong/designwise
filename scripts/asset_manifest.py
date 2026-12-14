@@ -134,6 +134,12 @@ def load_generation_meta(path: str, file_str: str, file_path: Path) -> tuple[dic
         return {}, {}, f"meta is not valid JSON: {path} ({type(exc).__name__})"
     if not isinstance(meta, dict):
         return {}, {}, f"meta must be an object: {path}"
+    # 两阶段记录：只有 status=ok（或历史记录未写 status）才能登记为成功素材；
+    # requested/failed 说明请求未完成或已失败，不能把失败当生成来源。
+    status = meta.get("status")
+    if status not in (None, "ok"):
+        return meta, {}, (f"meta status={status!r}; 只有 status=ok 的真实生成记录"
+                          "才能登记为素材")
     bad = credential_paths(meta)
     if bad:
         return {}, {}, f"meta contains credential-like fields: {', '.join(bad)}"
@@ -241,7 +247,8 @@ def cmd_register(args: argparse.Namespace) -> int:
                         else req.get("compression")),
         "background": (args.background if args.background is not None
                        else req.get("background")),
-        "prompt_file": args.prompt_file,
+        "prompt_file": (args.prompt_file if args.prompt_file is not None
+                        else req.get("prompt_file")),
         "prompt_sha256": (args.prompt_sha256 if args.prompt_sha256 is not None
                           else req.get("prompt_sha256")),
         "ref": args.ref,
@@ -343,8 +350,18 @@ def cmd_verify(args: argparse.Namespace) -> int:
                 prov_issue(f"{label}: generated asset has no provenance.created_at")
             if not prov.get("prompt_file"):
                 prov_issue(f"{label}: generated asset has no provenance.prompt_file")
-            if prov.get("prompt_file") and not resolve(prov["prompt_file"], base).is_file():
-                prov_issue(f"{label}: prompt_file not found: {prov['prompt_file']}")
+            if prov.get("prompt_file"):
+                prompt_path = resolve(prov["prompt_file"], base)
+                if not prompt_path.is_file():
+                    prov_issue(f"{label}: prompt_file not found: {prov['prompt_file']}")
+                elif prov.get("prompt_sha256"):
+                    # prompt 指纹与落盘原文必须一致；不一致说明记录与证据脱节，按硬错误处理。
+                    actual_prompt_sha = sha256_file(prompt_path)
+                    if actual_prompt_sha != str(prov["prompt_sha256"]).lower():
+                        errors.append(
+                            f"{label}: prompt_sha256 mismatch (manifest "
+                            f"{str(prov['prompt_sha256'])[:12]}… actual "
+                            f"{actual_prompt_sha[:12]}…)")
         if prov.get("output_format") and actual_meta.get("format") \
                 and prov["output_format"] != actual_meta["format"]:
             errors.append(f"{label}: provenance.output_format {prov['output_format']} "

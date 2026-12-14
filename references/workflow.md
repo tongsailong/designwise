@@ -70,7 +70,7 @@ design-demos/<task>/
 ├── design-brief.md                  # 产品理解、P*/S*/X* 地图与出处、目标映射、约束、假设
 ├── coverage.json                    # 覆盖与验证单一事实源（schema: designwise-coverage/v1）
 ├── concept-prompts.md               # 方向卡 + 共用块 + 方向块（逐字一致可校验）
-├── concept-index.json               # id / 文件 / sha256 / 模型 / 尺寸 / 时间 / 来源
+├── concept-index.json               # id / 文件 / sha256 / prompt_file / prompt_sha256 / 落盘与生成时间 / 模型 / 尺寸
 ├── concepts/
 │   ├── A.png / B.png / C.png        # 按实际方向数
 │   ├── merged.png                   # 可选：融合改变结构时的真实整合图

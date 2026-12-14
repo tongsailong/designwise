@@ -194,7 +194,7 @@ python3 scripts/asset_manifest.py verify --manifest asset-manifest.json
 python3 scripts/asset_manifest.py verify --manifest asset-manifest.json --strict-provenance
 ```
 
-重新登记同一 `id` 时，未显式传参的 `crop`、`visual_identity`、变体 `theme`/`crop`、`prompt_file` 沿用旧值（不会被静默清空）；要清除必须显式给出空值/改写清单。
+重新登记同一 `id` 时，未显式传参的 `crop`、`visual_identity`、变体 `theme`/`crop`、`prompt_file` 沿用旧值（不会被静默清空）；要清除必须显式给出空值/改写清单。**`--meta` 若来自 `zcode_image.py --meta-out`，`request.prompt_file` 会自动带入 `provenance.prompt_file`；只有 `status: ok`（或旧记录未写 status）才能登记，`requested`/`failed` 记录会被拒绝。**
 
 `sha256` 只证明「文件没变」，**不证明许可正确、视觉正确或裁切正确**；这三件事分别记录。生成物缺 `provenance.model`/`created_at` 默认告警，`--strict-provenance` 下阻断；`output_format` 与实际文件格式不一致、manifest 中出现 `api_key`/`token`/`password` 等字段直接阻断。
 

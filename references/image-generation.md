@@ -404,6 +404,7 @@ python3 scripts/edit_quality.py --before old.webp --after new.webp \
    ```bash
    # 正式素材默认：Sunburst / high / high
    python3 scripts/zcode_image.py --prompt "<中文提示词>" --out assets/images/xxx.webp \
+     --prompt-out assets/prompts/xxx.md \
      --profile final --size 1024x1536 --fit cover \
      --output-format webp --compression 82 \
      --meta-out assets/images/xxx.meta.json
@@ -413,7 +414,15 @@ python3 scripts/edit_quality.py --before old.webp --after new.webp \
    `--ref <真实参考图>`，走 `/images/edits`；**两张及以上参考图必须逐张加 `--ref-intent`**
    （保留/借鉴/禁止/约束）。只改既有图的局部时，先做透明蒙版再 `--markup <png>`，不改走重生成。
    需要精确像素/格式时不要省略 `--size` 与 `--output-format`，两者都由本地 Pillow 回读校验。
-6. **验收**：尺寸/比例、中文准确性、关键信息在安全区、设计史细节真实、无伪控件/伪 chrome、与选定方向一致；同时核对 `--meta-out` 的 model/profile/complexity/quality 与最终文件格式是否一致。**逐项核对 prompt 里的封闭事实清单**：城市/地名、数字、名称、状态、控件、品牌元素都必须在清单内；出现清单外实体（错城市、报纸报头、真实 OS chrome、假按钮）即不通过，重生成或裁掉，不带着编造事实进原型。
+   **不传 `--prompt-out`/`--meta-out` 时按 `<out>` 同名（`.prompt.txt`/`.meta.json`）自动落盘，路径不可写则请求不发出**：忘记传参不会再产生无记录生成。
+   **`--prompt-out` 在发请求前写 prompt 原文**；`--meta-out` 先写 `status: "requested"`
+   （含 `request_id`、`prompt_sha256`、`requested_at`、`request.prompt_file`），完成后改写
+   `status: "ok"` 或 `"failed"`。请求失败/超时/空结果时记录保持 `failed` 并写 `error`，
+   **不得把失败记录改写成成功，也不得事后补写 prompt 时间**。
+   `concept-index.json` 的**每个方向（`single` 也算）**都要用 `meta_file` 回指这条记录，
+   且 `request.prompt_sha256` / `request.model` 与方向声明一致、`assets[].sha256` 含本图，
+   否则 `concept-generation-unbound`；声明 `comparison: ab` 时另需 ≥2 个独立 `request_id`。
+6. **验收**：尺寸/比例、中文准确性、关键信息在安全区、设计史细节真实、无伪控件/伪 chrome、与选定方向一致；同时核对 `--meta-out` 的 model/profile/complexity/quality 与最终文件格式是否一致，`status` 必须是 `ok`。**逐项核对 prompt 里的封闭事实清单**：城市/地名、数字、名称、状态、控件、品牌元素都必须在清单内；出现清单外实体（错城市、报纸报头、真实 OS chrome、假按钮）即不通过，重生成或裁掉，不带着编造事实进原型。
 7. **登记**：用 `asset_manifest.py register --meta <meta.json>` 写入 `asset-manifest.json`（模型、参数、尺寸、格式、prompt 指纹、参考图、sha256、消费者）。
 
 **失败不要「再试一次」碰运气**：先读错误，按 §9 失败树处理。
