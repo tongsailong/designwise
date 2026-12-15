@@ -4,6 +4,7 @@
 用临时生成的图片做 fixture，不依赖仓库里的真实成品图。
 缺少 Pillow 时跳过并说明原因，不伪造通过。
 """
+import hashlib
 import json
 import os
 import subprocess
@@ -155,44 +156,35 @@ class VisualIdentityTests(unittest.TestCase):
         r = run(["--image", self.a, "--image", self.b, "--skeleton-threshold", "0.5"])
         self.assertEqual(r.returncode, 2)
 
-    # ── 记录 / 账本 ───────────────────────────────────────────
-    def test_09_record_writes_facts_without_image_and_tight_perms(self):
+    # ── 单一账本边界（check-visual-identity 不再写第二本账）──────────
+    def test_09_retired_record_flag_is_rejected(self):
         with tempfile.TemporaryDirectory() as home:
             r = run(["--image", self.a, "--label", "P", "--record"],
                     env={"DESIGNWISE_HOME": home})
-            self.assertEqual(r.returncode, 0, r.stderr)
-            path = os.path.join(home, "identity-frames.jsonl")
-            self.assertTrue(os.path.isfile(path))
-            with open(path, encoding="utf-8") as f:
-                lines = [json.loads(x) for x in f if x.strip()]
-            self.assertEqual(len(lines), 1)
-            self.assertEqual(lines[0]["label"], "P")
-            self.assertIn("sha256", lines[0])
-            self.assertIn("recorded_at", lines[0])
-            # 只存事实与指纹，不存图片路径与像素
-            self.assertNotIn("pixels", lines[0])
-            self.assertNotIn("path", lines[0])
-            self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+            self.assertEqual(r.returncode, 2)
+            self.assertFalse(os.path.exists(os.path.join(home, "identity-frames.jsonl")))
 
-    def test_10_compare_ledger_reports_cross_entry_pairs(self):
+    def test_10_retired_compare_ledger_flag_is_rejected(self):
         with tempfile.TemporaryDirectory() as home:
-            self.assertEqual(run(["--image", self.a, "--label", "P", "--record"],
-                                 env={"DESIGNWISE_HOME": home}).returncode, 0)
             r = run(["--image", self.b, "--label", "Q", "--compare-ledger", "5"],
                     env={"DESIGNWISE_HOME": home})
-            self.assertEqual(r.returncode, 0, r.stderr)
-            payload = parse_json(r.stdout)
-            self.assertEqual(len(payload["ledger_pairs"]), 1)
-            self.assertEqual(payload["ledger_pairs"][0]["a"], "Q")
-            self.assertEqual(payload["ledger_pairs"][0]["b"], "P")
+            self.assertEqual(r.returncode, 2)
 
-    def test_11_empty_ledger_is_not_an_error(self):
+    def test_11_design_lint_ledger_handles_images(self):
+        lint = os.path.join(HERE, "design_lint.py")
         with tempfile.TemporaryDirectory() as home:
-            r = run(["--image", self.a, "--compare-ledger", "5"],
-                    env={"DESIGNWISE_HOME": home})
+            env = dict(os.environ, DESIGNWISE_HOME=home)
+            r = subprocess.run([sys.executable, lint, "ledger", "add", self.a,
+                                "--project", "probe"], capture_output=True, text=True, env=env)
             self.assertEqual(r.returncode, 0, r.stderr)
-            payload = parse_json(r.stdout)
-            self.assertEqual(payload["ledger_pairs"], [])
+            ledger = os.path.join(home, "ledger.jsonl")
+            self.assertTrue(os.path.isfile(ledger))
+            entries = [json.loads(x) for x in open(ledger, encoding="utf-8") if x.strip()]
+            self.assertEqual(entries[0]["kind"], "image")
+            self.assertEqual(entries[0]["sha256"], hashlib.sha256(open(self.a, "rb").read()).hexdigest())
+            check = subprocess.run([sys.executable, lint, "ledger", "check", self.b],
+                                   capture_output=True, text=True, env=env)
+            self.assertEqual(check.returncode, 0, check.stderr)
 
     # ── 边界 ─────────────────────────────────────────────────
     def test_12_missing_image_is_usage_error(self):

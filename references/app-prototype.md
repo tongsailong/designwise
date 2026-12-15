@@ -1,9 +1,24 @@
 # App 原型专属守则（iOS / Android）· 完整操作手册
 
+> 继承 huashu-design `references/app-prototype.md`（MIT，上游作者 alchaincyf）的「form first、App 范式、展示板、设备框、商店图」方法，并与 DesignWise 4.0 的覆盖矩阵、状态闭合、缩放矩阵、点击断言、原生交接合并；冲突以 `SKILL.md` 为准。
+
 > 从 SKILL.md 下沉的完整版：架构选型、取图渠道与代码、AppPhone JSX 骨架、ios_frame 三步用法、品位锚点全表。
 
 
 做 iOS/Android/移动 app 原型时（触发：「app 原型」「iOS mockup」「移动应用」「做个 app」），下面这些守则**覆盖**通用 placeholder 原则——app 原型是 demo 现场，静态摆拍和米白占位卡没有说服力。
+
+### 0.0 Form 先于屏幕（必先回答）
+
+动手排屏之前先回答 `references/workflow.md` 的 Form 五问，并把答案写进 `design-brief.md` 或原型 HTML 开头注释：
+
+1. **主屏形态**：首屏是哪种 App 范式？产品价值落在哪种数据/内容形状上？——从 `references/app-paradigms.md` 的 8 类范式与 45 个真实 App 范例里选型或有意偏离，不默认套「卡片列表＋底部 tab」。
+2. **签名处**：哪一处交互、数据或视觉让用户记住它？
+3. **数据的形状**：核心数字/列表/地图/时间/关系用什么形式承载，而不是拆成三张大数字卡？
+4. **颜色回答什么**：每个颜色语义上代表什么，来自品牌/题材/真实素材哪里？
+5. **嗓音**：App 对用户说话的语气是什么，文案与排版如何兑现？
+
+先有产品形态与任务，再决定屏幕数量、导航与设计系统；先画屏后补产品理由会导致模板感。正式排版前可先想 3 个单屏结构草图，确认内容塞得下。
+
 
 ### 0. 架构选型（必先决定）
 
@@ -23,7 +38,7 @@
 
 ### 1. 内容必需的图用真图，装饰不放
 
-**只有内容必需的图才主动取真实素材**；纯装饰图默认不加（`image-assets.md` §2 真图诚实性测试）。不要画 SVG、不要拿米白卡摆着、不要用 stock 氛围图凑数。常用渠道：
+**只有内容必需的图才主动取真实素材**；纯装饰图默认不加（`image-assets.md` §2 真图诚实性测试）。不要画 SVG、不要拿米白卡摆着、不要用 stock 氛围图凑数。能力分档、来源顺序与「图从哪来」见 `references/materials.md`：首选 DesignWise 真实图片网关 `scripts/zcode_image.py`（T1），无该能力时用 `scripts/fetch_images.py` 取开放许可真图（T0），程序化材质与数据即图像属 T0；缺能力不阻塞但必须在交付说明写明。常用渠道：
 
 | 场景 | 首选渠道 |
 |------|---------|
@@ -60,8 +75,8 @@ App 原型的**默认交付形态就一种，不要再问用户「要平铺还�
 | 维度 | 默认做法 |
 |------|---------|
 | **屏数** | 按覆盖矩阵决定：`coverage.json` 里每个 `rendered` 的 `P*`/`S*`/`X*` 都要有真实屏。整机/多页面重设计**不得先压成 4–6 个，再用「其余可通过 tab/导航到达」代替覆盖**；也不得把未渲染项写成已覆盖。屏数少（如 4–6 个）只在页面地图确实只有这么多，或其余已写 `deferred-native` + 理由 + 原生验证义务时成立。**局部迭代只要求本次受影响项真实渲染；未改动屏复用既有渲染与截图，不因本条重建。** |
-| **布局** | 多台独立设备框（iOS / Android 按目标平台，用 `assets/` 现成组件）横向 `flexWrap` 并排，每台上方一行 italic 小字标签说明这是哪个界面 |
-| **每台交互** | 每台都是独立的迷你状态机：tab bar 可切、界面内按钮/卡片/开关可点、能弹 modal——不是静态摆拍 |
+| **布局** | 多屏用 `assets/showboard.jsx` 展示板：`hero`（主屏放大）/ `flow`（任务流程）/ `closeup`（局部细节）三选一，不要五六台手机等距排一排显得无聊；每屏用 `assets/ios_frame.jsx` / `assets/android_frame.jsx` 独立设备框（按目标平台），上方一行小字标签说明这是哪个界面 |
+| **每台交互** | 每台都是独立的迷你状态机：tab bar 可切、界面内按钮/卡片/开关可点、能弹 modal——不是静态摆拍；点击与可达断言用 `check-ui.mjs` |
 
 **平铺只是展示方式，不是覆盖口径**：哪些页面/弹层/全局状态被真实渲染，以 `prototype-notes.md` 与 `coverage.json` 为准（`SKILL.md` §2.2 阶段 2、§6.3）。
 
@@ -186,6 +201,12 @@ node scripts/check-ui.mjs --url "file://$PWD/prototype/index.html" \
 
 
 ---
+
+### 5.1 打磨、离线与商店图
+
+- 逐屏原尺寸截图与空白/文字框检测：`python3 "$HD/scripts/polish.py" shot <页面.html> --mobile`（写入 `polish/<stem>/round-N/` 与 `polish-log.md`），配合 `design_lint.py check` 与 `polish-loop.md`。
+- 交付前自包含检查：`python3 "$HD/scripts/offline.py" <页面.html> --out <自包含.html>`（JSX 经 check-ui `--babel-compile` 编译、外部脚本/字体/图片内联、对比原始与离线截图；只适用于需要离线交付的单文件）。
+- App Store 商店截图：界面定稿后走 `references/appstore.md`（`appstore_shots.py` 研究竞品、`assets/appstore/template.html` 起手、`appstore_render.py` 出 1320×2868 图与 `search-preview.jpg`/`sheet.jpg`）；只放真实 UI 与可查证信息，概念稿须注明。
 
 ## 6. 失败处理
 

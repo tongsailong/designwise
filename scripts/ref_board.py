@@ -11,6 +11,7 @@
 用法：
   python3 scripts/ref_board.py --out ./ref-board --url https://example.com --image ./ref.jpg
   python3 scripts/ref_board.py --out ./ref-board --image ./a.png --image ./b.png --title "登录页参考"
+  python3 scripts/ref_board.py <网址或图片> [...] --out refs/board.jpg [--full]   # 上游兼容：逐张 board-1.jpg… + 总板
 
 退出码：0 成功；1 部分来源失败（已成功的仍出板）；2 用法/环境错误（如缺 Chrome 或 node）。
 """
@@ -25,6 +26,7 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 try:  # Pillow 可选：只用于 board.jpg 与空白检测
     from PIL import Image, ImageStat
@@ -354,11 +356,69 @@ def _blank_fields(path: str) -> dict:
     return {"blank": info.get("blank"), "blank_reason": info.get("reason")}
 
 
+def upstream_board(args) -> int:
+    """上游兼容：board-1.jpg… 逐张 + board.jpg 总板，供 ref_card.py compare 使用。"""
+    out = Path(args.out)
+    if out.suffix.lower() not in (".jpg", ".jpeg", ".png"):
+        out = out / "board.jpg"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    entries, errors, failed = [], [], []
+    chrome = find_chrome(args.chrome)
+    for i, src in enumerate(args.sources, 1):
+        one = out.with_name(f"{out.stem}-{i}.jpg")
+        try:
+            p = Path(src)
+            if p.exists() and p.is_file():
+                if Image is None:
+                    shutil.copyfile(p, one)
+                else:
+                    with Image.open(p) as im:
+                        im.convert("RGB").save(one, "JPEG", quality=86)
+                blank = detect_blank(one).get("blank")
+                if blank:
+                    failed.append(src)
+                    print("✗", src, "：图片几乎是一片纯色")
+                    continue
+            else:
+                if not chrome:
+                    raise RefBoardError("找不到 Chrome/Chromium，无法给网址截图")
+                shot_png = out.with_name(f"{out.stem}-{i}.png")
+                info = capture_url(src, str(shot_png), chrome, 1440, 900, args.full)
+                if Image is None:
+                    shutil.copyfile(shot_png, one)
+                else:
+                    with Image.open(shot_png) as im:
+                        im.convert("RGB").save(one, "JPEG", quality=82)
+                blank = detect_blank(one).get("blank")
+                if blank:
+                    failed.append(src)
+                    print("✗", src, "：截图几乎是一片纯色（WebGL/3D 站点或懒加载），等于没看到")
+                    continue
+            entries.append({"kind": "image", "source": src, "label": src,
+                            "shot": str(one), "rel_shot": one.name, "title": "", "blockers": []})
+            print("✓", one, "←", src)
+        except Exception as exc:
+            failed.append(src)
+            errors.append(f"{src}：{exc}")
+            print("✗", src, "：", str(exc).splitlines()[0])
+    if not entries:
+        if out.exists():
+            out.unlink()
+        return 1
+    sheet = compose_sheet(entries, str(out))
+    if sheet.get("ok"):
+        print("参考板 →", out)
+    else:
+        print("参考板拼图失败：", sheet.get("reason"))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="采集真实参考像素并生成看板（chrome 通路复用 check-ui.mjs）",
     )
-    parser.add_argument("--out", required=True, help="输出目录（会写入 shots/、board.html）")
+    parser.add_argument("sources", nargs="*", help="网址或本地图片（上游兼容入口，配 --out refs/board.jpg）")
+    parser.add_argument("--out", required=True, help="输出目录（会写入 shots/、board.html），或上游兼容的 board.jpg 路径")
     parser.add_argument("--url", dest="urls", action="append", default=[], help="参考网址，可多次")
     parser.add_argument("--image", dest="images", action="append", default=[], help="本地参考图，可多次")
     parser.add_argument("--label", dest="labels", action="append", default=[],
@@ -372,8 +432,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-capture", action="store_true", help="只用现有本地图，不启动浏览器")
     args = parser.parse_args(argv)
 
+    if args.sources:
+        return upstream_board(args)
+
     if not args.urls and not args.images:
-        parser.error("至少要给一个 --url 或 --image")
+        parser.error("至少要给一个 --url 或 --image 或位置参数来源")
     if args.labels and args.images and not args.urls:
         parser.error("--label 只对应 --url；本地图用文件名作标签")
 

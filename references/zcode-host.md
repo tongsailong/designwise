@@ -49,7 +49,7 @@ python3 scripts/zcode_image.py --prompt "<中文提示词>" --out out.webp \
 | 能力 | 核验命令 | 失败时 |
 |---|---|---|
 | 真实生图 | `python3 scripts/zcode_image.py --health`，再真实出一张 | 报告限制并暂停生图，不换链路冒充 |
-| 概念差异实测 | `python3 scripts/direction_divergence.py --help`（需 Pillow） | 缺 Pillow → 报告；改用人工并排比对并标注"未实测" |
+| 方向/页面差异实测 | `python3 scripts/design_lint.py compare --ignore-layout a.html b.html c.html`（需 Pillow；浏览器经 check-ui） | 缺 Pillow/Node/Chrome → 报告；改用人工并排比对并标注"未实测" |
 | 原生只读复核（可选） | 派 ZCode 内置子 Agent，确认其不修改文件 | 不可用 → 主 Agent 自评并说明"未经独立复核" |
 | HTML 渲染 | `node scripts/check-ui.mjs --url file:///path/index.html`（本机 Chrome/Chromium + Node ≥22；`--click/--expect` 交互断言） | 用可用的浏览器路径，或报告渲染缺口 |
 | 图片处理 | `python3 -c "import PIL; print(PIL.__version__)"` | 用 `scripts/` 里不依赖 Pillow 的路径，或报告缺口 |

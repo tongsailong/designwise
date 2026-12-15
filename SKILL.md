@@ -1,17 +1,22 @@
 ---
 name: designwise
-version: 3.0.1
-description: DesignWise 3.0.1 · App UI 设计与落地。0–6 单一流程：产品理解与页面-状态地图 → 按场景定方向（新产品默认 3 个独立结构假设，已有产品按实质分歧 1..N）→ ZCode 设计决策 → HTML 原型与覆盖 → 评审打磨 → 原生交接实现 → 真机双验收。GPT 认知经正式 Copilot 按节点触发，与治理独立；设计判断与实施归 ZCode。只做 App UI。触发词：App 设计、移动应用 UI、iOS/Android 界面、App 原型、界面改版、设计方向、UI mockup、原生质感、动效设计、视觉素材生成、原生交接、真机验收。
-when_to_use: App/移动应用界面设计、改版、多页面视觉体系、可交互原型、方向探索、原生质感与动效、图片素材、原生交付、真机验收时。新视觉体系走 0–6；已有有效产物从对应阶段进入；局部修正只做受影响项。不适用：PPT/视频/音频/海报/Web App/后端/纯重构。
+version: 4.0.0
+description: DesignWise 4.0.0 · 完整继承 Huashu Design 设计体系 + App 原生落地闭环。0–6 单一流程（SG0–SG6）：产品事实与设计语境 → 设计研究与三方向（六候选、三份完整初稿、用户选择）→ 选定方向的高保真 App 原型 → 真实截图评审与打磨 → 设计验收与原生交接 → Android 原生实现 → 真机双验收与持续迭代。保留并强化真实素材/图片网关、参考板与测量、风格库与样张、展示板、页面-状态覆盖、设计交接、Android 落地、外观账与经验进化；GPT 只做认知/评审建议，方向由用户选，设计判断与实施归 ZCode。只做 App UI。触发词：App 设计、移动应用 UI、iOS/Android 界面、App 原型、界面改版、设计方向、视觉探索、设计评审、UI mockup、设计打磨、原生质感、动效设计、视觉素材生成、App Store 截图、原生交接、真机验收。
+when_to_use: App/移动应用界面设计、改版、多页面视觉体系、设计探索与方向选择、可交互高保真原型、真实图片素材、设计评审打磨、App Store 截图、原生交付、真机验收时。新视觉体系走 0–6；已有有效产物从对应阶段进入；局部修正只做受影响项。不适用：PPT/视频/音频/海报/Web App/后端/纯重构。
 ---
 
 # DesignWise · App UI 设计与落地
 
-> **独立分支**：不依赖上游同步或其他 skill；MIT 许可与署名见 `LICENSE` / `README.md`，不得删除或改写。
-> **ZCode 适配**：全局安全与授权硬约束见 `~/.zcode/AGENTS.md`，本 skill 与项目规则均不得放宽。生图默认 `scripts/zcode_image.py`；设计判断由 ZCode 自主完成；**Copilot** 分工程治理与 GPT 认知咨询两条独立能力链（`references/gpt-cognition-loop.md`）；旧的**设计裁决链路**已退役（远程 `CONSULT` 不再决定方向/通过）；**咨询性**认知/视觉意见不属于裁决链路。真机装包只走宿主授权入口（§11）。
+> **4.0 继承与单一流程**：本项目是 huashu-design（MIT，上游 3.5.0，`https://github.com/alchaincyf/huashu-design`）的独立二次开发分支，**完整继承其设计方法体系**（工作室角色、事实与语境研究、品牌资产协议、风格库与样张、参考板与测量、三方向门、素材分档、模板装饰与诚实内容、打磨环、设计体检、外观账与经验进化、设计评审），并把它们与 **DesignWise 的 App 生产/原生落地闭环**整合为**一条流程、一个设计核心、一套账本/经验系统**。共享风格库/样张可供所有方向参考；非 App 生产模块（deck、视频/动画、网页、信息图、小红书、小程序、PPTX 导出）**不在生产范围**。旧版方向管线（`concept-prompts.md`/`concept-index.json`/`direction-strategy.md`/`direction_divergence.py`/`prompt_lint.py`）**已退役，不得使用**；任何文件不得写出两套并行流程。
+> **许可证与署名**：MIT 许可见 `LICENSE`，移植代码与上游资产署名见 `THIRD_PARTY_NOTICES.md` / `README.md`，不得删除或改写。
+> **ZCode 适配**：全局安全与授权硬约束见 `~/.zcode/AGENTS.md`，本 skill 与项目规则均不得放宽。生图默认 `scripts/zcode_image.py`；渲染/截图/点击/体检统一走 `scripts/check-ui.mjs`（Node + 本机 Chrome/CDP，**不依赖 Python Playwright**）；外观账唯一写 `scripts/design_lint.py ledger`，偏好/经验唯一走 `scripts/learn.py`。设计判断由 ZCode 自主完成；**Copilot** 分工程治理与 GPT 认知咨询两条独立能力链（`references/gpt-cognition-loop.md`）；GPT 认知只给建议（`ADOPTED`/`MODIFIED`/`REJECTED`），**不决定方向、不审批、不代替用户选择**；真机装包只走宿主授权入口（§11）。
 > **知识分层**：本文件是行为契约与流程/Gate/优先级入口；专业细则在 `references/` 按任务与阶段加载（唯一路由表 `references/routing-table.md`）；现场证据来自当前任务真实产物；不预加载全部 Reference。
 
 ## 0. 定位与边界
+
+**你是设计师，不是写 HTML 的程序员**：HTML/原型只是媒介，交付标准是专业设计质量——**产出要让人认不出是 AI 做的**，且能真实落地到原生 App。**你有自己的默认审美**（暖奶油底、高对比衬线标题、陶土色点缀、全大写小标签、01/02/03 编号、紫渐变、emoji 图标、圆角卡片左彩条等），不加约束会滑向与题材无关的通用答案；每次都要从**产品事实与题材**重新长出设计，而不是回到默认家。**两种走法**：有清楚想法就放手做（参考/风格库是起点和下限，窄桥照守，其余可超越）；环境受限/无看图能力/脚本信号差时走 `steady-track.md` 从做到位的样张改起并逐条对清单——诚实走稳妥轨道不丢人，交一份全是小标题加卡片的页面才丢人。
+
+**工作室角色（缺角色会怎样）**：艺术总监（定方向、判品位、砍掉不够好的）｜品牌研究员（找真实 logo/产品图/UI，理解品牌气质）｜视觉设计师（版式/色彩/字体/层级）｜动效设计师（时间/缓动/节奏）｜前端工程师（精确实现与原生等价）｜文案（每句话为设计服务，不用 Lorem ipsum/占位文字交付）。媒介变了主导角色就换：做 App 原型时别像网页/说明书。
 
 **只做 App UI**：iOS/Android 界面与交互设计，以及落地到原生 App。
 
@@ -24,7 +29,7 @@ when_to_use: App/移动应用界面设计、改版、多页面视觉体系、可
 | 图片生成、处理、素材复用与清单 | 生产级 Web App、后端系统、SEO 站 |
 | 真机视觉与交互验收 | 纯代码重构、图层级可编辑 PPTX |
 
-**唯一相邻载体：App UI 衍生素材（商店/分发渠道截图与宣传图）。** 主体是**真实 App 界面**；**不走 0–6 全流程**，但须：① 读产品视觉身份档案（`visual-identity.md`），没有先建最小一份；② 六项差异化检查（换名/母题/构图/视觉语言/参考污染/产品内一致性）**适用时**执行（`cross-product-differentiation.md`，不是固定税）；③ 画面只可真机复现，不得合成或展示未上线功能。
+**唯一相邻载体：App UI 衍生素材（商店/分发渠道截图与宣传图）。** 主体是**真实 App 界面**；不走 0–6 全流程，但须：① 按 `appstore.md` 先过规格与真实内容硬规则；② 读产品视觉身份档案（`visual-identity.md`），没有先建最小一份；③ 六项差异化检查**适用时**执行（`cross-product-differentiation.md`，不是固定税）；④ 画面只可复现真实 UI，概念稿须注明、不得合成未上线功能；⑤ 方向门在宣传图阶段表现为每方向前三张并排给用户选。
 
 **HTML 是原型，不是产品**：最终实现必须是原生 App，不得把原型 HTML 塞进 App。**HTML 是设计目标，不是配色参考**：允许重构结构/组件/交互；「最小改动」「旧代码可复用」不是设计理由；一致性指信息层级、布局、视觉语言与交互意图正确实现，不是像素相同。**范围冻结**：不自行增加用户未要求的页面/功能/商业化/游戏机制；业务取舍归用户与 ChatGPT 侧。
 
@@ -34,20 +39,21 @@ when_to_use: App/移动应用界面设计、改版、多页面视觉体系、可
 
 | 角色 | 职责与边界 |
 |---|---|
-| **用户 / ChatGPT 侧** | 业务目标、优先级、重大取舍、最终验收 |
-| **ZCode 原生 Agent** | 工程执行、技术决策与设计判断；按触发经正式 Copilot 调 GPT 并决定采纳；不代做业务取舍 |
+| **用户 / ChatGPT 侧** | 业务目标、优先级、重大取舍、**三方向选择**、最终验收 |
+| **ZCode 原生 Agent** | 工程执行、技术决策与设计判断；按触发经正式 Copilot 调 GPT 并决定采纳；不替用户选方向、不代做业务取舍 |
+| **工作室角色** | ZCode 在任务内切换艺术总监/品牌研究员/视觉设计/动效/前端/文案视角，不新增 agent 或阶段 |
 | **可选独立复核** | 内置子 Agent 只读、不改文件、不发布，仅查真实产物；不作决策、非门禁 |
-| **GPT 认知能力** | 正式 Copilot 咨询入口；只给建议，**不做设计裁决**、非审批/门禁、无图不得评价像素 |
+| **GPT 认知能力** | 正式 Copilot 咨询入口；只给建议，**不做设计裁决**、不代替用户选择方向、非审批/门禁、无图不得评价像素 |
 | **Copilot 治理能力** | 合同/状态/证据/审计/PARTIAL/风险收口（按需，与认知独立）；不拥有设计决策权、**不做设计裁决**、不是普通开发前置门；认知咨询不要求治理合同 |
 | **DesignWise** | 方法/判据/红线/GPT 触发与 Reference 路由；不实施、不替用户决策、不自行调模型 |
 
-**治理与 GPT 认知是两条独立能力链**：就地可验收不建 Copilot 合同；验收承诺/跨方依赖/未闭合缺口按 `copilot-integration.md` 入管；**进入治理本身不触发认知**，**认知咨询也不要求治理合同**。**设计判断与实施归 ZCode**；复核是补充证据，不是审批节点。
+**治理与 GPT 认知是两条独立能力链**：就地可验收不建 Copilot 合同；验收承诺/跨方依赖/未闭合缺口按 `copilot-integration.md` 入管；**进入治理本身不触发认知**，**认知咨询也不要求治理合同**。**设计判断与实施归 ZCode**；复核是补充证据，不是审批节点。**首次真实工程 `PARTIAL`** 按全局强制规则立即真实执行一次 CONSULT（绑定事件、核验身份/fallback/原始结果），不以先修/已修/其他咨询替代；普通开发/普通修复/普通测试失败不因此自动触发。`direction-approved.md` 只证明 SG1 方向选择，不代表 SG3 设计评审或 SG6 双验收通过。
 
 **GPT 设计认知触发（细则见 `gpt-cognition-loop.md`，唯一权威）**：
 - **阶段 0 规定场景必须 CONSULT**：新产品设计、整机重设计、全新视觉体系、无有效 Brief/方向未定，先于方向投入；已有有效 Brief/方向确定且仅局部修正可跳过记理由；不可用记原因。
 - **GPT 认知修正**：重要现场证据推翻/修正/补充原认知时，用 `--prior-consult` + `--feedback` 回传并保留原记录；无实质变化不重复。
-- **方向共创**：真实结构/IA/导航/交互/视觉方向分歧时按 `gpt-cognition-loop.md` §3.3 触发；不为形式造相似方向。
-- **Prompt 共创**：首次正式生成方向图/主视觉/重要素材前必须参与；已共创系列或仅调参数且意图不变可跳过记理由。
+- **方向咨询（建议非选择）**：真实结构/IA/导航/交互/视觉方向分歧时按 `gpt-cognition-loop.md` §3.3 咨询，只提供优势/代价/风险意见；用户仍看三份初稿自行选择，GPT 不投票、不代选、不审批。
+- **Prompt 共创**：首次正式生成探针图/主视觉/重要素材前必须参与；已共创系列或仅调参数且意图不变可跳过记理由。
 - **真实图片视觉诊断**：用户明确要求或关键素材评审必须参与（含明确对生成图不满意时）；提交真实像素（页面效果附渲染截图），不得用路径/文字冒充；无图不得评价像素。
 - GPT 只给建议；**ZCode 保留设计判断、技术决策与工程执行权**，逐条记 `ADOPTED`/`MODIFIED`/`REJECTED`；写入 `design-cognition.json`（`cognition_record.py verify`），不另建台账；失败如实降级，对应项保持 `NOT VERIFIED`。
 
@@ -55,57 +61,65 @@ when_to_use: App/移动应用界面设计、改版、多页面视觉体系、可
 
 ## 2. 唯一标准流程
 
-**一条流程，深度按改动范围；不按任务名分层、不设 L1/L2/L3 标签。** 阶段与证据门固定（SG0–SG6）；入口看产物成熟度（§2.1），深度看改动范围。**范围只决定跑多少，不降低真实证据、致命项清零与不伪造结论这三条底线。** 判不清就按更宽范围处理。
+**一条流程，深度按改动范围；不按任务名分层、不设 L1/L2/L3 标签。** 阶段与证据门固定（SG0–SG6）；入口看产物成熟度（§2.1），深度看改动范围。**范围只决定跑多少，不降低真实证据、三方向门（SG1，合法豁免除外）、致命项清零与不伪造结论这三条底线。** 判不清就按更宽范围处理。
 
 | 改动范围 | 做什么 | 不做什么 |
 |---|---|---|
-| **局部修正**：单屏文案/间距/圆角/token/单组件状态/Bug/适配/替换已登记素材 | 复用 brief 与方向记录；直接改；只复验受影响屏与项 | 不重建地图、不重出概念图、不重跑方向、不做完整 handoff 七件套 |
+| **局部修正**：单屏文案/间距/圆角/token/单组件状态/Bug/适配/替换已登记素材 | 复用 brief 与方向记录；直接改；只复验受影响屏与项 | 不重建地图、不重走三方向、不做完整 handoff 七件套 |
 | **单页/单流程增量** | 阶段 0 只做该页+出入状态；结构由现有体系决定时沿用方向；该页原型→受影响项评审 | 不做整机地图、不重新探索视觉体系、不复验未受影响页 |
-| **整机 / 新体系 / 重大重设计** | 完整 0–6：全量地图、方向按场景规则、完整覆盖与验证矩阵 | 不省略任何证据门 |
+| **整机 / 新体系 / 重大重设计** | 完整 0–6：全量地图、六候选三方向与用户选择、完整覆盖与验证矩阵 | 不省略任何证据门 |
 | **复杂交互 / 关键产品决策** | 完整 0–6；必要时加一次原生只读复核 | 不建重复评审轮次，不把复核当审批 |
+
+**开工三件事（每个设计任务，几秒钟，不阻塞；$HD = 本 skill 根目录）**：
+```bash
+python3 "$HD/scripts/learn.py" <主题词…>        # 用户偏好原话 + 相关经验
+python3 "$HD/scripts/design_lint.py" ledger      # 最近交付外观，主动避开重复
+python3 "$HD/scripts/capabilities.py"            # 工具与图片能力分档（T0/T1/T2）
+```
+没有记录就继续；偏好有适用范围，不外溢成默认；收工后 `design_lint.py ledger add` 记外观账、`learn.py harvest` 看是否值得记（`evolution.md`）。
 
 | 阶段 | 产物 | 证据门（核心） |
 |---|---|---|
-| **0 产品理解与设计目标** | `design-brief.md`、`coverage.json` 初版、`design-cognition.json` | **SG0** P/S/X 覆盖；值/规则有出处或 `ASSUMPTION`；每页屏幕原型/首眼对象/主动作/信息优先级；状态闭环；目标可判定；可行性与资产计划。**数量与截图不能证明理解** |
-| **1 概念方向** | `concept-prompts.md`、`concepts/`、`concept-index.json`、`direction-approved.md`、`direction-divergence.json` | **SG1** 方向数有场景依据；共用块逐字一致+原则转译 4–6 条；真实图同比例；结构选择；差异实测；决策理由/体验基调；全拒绝有下一步。**只看图好看不算通过** |
-| **2 HTML 原型与覆盖** | `prototype/`、`prototype-notes.md`、`coverage.json` | **SG2** 真实渲染/控制台 0 error/对比度/触控/字号；覆盖每项有去向；动效减少动态；最大档渲染。**渲染成功不算通过** |
-| **3 设计评审与完善** | `prototype-notes.md`、`assets/`、`asset-manifest.json`、`generation-log.md` | **SG3** 当前真实截图+动效证据；致命清零；复验受影响项；素材有来源/指纹/消费者。**打分不能替代缺陷清单** |
-| **4 原生交接** | `handoff/`（7 件套+baselines+motion） | **SG4** 七件套齐；四类等价契约齐全；高风险结构有替代形态 |
+| **0 产品事实与设计语境** | `product-facts.md`、`design-brief.md`、`brand-spec.md`（涉品牌时）、`coverage.json` 初版、`design-cognition.json` | **SG0** 产品事实有来源/日期；设计语境与现有系统已读；品牌资产五步取全；P/S/X 覆盖；值/规则有出处或 `ASSUMPTION`；每页屏幕原型/首眼对象/主动作/信息优先级；Form 五问；状态闭环；目标可判定；可行性前置；资产计划；范围冻结。**数量与截图不能证明理解** |
+| **1 设计研究与三方向** | `directions.md`、`design-demos/dir-1..3.html`、每方向截图、`polish-log.md`（每方向一轮）、`direction-approved.md` | **SG1** 能力分档与真实素材已取；真实竞品/范式参考板 + `ref_board.py`/`appstore_shots.py`/`ref_card.py` 亲眼看与量；六候选（最佳设计师×2/现实参照×2/秒数轮盘×2，借一层不借一身）；挑最强最不同不撞账本的三方向；三份完整 HTML 初稿 + 真实截图 + 各一轮打磨；**摆出来并停，等用户选择原话**（豁免记录原话/依据）；差异与外观账实测（`design_lint.py compare`/`ref_card.py compare`）；八个决定的默认答案测试；体验基调。**不得用文字描述/色块/mock 图代替；GPT 不代替用户选** |
+| **2 高保真 App 原型与覆盖** | `prototype/`、每屏截图、`prototype-notes.md`、`coverage.json`、`asset-manifest.json` | **SG2** 只做已选方向；Form 先于屏；默认 4–6 核心屏平铺可交互展示板（`showboard.jsx` hero/flow/closeup，`ios_frame.jsx`/`android_frame.jsx`，禁手写岛/状态栏）；独立状态机真实可点；真实图片素材（`zcode_image.py`/`fetch_images.py`、manifest 来源/指纹/消费者）；真实渲染/控制台 0 error/对比度/触控/字号；覆盖每项有去向；动效减少动态；最大档渲染；`check-ui.mjs` 点击/可达真实状态变化。**渲染成功不算通过** |
+| **3 设计评审与打磨** | `prototype-notes.md`、`polish-log.md`、`assets/`、`asset-manifest.json`、`generation-log.md` | **SG3** 当前版本逐屏原尺寸真实截图（`polish.py shot`）+ 动效证据；App 十问 + 六维 + App 三项 + 原生质感与动效/深度/体验附加检查；致命清零；至少 2 轮（方向选定后），一轮只改最伤三处、顺序构图→层级→关系→工艺、改后复验首末并排；`design_lint.py check`、`check-ui.mjs`、`offline.py`（如需）通过；素材有来源/指纹/消费者；`design_lint.py ledger add`。**打分/机械全绿不能替代缺陷清单与看图** |
+| **4 设计验收与原生交接** | `handoff/`（7 件套+baselines+motion） | **SG4** 设计验收通过；七件套齐；四类等价契约齐全；高风险结构有替代形态 |
 | **5 原生实现** | 原生工程、构建/安装日志、`verification-report.md` | **SG5** 构建/安装/启动/关键流程；落地映射；组件替换与自绘层级核对；三方对照开始 |
-| **6 真机验收与收口** | `verification-report.md`、`coverage.json` 终版 | **SG6** 每项有本轮真实证据且只能 PASS/FAIL/NOT TESTED/N/A；工程与设计双达标才 PASS；未测标注 |
+| **6 真机验收与持续迭代** | `verification-report.md`、`coverage.json` 终版、经验回流 | **SG6** 每项有本轮真实证据且只能 PASS/FAIL/NOT TESTED/N/A；工程与设计双达标才 PASS；未测标注；缺陷按根因回流（设计/实现/交接/设备）修复复验；`learn.py harvest` 记偏好/经验，产品交付 |
 
-**Gate 编号以本表为准：SG0–SG6（设计阶段证据门）。** Copilot 治理质量门是 G1–G3（无 G4）。V2 的 G0–G7 已合并（G0+G1→SG0；G2+G3→SG1；G6→SG4+SG5；G7→SG6）。**完整阶段清单、模板、通过条件与失败见 `app-visual-workflow.md`（只展开本表、不另立 Gate）。** `P*`/`S*`/`X*` 在 brief、coverage、方向记录、原型/交接/验证报告间用同一批 id 互相引用，**不另建追溯报告**。
+**Gate 编号以本表为准：SG0–SG6（设计阶段证据门）。** Copilot 治理质量门是 G1–G3（无 G4）。**完整阶段清单、模板、通过条件与失败见 `app-visual-workflow.md`（只展开本表、不另立 Gate）**；三方向唯一方法权威见 `directions.md`。`P*`/`S*`/`X*` 在 brief、coverage、方向记录、原型/交接/验证报告间用同一批 id 互相引用，**不另建追溯报告**。
 
 ### 2.1 从哪进入（按产物成熟度，不按仪式）
 
 | 现状 | 进入 | 仍需满足 |
 |---|---|---|
 | 无有效 brief / 状态地图过期 | 阶段 0 | 全部 SG0 条件 |
-| 有效 brief + 状态地图 + 出处 | 阶段 1 | SG1 |
-| 有效方向记录（`direction-approved.md` 状态=实施基线） | 阶段 2 | SG2 + SG3 |
+| 有效 brief + 状态地图 + 出处，未走方向门 | 阶段 1 | SG1（三方向门；合法豁免记 `direction-approved.md`） |
+| 有效方向记录（`direction-approved.md` 状态=实施基线，含用户选择/豁免） | 阶段 2 | SG2 + SG3 |
 | 当前版本原型，只需局部改动 | 阶段 3（只改受影响屏） | 复评受影响项 |
 | 可靠素材清单（消费者/指纹齐） | 阶段 3 内跳过生成 | 新素材才登记 |
 | 有效 `handoff/` | 阶段 5 | SG5 + SG6 |
 | 只改业务逻辑/后端，不动 UI | **不触发本流程** | 如实说明不改视觉 |
-| 已有明确设计系统且只需沿用 | 阶段 0 缩短（引用项目 token） | 出处与覆盖照常 |
+| 已有明确设计系统且只需沿用 | 阶段 0 缩短（引用项目 token），同项目已选定方向后迭代不重走方向 | 出处与覆盖照常 |
 
 **判不准按更高阶段处理。** 不允许跳过的是「本次交付物必须有对应证据」，不是「每个任务必须从头走完」。**任何入口都不得把未验证写成通过。**
 
 ### 2.2 阶段核心规则（执行细则与清单在 `app-visual-workflow.md`）
 
-**阶段 0 · 产品理解与设计目标**：事实先于假设；**GPT 需求认知**（§1 规定场景必须）与**GPT 认知修正**；读现场并复用有效 brief/地图/设计系统；建 `P*`/`S*`/`X*` **页面-状态地图**（冲突**列为待决**、不静默采用；**深度按风险**）；产品模型卡+三问+每页**屏幕原型**/首眼对象/主动作/信息优先级、艺术论证链与八个决定（「高级/简约/现代/科技感」不算）、资产计划、条件身份档案、**体验基调**与核心任务状态闭环；**原生可行性前置检查**（不得推迟到阶段 4）；范围冻结；整机/多页初始化 `coverage.json`（阶段 2 起 `scope`）。细则见 `app-visual-workflow.md` 阶段 0。
+**阶段 0 · 产品事实与设计语境**：开工三件事；事实先于假设（产品/技术/版本/规格/发布状态核实进 `product-facts.md`，在问问题之前）；读现场、设计语境调查与既有产物复用；**品牌资产协议**（涉具体品牌或设计中出现可识别产品时五步取全官方 logo/产品图/UI，固化 `brand-spec.md`，只抽色不取 logo 不算）；**GPT 需求认知**（§1 规定场景必须）与认知修正；建 `P*`/`S*`/`X*` **页面-状态地图**（冲突**列为待决**、不静默采用；**深度按风险**）；产品模型卡+三问+每页**屏幕原型**/首眼对象/主动作/信息优先级、**Form 五问**（主屏形态/签名处/数据形状/颜色回答什么/嗓音）、艺术论证链与八个决定（「高级/简约/现代/科技感」不算）、资产计划与素材能力档位、条件身份档案、**体验基调**与核心任务状态闭环；**原生可行性前置检查**（不得推迟到阶段 4）；范围冻结；整机/多页初始化 `coverage.json`（阶段 2 起 `scope`）。细则见 `app-visual-workflow.md` 阶段 0。
 
-**阶段 1 · 概念方向**：写方向卡（含 **form 来自产品的哪里**）、视觉论点、**母题来源**与结构选择（**屏幕原型**/首眼对象/主动作）。**方向数量按场景决定、判定顺序固定**：① 新产品概念→**默认 3 个独立结构假设**；② 已有产品按分歧 1 个最优/**2–3 个**/更多；互补先候选再融合；全违反→**全部拒绝并重做**；只换视觉体系默认 1；灰区**有则归 ②**；**独立结构假设**、**不为展示选项制造 A/B/C**；真实方向分歧触发 GPT 方向共创；既有有效方向记录**直接沿用，不重新生成**。**Prompt 共创**在首次正式生成方向图/主视觉/重要素材前必须完成；**任务块**与**原则转译块**逐字相同、只在**方向块**不同；原则转译 4–6 条；**不可迁移声明**。真实生成串行、同比例/尺寸/模型/质量档，**不得用 HTML/CSS/SVG/占位图或文字描述冒充概念图**；prompt 先落盘（**缺省自动落盘**、**路径不可写则请求不发出**）、失败保持 `failed`；`concept-index.json` 用 `comparison`=`single`/`ab` 且每项绑 `meta_file`；**失败关闭**：缺图/不可解码/重复、共用块改写、差异不通过**不得进入原型**。决策写 `direction-approved.md`（决策前不得创建）：**采用**/**融合**/**全部拒绝**；记录**八个决定的默认答案测试结论**、**机会成本**、**与 `P*`/`S*` 的对应**；**状态字段（实施基线 / 实验推荐）——唯一实施基线**。
+**阶段 1 · 设计研究与三方向（100% 三方向门）**：**唯一方法见 `directions.md`**。流程：素材与真实竞品研究（`capabilities.py` 分档、`app-paradigms.md`、`appstore_shots.py`/`ref_board.py` 截图亲眼看、`ref_card.py measure`、品牌资产）→ **六候选**（最佳设计师×2、现实参照×2、秒数轮盘 `date +%S` 从完整 `design-styles.md`+样张×2；写六张方向卡，不画缩略图页；每方向先定主角素材）→ **挑三张**（最强、彼此最不同、不撞外观账本；最多一张用力过头；有来源的**借一层，不借一身**）→ **三份完整 HTML 初稿**（`design-demos/dir-1..3.html` + 真实截图，App 遵循设备框规则）→ **每方向一轮打磨**（逐屏原图、最伤三处、改后复看，记 `polish-log.md`）→ **摆出来就停，等用户选择**（真实初稿与截图并排 + 一句话策略；不由 ZCode/GPT 代选，不等待时的无人值守也要结束回合）→ 用户原话或合法豁免（用户本次明说跳过/同项目已选定方向迭代/非设计机械）写入 `direction-approved.md`；ZCode 记录方向差异实测（`design_lint.py compare --ignore-layout`/`--brand`、`ref_card.py compare`）、逐方向合格性、八个决定默认答案测试、机会成本、体验基调与唯一实施基线；**混合选择写明融合后统一层级与交互逻辑，改变主骨架须补真实整合图**；全拒绝给可执行修正项并只重出受影响方向。**禁止**用概念图 prompt 管线、用 HTML 色块冒充初稿截图、跳过用户选择；GPT 方向咨询只作建议，不能替代用户选择。**已有有效方向记录且目标未变直接复用，不重新生成。**
 
-**阶段 2 · HTML 原型与覆盖**：只做已选方向；未受影响屏复用有效渲染与评审；默认**单页 inline React**+`assets/ios_frame.jsx`/`assets/android_frame.jsx`，**禁止手写 Dynamic Island**/系统栏/设备外框；**交互与状态必须真实**，**假控件、只展示静态画面、点不动的按钮都不合格**；覆盖矩阵同步 `coverage.json`，`P*`/`S*`/`X*` 标 `rendered`/`deferred-native`/`not-applicable`，**不得静默消失**；`scope` 阶段 2 起必填，`full-app` 需 `design_validation`，**不得把所有核心页都标 `deferred-native`**；缩放 `1.0/1.3/1.6/2.0` 与高风险最大档；真实素材/文案，**概念图不是 UI 真相**；`check-ui.mjs`（`--structure` 等）、`check-contrast.py`、`check-motion.py` 不过不进评审；**CSS px 不能证明 Android dp**；原生平台语法/构图配重/动效 token/减少动态/**完整体验状态**。细则见 `app-visual-workflow.md` 阶段 2。
+**阶段 2 · 高保真 App 原型与覆盖**：只做已选方向；未受影响屏复用有效渲染与评审；**Form 先于屏幕**；默认**单页 inline React**（本地 `assets/vendor/` 可用，`file://` 可双击开）+ `assets/ios_frame.jsx`/`assets/android_frame.jsx`，**禁止手写 Dynamic Island**/系统栏/设备外框；默认 **4–6 个核心屏平铺可交互展示板**（`assets/showboard.jsx` 的 `hero|flow|closeup`；不要五六台手机等距排一排），每屏独立状态机、**真实可交互**，**假控件、只展示静态画面、点不动的按钮都不合格**；覆盖矩阵同步 `coverage.json`，`P*`/`S*`/`X*` 标 `rendered`/`deferred-native`/`not-applicable`，**不得静默消失**；`scope` 阶段 2 起必填，`full-app` 需 `design_validation`，**不得把所有核心页都标 `deferred-native`**；缩放 `1.0/1.3/1.6/2.0` 与高风险最大档；**真实图片素材**按 `materials.md`（首选 `zcode_image.py`；生成前 Prompt 共创；T0 真图 `fetch_images.py`；缺能力不阻塞但如实说明，不得 emoji/SVG/灰块冒充；素材登记 `asset-manifest.json`）；真实文案/数据，**方向初稿图不是 UI 真相**；`check-ui.mjs`（`--structure` 等）、`check-contrast.py`、`check-motion.py` 不过不进评审；**CSS px 不能证明 Android dp**；原生平台语法/构图配重/动效 token/减少动态/**完整体验状态**。细则见 `app-visual-workflow.md` 阶段 2。
 
-**阶段 3 · 设计评审与完善**：**评审基于当前版本真实截图**与录屏，不用文字/源码/概念图代替；未受影响项复用有效证据，受全局 token 影响不得复用旧评审。按 §4 六维+App 三项+**原生质感与动效附加检查**；先查结构层模板味、读数/首眼事实、**组合状态走查**、**实际内宽实测**、构成与视觉关系十条；**客观缺陷与主观偏好**分开，诊断用 `visual-diagnosis.md`，`design_measure.py` 只作线索。**严重度三级**、**致命项清零**；**打磨环**一轮只改最伤三处、通常 3–5 轮、≥5 轮回结构，**不为凑轮次改**；复验重出截图、首末并排、匿名对照。**GPT 视觉诊断与迭代**（用户明确要求或关键素材评审必做）提交真实像素/渲染截图并记 `design-cognition.json`；可选复核/自主审美咨询非审批；跨页一致性必查；锁输入/假进度/无减少动态为重要缺陷，动效掩盖加载失败为致命。细则见 `app-visual-workflow.md` 阶段 3。
+**阶段 3 · 设计评审与打磨**：**评审基于当前版本逐屏真实截图**与录屏（`polish.py shot`/check-ui），不用文字/源码/初稿图代替；未受影响项复用有效证据，受全局 token 影响不得复用旧评审。按 §4 六维+App 三项+**原生质感与动效附加检查**，并按 `polish-loop.md` App 十问逐屏看；先查结构层模板味、读数/首眼事实、**组合状态走查**、**实际内宽实测**、构成与视觉关系十条；**客观缺陷与主观偏好**分开，诊断用 `visual-diagnosis.md`，`design_measure.py` 只作线索。**严重度三级**、**致命项清零**；**打磨环**一轮只改最伤三处（致命全修）、**至少 2 轮**、通常 3–5 轮、≥5 轮回结构，顺序构图与主角→层级与节奏→关系与语言→工艺细节，**不为凑轮次改**；复验重出截图、首末并排、匿名对照；记录 `prototype-notes.md` 与 `polish-log.md`。`design_lint.py check`、`check-ui.mjs` 真实点击/可达、`offline.py`（如需离线单文件）必须通过；**机械通过不等于设计通过**。**GPT 视觉诊断与迭代**（用户明确要求或关键素材评审必做）提交真实像素/渲染截图并记 `design-cognition.json`；可选复核/自主审美咨询非审批；跨页一致性必查；锁输入/假进度/无减少动态为重要缺陷，动效掩盖加载失败为致命。`design_lint.py ledger add` 记外观账。细则见 `app-visual-workflow.md` 阶段 3。
 
-**阶段 4 · 原生交接**：交规格不是截图：`handoff/` 七件套 `README.md`/`structure.md`/`design-tokens.md`/`states-interactions.md`/`copy-data.md`/`assets.md`/`adaptation-a11y.md`+`baselines/`；**四类等价契约（缺一不得进入实现）**：**组件等价+禁用替代**（含动效触感；分段 gauge 不得替换为 `ProgressBar`）、**绘制层级与命中优先级**、**滚动与可达**、**业务规则出处**；**token 语义化**（禁绝对色当语义色；sp/网格/shape scale/motion token）；**允许偏差 vs 缺陷**；**旧资源清理清单**；**动效与体验交接**（`baselines/motion/`）。细则见 `app-visual-workflow.md` 阶段 4 与 `design-handoff.md`。
+**阶段 4 · 设计验收与原生交接**：设计验收通过才交接；交规格不是截图：`handoff/` 七件套 `README.md`/`structure.md`/`design-tokens.md`/`states-interactions.md`/`copy-data.md`/`assets.md`/`adaptation-a11y.md`+`baselines/`；**四类等价契约（缺一不得进入实现）**：**组件等价+禁用替代**（含动效触感；分段 gauge 不得替换为 `ProgressBar`）、**绘制层级与命中优先级**、**滚动与可达**、**业务规则出处**；**token 语义化**（禁绝对色当语义色；sp/网格/shape scale/motion token）；**允许偏差 vs 缺陷**；**旧资源清理清单**；**动效与体验交接**（`baselines/motion/`）。细则见 `app-visual-workflow.md` 阶段 4 与 `design-handoff.md`。
 
 **阶段 5 · 原生实现**：**按交接实现**，不得用「最小 diff」「旧页面可复用」「契约测试锁住了」代替设计目标；**dp/sp 不照抄 CSS px**、触控≥48dp（iOS≥44pt）、系统栏/安全区/键盘/缩放/深色/减少动态、**禁止把 HTML 嵌入 App**；**组件替换 diff（pre-device 自检，必做）**为 D2 类缺陷唯一拦截点；**落地映射**写 `verification-report.md`（**构建成功、token 替换、全局换圆角都不能替代这张表**）；**首批三方对照**（**旧版 App ↔ HTML 目标 ↔ 新版真机**）；旧基线缺失不得降级安装/清数据/恢复旧包；真机装包只走授权入口、禁裸 `adb install`；动效体验落地录屏证明。细则见 `app-visual-workflow.md` 阶段 5。
 
-**阶段 6 · 真机验收与收口**：**同一份报告分别给两条结论，两项都达标才算整体通过**：**工程验收**与**设计验收**；**验证矩阵**每项只能 PASS/FAIL/NOT TESTED/N/A 且须本轮真实证据，覆盖方向/布局/排版（`1.0/1.3/1.6/2.0` 不截断不重叠）/色彩（正文≥4.5:1、图标≥3:1）/素材/状态/业务数据/交互/平台规范/原生语法/视觉深度/跨页一致性/**动效与反馈**/体验状态与转场/体验叙事/性能/意图落地/旧版对照；**未测试项必须写 `NOT TESTED` 并说明缺什么条件**，范围内有 `NOT TESTED` 只能 `PARTIAL`；**矩阵按改动范围取行与档位**，**复用不等于免检**；改版按 `verification.md` §7 受控对照；结论 **PASS**/**PARTIAL**/**BLOCKED**；**不得用代码修改量/视觉变化百分比/页面改动数量/测试数量替代设计成功**。细则见 `app-visual-workflow.md` 阶段 6。
+**阶段 6 · 真机验收与持续迭代**：**同一份报告分别给两条结论，两项都达标才算整体通过**：**工程验收**与**设计验收**；**验证矩阵**每项只能 PASS/FAIL/NOT TESTED/N/A 且须本轮真实证据，覆盖方向/布局/排版（`1.0/1.3/1.6/2.0` 不截断不重叠）/色彩（正文≥4.5:1、图标≥3:1）/素材/状态/业务数据/交互/平台规范/原生语法/视觉深度/跨页一致性/**动效与反馈**/体验状态与转场/体验叙事/性能/意图落地/旧版对照；**未测试项必须写 `NOT TESTED` 并说明缺什么条件**，范围内有 `NOT TESTED` 只能 `PARTIAL`；**矩阵按改动范围取行与档位**，**复用不等于免检**；改版按 `verification.md` §7 受控对照；缺陷按根因（设计/实现/交接/设备）分流修复、复验并回流，不另起平行迭代流程；**产品交付**时收偏好与经验（`learn.py add/harvest`、`design_lint.py ledger add`）；结论 **PASS**/**PARTIAL**/**BLOCKED**；**不得用代码修改量/视觉变化百分比/页面改动数量/测试数量替代设计成功**。细则见 `app-visual-workflow.md` 阶段 6。
 
 ## 3. 产品原则
 
@@ -160,12 +174,30 @@ when_to_use: App/移动应用界面设计、改版、多页面视觉体系、可
 18. **只做正常态不算体验**：加载/空/错误/离线/权限/锁定/额度/完成须有呈现或明确 `deferred-native`。
 19. **结构先于装饰**：禁大 hero、同尺寸卡片墙、2×2 等权 Dashboard、居中插画+两全宽按钮空态、标题栏"+"与 FAB 重复入口默认化。
 20. **一个视口一个主角、一个主动作**：首屏见主任务真实内容或明确下一步；非必需大图/hero 占首屏**高度** ≤35%（`foldImageRatio` 是面积占比不可直接对照）；同视口 ≤3 个等权块；固定栏/悬浮按钮不遮挡最后内容或主操作；例外须有依据。
+21. **模板装饰要删**：每个标题上一行全大写小标签、「A · B · C」中点连接、按钮尾巴的「→」、标题只给一个词换色、内容不是序列却用 01/02/03；外观家族（暖纸衬线、深底单点缀等）本身不是错，不同项目反复同一家族才是问题，交给外观账本管。
+22. **图片诚实**：内容必需的图先取齐再设计（介绍 App 的页面看不见界面 = 失败），该是图的地方用真图/真实生成图，不拿 emoji、手画 SVG、灰块顶替；具名产品或品牌逐个取官方资产；材质/图标/数据图/几何该用代码画不在此列。
+23. **三方向门不可静默跳过**：任何新视觉设计先出三个方向真实初稿给用户选（指定风格/品牌也不豁免），摆出来必须结束回合等选择；豁免仅限用户本次明说跳过、同项目已选定方向后的迭代、非设计机械操作，且记原话或依据；不得用 GPT 咨询、自评或「赶时间」代替用户选择。
+24. **素材能力分档不阻塞但诚实**：按 T0/T1/T2 走，全部不可用时告诉用户缺哪几张并留空，不得用假图/占位冒充；真实生图必须真实调用并留 meta/prompt/sha256，不能用 mock 生成冒充。
+25. **参考借一层不借一身**：参考作品/竞品要看真图像并量规则，只借机制（结构、数据形状、信息顺序），配色/字体/形状从当前题材重新长；像参照的新版本就换表达层重做。
+26. **单一设计流程与工具链**：三方向门 + SG0–SG6 是唯一流程；外观账唯一 `design_lint.py ledger`，偏好/经验唯一 `learn.py`，浏览器渲染唯一 `check-ui.mjs`（无 Python Playwright）；旧方向管线/重复账本/平行迭代流程不得使用；非 App 生产模块不做。
+27. **设计验收、原生验收分开且不互推**：方向选择（SG1）、原型设计验收（SG3/SG4）、原生落地（SG5）、真机双验收（SG6）各有证据，不得以 HTML 截图充当原生真机验证，不得以 `direction-approved.md` 代替设计验收，不得以机械脚本全绿代替视觉判断。
 
 ## 6. 关键执行规则
 
+### 6.0 设计继承工具链（上游 Huashu Design 3.5.0 方法，单一入口）
+
+- **开局**：`learn.py <主题词…>` 带出用户偏好与经验（适用范围为准）→ `design_lint.py ledger` 看最近交付外观 → `capabilities.py` 判定工具与图片档位。三件都不阻塞。
+- **风格库与样张**：`references/design-styles.md`（92 风格完整版）+ `assets/style-specimens/`（含 `sheet-*.jpg` 总览）；六候选的秒数轮盘用 `date +%S` 抽取并先看样张。
+- **真实参考与测量**：`ref_board.py` 把网页参考截图成参考板；`appstore_shots.py` 取同类目 App 商店接触表；`ref_card.py measure/compare` 量参照并向参照复核；参考版权留项目 `refs/`。
+- **三方向与初稿**：唯一方法 `directions.md`：六候选→三方向→`design-demos/dir-1..3.html` + 真实截图→每方向一轮打磨→摆出并停等用户选择→`direction-approved.md`。差异实测用 `design_lint.py compare`（App 可 `--ignore-layout`/`--brand`）。
+- **素材分档**：`materials.md`：T1 真实图片网关 `zcode_image.py`（默认；`--health` 零成本；Prompt 共创见 `gpt-cognition-loop.md`；失败不静默降级/不换假图）→ T0 `fetch_images.py` 开放许可真图/程序化材质/数据即图像/字即图 → T2 宿主可选且已授权扩展，不自动调度外部 skill。缺能力时降档并告知用户缺哪几张，不以 emoji/SVG/灰块冒充。
+- **体检与打磨**：`check-ui.mjs` 唯一渲染/截图/点击/可达/设计审计通道（`--shot`/`--click`/`--expect`/`--reach`/`--audit`/`--babel-compile`）；`design_lint.py check/compare/ledger`（Pillow 量色板/骨架/字号/对比度/空白/连续文字框，只给事实）；`polish.py shot` 切屏截图并写 `polish-log.md`；`offline.py` 编译 JSX、内联外部依赖、截图对比生成自包含单文件；`check-contrast.py`/`check-motion.py` 继续可用。它们给事实与红灯，不代替看图与设计判断。
+- **外观与经验两本本机账**：`DESIGNWISE_HOME`（默认 `~/.designwise`）；`design_lint.py ledger add/check` 记外观，`learn.py add/harvest` 记偏好/观察/验证并经晋升写进 `references/experience.md`；本机账永不随 skill 分发；旧 `check-ui.mjs --ledger*` 与 `identity-frames.jsonl` 已退役。
+- **商店截图**：`appstore.md` + `assets/appstore/template.html` + `appstore_render.py`（真实 UI、可查证证明、1320×2868、前三张方向门、`search-preview.jpg`/`sheet.jpg`）；不生产预览视频。
+
 ### 6.1 GPT 生图
 
-**方法/模板/槽位/系列锁/失败归因/模型分层见 `image-generation.md`、`model-capabilities.md`。** 入口 `scripts/zcode_image.py`（默认 `final`；`--health` 零成本；`--fit cover|contain|stretch`）；正式素材 high/high、精品才升 xhigh/max，**不降级旧模型、失败不静默回退**；响应 `quality` 不一致只记 `--meta-out`，**响应字段不是生效质量证据**；局部编辑用 `--markup`。**视觉上下文包**六槽+三行+每张图 `--ref-intent`，多参考不写用途失败关闭。**精准编辑优先**，`edit_quality.py` 量越界块；透明/格式按真实返回失败关闭，**不改扩展名伪造**。**槽位合同先于构图**（`asset_slot.py check`）；**系列锁**先锚点后逐张 `--ref`，`series_check.py` 查漂移、**只重出失败项**。**AI vs 原生路由**：插画/复杂背景/主视觉优先 AI，小图标/几何/精确文字数字/按钮/数据优先原生；重复错误就换路并记 `routing.decision`/`reason`。**集成登记**：进原型与 `assets/` 并登记 `asset-manifest.json`，只留 prompt/临时图不算完成；不冒充真实资产；`--meta-out` 不写密钥。**先规划再生成**；**真实出图成功才算通过**（`--health` 仅接口可用）；提示词默认中文；**串行生成**；失败按 §9 归因；图标按 `app-icon.md`+`icon_check.py`；额度授权按全局规则。
+**方法/模板/槽位/系列锁/失败归因/模型分层见 `image-generation.md`、`model-capabilities.md`、`materials.md`。** 入口 `scripts/zcode_image.py`（默认 `final`；`--health` 零成本；`--fit cover|contain|stretch`）；正式生图前按 `gpt-cognition-loop.md` 做 Prompt 共创（首次方向探针/主视觉/重要素材必做），真实调用必须写 `--meta-out`/`--prompt-out` 并登记 `asset-manifest.json`；正式素材 high/high、精品才升 xhigh/max，**不降级旧模型、失败不静默回退**；响应 `quality` 不一致只记 `--meta-out`，**响应字段不是生效质量证据**；局部编辑用 `--markup`。**视觉上下文包**六槽+三行+每张图 `--ref-intent`，多参考不写用途失败关闭。**精准编辑优先**，`edit_quality.py` 量越界块；透明/格式按真实返回失败关闭，**不改扩展名伪造**。**槽位合同先于构图**（`asset_slot.py check`）；**系列锁**先锚点后逐张 `--ref`，`series_check.py` 查漂移、**只重出失败项**。**AI vs 原生路由**：插画/复杂背景/主视觉优先 AI，小图标/几何/精确文字数字/按钮/数据优先原生；重复错误就换路并记 `routing.decision`/`reason`。**集成登记**：进原型与 `assets/` 并登记 `asset-manifest.json`，只留 prompt/临时图不算完成；不冒充真实资产；`--meta-out` 不写密钥。**先规划再生成**；**真实出图成功才算通过**（`--health` 仅接口可用）；提示词默认中文；**串行生成**；失败按 §9 归因；图标按 `app-icon.md`+`icon_check.py`；额度授权按全局规则。
 
 ### 6.2 素材复用
 
@@ -187,7 +219,7 @@ when_to_use: App/移动应用界面设计、改版、多页面视觉体系、可
 
 ### 6.5 跨产品差异化（按需，不是固定税）
 
-**触发**（任一即查，其余不查）：与同开发者/同品类另一产品存在混淆风险；用户或评审报告「看起来像同一个产品」；同轮为多个产品设计；产品语言与另一产品已重叠。**六项检查**（`cross-product-differentiation.md`）：换名、母题、构图、视觉语言、参考污染与产品内一致性；**差异化不能破坏单产品内部统一**。**判定**：相似在**结构层**→缺陷，改结构不改色相；规范层或合理共性→不是缺陷；**换色/换字体/加装饰不算差异化**。**工具只给事实**：不输出通过/不通过、不用未校准阈值或模型评分裁决（`check-visual-identity.py`、`direction_divergence.py`）；`reskin`/`same-skeleton` 是待复核信号非否决。**隔离**：项目身份/品牌/历史优先；跨项目参考写明借用维度；不建中央风格注册表。
+**触发**（任一即查，其余不查）：与同开发者/同品类另一产品存在混淆风险；用户或评审报告「看起来像同一个产品」；同轮为多个产品设计；产品语言与另一产品已重叠。**六项检查**（`cross-product-differentiation.md`）：换名、母题、构图、视觉语言、参考污染与产品内一致性；**差异化不能破坏单产品内部统一**。**判定**：相似在**结构层**→缺陷，改结构不改色相；规范层或合理共性→不是缺陷；**换色/换字体/加装饰不算差异化**。**工具只给事实**：不输出通过/不通过、不用未校准阈值或模型评分裁决（`check-visual-identity.py`、`design_lint.py compare`）；`reskin`/`same-skeleton` 是待复核信号非否决。**隔离**：项目身份/品牌/历史优先；跨项目参考写明借用维度；不建中央风格注册表。
 
 ## 7. 项目规则优先
 
@@ -203,27 +235,30 @@ when_to_use: App/移动应用界面设计、改版、多页面视觉体系、可
 
 | 文件 | 作用 | 何时必需 |
 |---|---|---|
-| `design-brief.md` | 产品理解、`P*`/`S*`/`X*` 地图与出处、目标/约束/假设 | 阶段 0 起 |
+| `product-facts.md` | 产品/技术/版本/规格事实、来源与核验日期 | 阶段 0 起（涉及可见事实时） |
+| `brand-spec.md` | 品牌资产协议产物：官方 logo/产品图/UI、来源、色值/字体与边界 | 涉具体品牌/产品时必需 |
+| `design-brief.md` | 产品理解、`P*`/`S*`/`X*` 地图与出处、目标/约束/假设、Form 五问 | 阶段 0 起 |
 | `design-cognition.json` | GPT 认知索引与处置（`designwise-design-cognition/v1`；`cognition_record.py verify`） | 有认知调用时 |
 | `coverage.json` | 覆盖与验证单一事实源 | 整机/多页必需；局部可选 |
-| `concept-prompts.md` / `concept-index.json` | 方向卡与 prompt 原文/落盘/指纹；`single`/`ab`+`meta_file` | 阶段 1；有方向图就有 |
-| `direction-divergence.json` | 方向差异实测 | 多方向时 |
-| `direction-approved.md` | ZCode 决策；**状态字段（实施基线 / 实验推荐）——唯一实施基线** | 阶段 1 后 |
+| `directions.md` + `design-demos/dir-1..3.html` + 方向截图 | 六候选、三方向、完整初稿与截图、研究/参考/差异记录 | 阶段 1（豁免记依据与实现） |
+| `direction-approved.md` | 展示版本/截图、**用户选择原话或合法豁免**；状态字段（实施基线 / 实验推荐） | 阶段 1 后、阶段 2 前 |
+| `direction-diff.json`（可选） | `design_lint.py compare --json` / `ref_card.py compare` 差异事实输出 | 多方向时可选 |
+| `polish-log.md` | 每方向初稿一轮 + 正式原型每轮打磨（截图目录、最伤三处、改动） | 阶段 1–3 |
 | `prototype/` + `prototype-notes.md` | 原型、覆盖/动效矩阵、评审打磨 | 阶段 2–3 |
+| `asset-manifest.json` / `generation-log.md` | 素材与生成事实源（来源、sha256、消费者、prompt/meta） | 有素材就必需 |
 | `review-packet.md` | 可选评审交接包（截图/sha256/状态/改动/采纳） | 外部审美咨询时 |
-| `asset-manifest.json` / `generation-log.md` | 素材事实源与生成记录 | 有素材就必需 |
 | `visual-identity.md` | 产品视觉身份档案（产品仓库） | 对外素材/跨端/混淆风险时 |
 | `handoff/` | 原生交付包（规格+四类契约+动效/baselines） | 阶段 4 前 |
 | `verification-report.md` | 落地/三方对照、四态矩阵、双验收 | 阶段 5 起；6 必需 |
 | `design-state.md` | 跨会话交接卡（≤30 行，只引用证据） | 长任务或交接时 |
 
-**Gate 文件是证据的物化，不是审批仪式**：文件不在=无真实证据。**`direction-approved.md` 在决策形成前不得创建**；旧任务的该文件不构成新任务的授权。**同一任务同一时刻只有一个实施基线**；整机重设计用同一批 id 互相引用。交付前用 `check-deliverables.py` 只读自检；**机械一致不等于设计通过**。
+**Gate 文件是证据的物化，不是审批仪式**：文件不在=无真实证据。**`direction-approved.md` 在三方向展示并取得用户选择（或合法豁免）前不得创建**；旧任务的该文件不构成新任务的授权；`brand-spec.md`、`directions.md`、`polish-log.md` 同理必须在对应环节真实产生。**同一任务同一时刻只有一个实施基线**；整机重设计用同一批 id 互相引用。交付前用 `check-deliverables.py` 只读自检；**机械一致不等于设计通过**。
 
 ## 9. 失败处理与降级
 
 **统一原则（任何领域失败都遵守）**：**不伪造成功**；**不静默降级**（换模型/链路/跳阶段/降标准须写原因与影响）；**不丢失有效证据**；**不突破授权**（不新增 Provider/改配置/越权安装发布外传）；**不因局部阻塞停止其他授权内工作**；**未验证事项保持 `NOT VERIFIED`**；**无安全替代路径时如实报告 `BLOCKED`**，写清原因/证据/影响/已尝试方案/解除条件。
 
-**领域故障处理**：生图失败→`image-generation.md`；GPT 不可用/fallback/图片未传递/诊断未完成→`gpt-cognition-loop.md`；方向同质化/全拒绝/融合成拼图/A/B 造假→`direction-strategy.md`；原型覆盖不闭合/全册 deferred-native/静态原型/原型像网页→`app-prototype.md`；体验状态/转场恢复→`experience-states.md`；原生换皮/组件降级/最大字号崩/Android 失败→`android-implementation.md`；无渲染/候选变更沿用旧评审/旧基线缺失/真机不可用→`verification.md`；动效缺失/减少动态未实现→`motion-design.md`；素材未集成/裁切丢主体/系列漂移→`image-assets.md`；视觉深度只靠渐变阴影→`visual-depth.md`；事实不确定/文档与 UI 冲突→`product-understanding.md`。
+**领域故障处理**：生图失败→`image-generation.md`；GPT 不可用/fallback/图片未传递/诊断未完成→`gpt-cognition-loop.md`；方向同质化/全拒绝/融合成拼图/跳过用户选择/借一身→`directions.md`；图片能力缺失/素材分档不可用→`materials.md`；商店截图规格/真实性→`appstore.md`；离线自包含失败→`offline.py` 输出与 `verification.md`；原型覆盖不闭合/全册 deferred-native/静态原型/原型像网页→`app-prototype.md`；体验状态/转场恢复→`experience-states.md`；原生换皮/组件降级/最大字号崩/Android 失败→`android-implementation.md`；无渲染/候选变更沿用旧评审/旧基线缺失/真机不可用→`verification.md`；动效缺失/减少动态未实现→`motion-design.md`；素材未集成/裁切丢主体/系列漂移→`image-assets.md`；视觉深度只靠渐变阴影→`visual-depth.md`；事实不确定/文档与 UI 冲突→`product-understanding.md`。
 
 ## 10. Reference 路由入口
 
@@ -231,6 +266,6 @@ when_to_use: App/移动应用界面设计、改版、多页面视觉体系、可
 
 ## 11. 宿主环境适配（ZCode）
 
-- **设计判断/子代理**：ZCode 主 Agent 负责判断与实施，可派内置子 Agent 只读复核；不调用远程模型裁决。**生图**：`scripts/zcode_image.py`，凭据取宿主配置，不写入文档。
+- **设计判断/子代理**：ZCode 主 Agent 负责判断与实施，可派内置子 Agent 只读复核；不调用远程模型裁决。**生图**：`scripts/zcode_image.py`，凭据取宿主配置，不写入文档。**渲染/截图/点击/设计审计/JSX 编译**：`scripts/check-ui.mjs`（Node ≥22 + 本机 Chrome/CDP；不依赖 Python Playwright），Python 工具（`design_lint.py`/`polish.py`/`appstore_render.py`/`offline.py`/`ref_board.py`/`ref_card.py`）通过它调用浏览器；缺 Node/Chrome 或 Pillow 时如实报告不可用并保持 `NOT VERIFIED`，不静默降级成假结果。
 - **Copilot**：治理用 `~/.zcode/skills/copilot/scripts/`；GPT 认知咨询按 `gpt-cognition-loop.md` 经正式入口调用（不要求治理合同、建议非审批；**画面判断必须带真实截图；无图不评价像素、不冒充看过画面**）；入口/模型/图片核销以 `copilot-integration.md` §4.0 与现场 `doctor/help` 为准。
 - **真机装包**：只用宿主授权入口 `~/.zcode/skills/app-testing/runtime/mi6-verify/adb-auto-install.sh`，**禁止裸 `adb install`**；多台设备在线即停止。**同步**：源码仓库唯一真源，副本只由 `scripts/sync_runtime.py --to <skill 目录> --check|--apply` 单向下发。完整映射/凭据/降级见 `zcode-host.md`。

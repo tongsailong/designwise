@@ -271,133 +271,16 @@ class CheckUiTest(unittest.TestCase):
         self.assertEqual(fp_b["bg"], "#0B0F19")
         self.assertEqual(fp_b["skeleton"]["columns"], 3)
 
-    def test_ledger_warns_without_changing_exit_code(self):
-        url = self.clean_page(
-            "ledger.html",
-            "<h1>标题</h1><p>正文</p><div class='card'><span>a</span><span>b</span></div>"
-            "<button style='height:48px;width:120px'>ok</button>",
-            ".card{background:#F2F4F8;border-radius:12px;padding:8px}",
-        )
-        added, data_add = self.run_check(url, extra=["--ledger-add", "probe"])
-        self.assertEqual(added.returncode, 0, added.stderr)
-        self.assertEqual(len(data_add["ledger"]["added"]), 1)
-
-        again, data_same = self.run_check(url, extra=["--ledger-check"])
-        self.assertEqual(again.returncode, 0, again.stderr)
-        self.assertIn("ledger-family", [w["code"] for w in data_same["reports"][0]["warnings"]])
-        self.assertTrue(data_same["ledger"]["matches"])
-
-        other = self.write(
-            "ledger-dark.html",
-            "<!doctype html><html><head><meta charset='utf-8'>"
-            "<style>body{margin:0;width:460px;font-size:16px;background:#0B0F19;color:#F5E663}"
-            ".g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;height:80vh}"
-            ".g div{background:#1B2233;padding:8px}</style></head><body>"
-            "<div class='g'><div><span>a</span><span>b</span></div><div>c</div><div>d</div></div>"
-            "</body></html>",
-        )
-        proc, data_other = self.run_check(other, extra=["--ledger-check"])
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertNotIn("ledger-family", [w["code"] for w in data_other["reports"][0]["warnings"]])
-
-    def test_ledger_query_without_url(self):
-        proc, data = self.run_check(extra=["--ledger", "5"])
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(data["mode"], "ledger")
-        self.assertIsNone(data["allPass"])
-        self.assertEqual(data["reports"], [])
-
-    def test_ledger_strips_query_and_hash(self):
-        url = self.clean_page("ledger-url.html", "<h1>标题</h1><p>正文</p>")
-        dirty = url + "?token=SECRET123&sig=abc#frag"
-        proc, data = self.run_check(dirty, extra=["--ledger-add", "probe"])
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        path = os.path.join(self.tmp, "home", "ledger.jsonl")
-        with open(path, encoding="utf-8") as fh:
-            raw = fh.read()
-        self.assertNotIn("SECRET123", raw, "账本不得保存查询串（可能含 token）")
-        self.assertNotIn("sig=abc", raw)
-        self.assertNotIn("frag", raw)
-        entry = json.loads(raw.splitlines()[0])
-        self.assertEqual(entry["url"], url)
-
-        proc, data = self.run_check(extra=["--ledger", "5"])
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        shown = json.dumps(data, ensure_ascii=False)
-        self.assertNotIn("SECRET123", shown, "查询输出同样不得回显查询串")
-
-    def test_ledger_strips_url_credentials(self):
-        # 账本只用来认交付：URL 里的 user:pass@（basic auth 凭据）不得落盘，
-        # added 回显的也必须是实际写入的地址，而不是原始 URL。
-        name = "ledger-cred.html"
-        self.write(
-            name,
-            "<!doctype html><html><head><meta charset='utf-8'>"
-            "<style>body{margin:0;width:460px;font-size:16px}"
-            "button{height:48px;width:120px}</style></head>"
-            "<body><button>ok</button><p>正文</p></body></html>",
-        )
-        server = http.server.ThreadingHTTPServer(
-            ("127.0.0.1", 0),
-            functools.partial(_QuietHandler, directory=self.tmp),
-        )
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        try:
-            base = f"http://127.0.0.1:{server.server_port}/{name}"
-            dirty = (f"http://user-marker:pass-marker@127.0.0.1:{server.server_port}"
-                     f"/{name}?token=SECRET123#frag")
-            proc, data = self.run_check(dirty, extra=["--ledger-add", "probe"])
-        finally:
-            server.shutdown()
-            server.server_close()
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-
-        with open(os.path.join(self.tmp, "home", "ledger.jsonl"), encoding="utf-8") as fh:
-            raw = fh.read()
-        for secret in ("user-marker", "pass-marker", "SECRET123", "frag"):
-            self.assertNotIn(secret, raw, f"账本不得保存 {secret}")
-        self.assertEqual(json.loads(raw.splitlines()[0])["url"], base)
-
-        added = json.dumps(data["ledger"]["added"], ensure_ascii=False)
-        for secret in ("user-marker", "pass-marker", "SECRET123"):
-            self.assertNotIn(secret, added, "added 回显的应是实际落盘的地址")
-        self.assertEqual(data["ledger"]["added"][0]["url"], base)
-
-    @unittest.skipUnless(os.name == "posix", "POSIX 权限位仅在 POSIX 平台可测")
-    def test_ledger_file_and_dir_are_private(self):
-        url = self.clean_page("ledger-perm.html", "<h1>标题</h1><p>正文</p>")
-        home = os.path.join(self.tmp, "home")
-        proc, _ = self.run_check(url, extra=["--ledger-add", "probe"])
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(os.stat(home).st_mode & 0o777, 0o700)
-        self.assertEqual(os.stat(os.path.join(home, "ledger.jsonl")).st_mode & 0o777, 0o600)
-
-        # 已存在的宽松权限也要被收紧
-        path = os.path.join(home, "ledger.jsonl")
-        os.chmod(path, 0o644)
-        proc, _ = self.run_check(url, extra=["--ledger-add", "probe"])
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
-
-    def test_ledger_does_not_store_page_copy_or_screenshots(self):
-        marker = "CONFIDENTIAL-MARKER-9f2"
-        url = self.clean_page(
-            "ledger-privacy.html",
-            f"<h1>标题</h1><p>{marker}</p><button style='height:48px;width:120px'>ok</button>",
-        )
-        proc, data = self.run_check(url, extra=["--ledger-add", "probe"])
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        with open(os.path.join(self.tmp, "home", "ledger.jsonl"), encoding="utf-8") as fh:
-            raw = fh.read()
-        self.assertNotIn(marker, raw, "账本不得保存页面正文")
-        entry = json.loads(raw.splitlines()[0])
-        self.assertEqual(
-            sorted(entry.keys()),
-            ["fingerprint", "project", "title", "ts", "url"],
-            "账本字段集应保持最小：时间/项目/地址/标题/指纹",
-        )
-        self.assertEqual(data["reports"][0].get("shot"), None,
-                         "未指定 --shot 时不得落盘截图")
+    def test_retired_ledger_flags_are_rejected(self):
+        """4.0 外观账统一由 design_lint.py ledger 维护，check-ui 不再写第二本账。"""
+        url = self.clean_page("ledger.html", "<h1>标题</h1><p>正文</p>")
+        for extra in (["--ledger-add", "probe"], ["--ledger-check"], ["--ledger", "5"]):
+            cmd = [NODE, SCRIPT, "--url", url, *extra, "--chrome", CHROME]
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120,
+                                  env={**os.environ, "DESIGNWISE_HOME": os.path.join(self.tmp, "home")})
+            self.assertEqual(proc.returncode, 2, extra)
+            self.assertIn("未知参数", proc.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "home", "ledger.jsonl")))
 
     def test_shot_writes_png_and_requires_single_url(self):
         url = self.clean_page("shot.html", "<h1>标题</h1><p>正文</p>")

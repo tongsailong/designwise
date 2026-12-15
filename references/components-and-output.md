@@ -11,6 +11,7 @@
 |---|---|---|
 | `ios_frame.jsx` | iOS App 原型 | iPhone 15 Pro 精确规格：bezel、Dynamic Island（124×36）、status bar、Home Indicator、content 安全区 |
 | `android_frame.jsx` | Android App 原型 | 设备 bezel、状态栏、导航栏、圆角与安全区 |
+| `showboard.jsx` | App 多屏展示板 | `hero` / `flow` / `closeup` 三种展示板布局，避免手机等距排一排 |
 | `design_canvas.jsx` | 并排展示 ≥2 个静态变体 | 带 label 的网格布局 |
 
 **动效不依赖组件库**：加载、过渡、反馈用 CSS transition/animation 或平台原生动效实现；必须尊重 `prefers-reduced-motion`，不引入时间轴引擎。
@@ -34,7 +35,7 @@
 
 ### 2.1 交付物数量与设计方向数量无关
 
-方向数量按场景与实质分歧决定（见 `SKILL.md` 阶段 1：新产品概念默认三个独立结构假设），方向选定后的交付物数量由**任务范围与验收要求**决定：
+方向探索按 `directions.md` 三方向门（六候选→三份完整初稿→用户选择；合法豁免除外），方向选定后的交付物数量由**任务范围与验收要求**决定，与方向数量无关：
 
 - 多个页面与完整流程：入口、列表、详情、状态页、异常页
 - 多尺寸与多设备适配：手机 / 平板 / 折叠屏，按真实断点

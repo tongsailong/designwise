@@ -16,8 +16,9 @@
  *   node scripts/check-ui.mjs --url "file:///...?fs=13" --reach "#primary-cta"  # 滚动可达 + 无遮挡
  *   node scripts/check-ui.mjs --url file:///path/index.html --structure        # 只报结构事实，不改退出码
  *   node scripts/check-ui.mjs --url file:///path/index.html --record /tmp/frames
- *   node scripts/check-ui.mjs --url file:///path/index.html --ledger-add 项目名 [--ledger-check 10]
- *   node scripts/check-ui.mjs --ledger 20            # 只查账本，不做页面检查
+ *   node scripts/check-ui.mjs --url file:///path/index.html --design-audit /tmp/audit.json --shot /tmp/a.png [--full]
+ *   node scripts/check-ui.mjs --url file:///path/index.html --appstore-json /tmp/as.json --appstore-shots-dir /tmp/as-shots
+ *   node scripts/check-ui.mjs --babel-compile /tmp/in.json --babel-out /tmp/out.json
  *
  * `--click` 用真实指针事件（Input.dispatchMouseEvent）点元素中心。`--expect` 断言**点击造成了可观察的状态变化**：
  * 目标由不可见变可见，或文本 / aria 与 data-* 状态 / URL 发生变化；点击前后状态一致即失败
@@ -33,15 +34,15 @@
  *
  * 红灯（进 pass / 退出码 1，客观事实）：触控/字号/溢出/控制台错误/图片加载失败/正文对比度不足/
  * 交互断言失败/可达性失败。黄灯（只提示，不改退出码）：相对路径引图、对比度无法自动判定（渐变或图片背景）、
- * 外观与历史交付同族、连续帧为空。账本只记录本机设计产物指纹，不是记忆系统；写不进去只报黄灯。
+ * 外观与历史交付同族、连续帧为空。外观账本由 design_lint.py ledger 统一维护（单一账本所有权），check-ui 只做采集。
  *
  * 退出码：0 全部通过；1 有阻塞项；2 环境/用法错误（含 --shot 截图失败）。
  * 依赖：本机 Chrome/Chromium（可用 --chrome 或 CHROME 指定）+ Node >= 22（原生 WebSocket）。
  */
 import { spawn } from 'node:child_process';
 import {
-  mkdtempSync, rmSync, existsSync, readdirSync, mkdirSync, chmodSync,
-  writeFileSync, appendFileSync, readFileSync,
+  mkdtempSync, rmSync, existsSync, readdirSync, mkdirSync,
+  writeFileSync, readFileSync,
 } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import path from 'node:path';
@@ -63,11 +64,18 @@ let recordDir = '';
 const interactions = [];
 const reachSelectors = [];
 let allowStaticExpect = false;
-let ledgerAdd = '';
-let ledgerQuery = false;
-let ledgerCheck = false;
-let ledgerWindow = 10;
 let structureFlag = false;
+let designAuditPath = '';
+let appstoreJson = '';
+let appstoreShotsDir = '';
+let deviceScale = 1;
+let tileHeight = 0;
+let tileMax = 12;
+let babelCompileIn = '';
+let babelOut = '';
+let auditWait = 800;
+let auditMinBody = null;
+let auditMinLabel = null;
 
 for (let i = 0; i < args.length; i += 1) {
   const a = args[i];
@@ -96,18 +104,22 @@ for (let i = 0; i < args.length; i += 1) {
   else if (a === '--structure') structureFlag = true;
   else if (a === '--reach') reachSelectors.push(next());
   else if (a === '--record') recordDir = path.resolve(next());
-  else if (a === '--ledger-add') ledgerAdd = next();
-  else if (a === '--ledger') {
-    ledgerQuery = true;
-    if (/^\d+$/.test(args[i + 1] || '')) ledgerWindow = Number(args[++i]);
-  } else if (a === '--ledger-check') {
-    ledgerCheck = true;
-    if (/^\d+$/.test(args[i + 1] || '')) ledgerWindow = Number(args[++i]);
-  } else if (a === '--help' || a === '-h') usage(0);
+  else if (a === '--design-audit') designAuditPath = path.resolve(next());
+  else if (a === '--appstore-json') appstoreJson = path.resolve(next());
+  else if (a === '--appstore-shots-dir') appstoreShotsDir = path.resolve(next());
+  else if (a === '--device-scale') deviceScale = Number(next());
+  else if (a === '--tile-height') tileHeight = Number(next());
+  else if (a === '--tile-max') tileMax = Number(next());
+  else if (a === '--audit-wait') auditWait = Number(next());
+  else if (a === '--audit-min-body') auditMinBody = Number(next());
+  else if (a === '--audit-min-label') auditMinLabel = Number(next());
+  else if (a === '--babel-compile') babelCompileIn = path.resolve(next());
+  else if (a === '--babel-out') babelOut = path.resolve(next());
+  else if (a === '--help' || a === '-h') usage(0);
   else fail(`未知参数：${a}`);
 }
 
-if (!urls.length && !ledgerQuery) usage(2);
+if (!urls.length && !babelCompileIn) usage(2);
 if (!Number.isFinite(tap) || tap <= 0) fail('--tap 必须是正数');
 if (tapWidth === null) tapWidth = tap;
 if (!Number.isFinite(tapWidth) || tapWidth < 0) fail('--tap-width 必须是 >= 0 的数');
@@ -117,8 +129,14 @@ if (!Number.isFinite(fontMin) || fontMin < 12) {
 }
 if (shotPath && urls.length !== 1) fail('--shot 只支持单个 --url（多页请逐个调用）');
 if (recordDir && urls.length !== 1) fail('--record 只支持单个 --url（多页请逐个调用）');
-if (fullPage && !shotPath) fail('--full 只与 --shot 一起使用');
-if (!Number.isFinite(ledgerWindow) || ledgerWindow <= 0) fail('账本窗口必须是正整数');
+if (fullPage && !shotPath && !designAuditPath && !appstoreJson) fail('--full 只与 --shot/--design-audit/--appstore-json 一起使用');
+if (designAuditPath && urls.length !== 1) fail('--design-audit 只支持单个 --url');
+if ((appstoreJson || appstoreShotsDir) && urls.length !== 1) fail('--appstore-json/--appstore-shots-dir 只支持单个 --url');
+if (appstoreJson && !appstoreShotsDir) fail('--appstore-json 需要同时给 --appstore-shots-dir');
+if (appstoreShotsDir && !appstoreJson) fail('--appstore-shots-dir 需要同时给 --appstore-json');
+if (!Number.isFinite(deviceScale) || deviceScale <= 0) fail('--device-scale 必须是正数');
+if (!Number.isFinite(tileMax) || tileMax <= 0) fail('--tile-max 必须是正整数');
+if (babelCompileIn && !babelOut) fail('--babel-compile 需要 --babel-out');
 if (typeof WebSocket === 'undefined') fail('需要 Node >= 22（原生 WebSocket）');
 
 function usage(code) {
@@ -129,7 +147,9 @@ function usage(code) {
     + '       [--shot <png> [--full]] [--click <selector> [--expect <selector>]]... [--reach <selector>]... [--record <dir>]\n'
     + '       [--structure]（只输出卡片/按钮/胶囊/重复动作/首屏图片占比/固定栏等结构事实，不改退出码）\n'
     + '       [--allow-static-expect]（--expect 默认要求可观察状态变化）\n'
-    + '       [--ledger-add <项目名>] [--ledger-check [N]] [--ledger [N]]\n',
+    + '       [--design-audit <json>]（采集 design_lint 事实；可配 --shot/--full/--tile-height/--tile-max）\n'
+    + '       [--appstore-json <json> --appstore-shots-dir <dir> --device-scale <n>]（App Store 宣传图采集）\n'
+    + '       [--babel-compile <in.json> --babel-out <out.json>]（离线打包用的 JSX 预编译）\n',
   );
   process.exit(code);
 }
@@ -1037,61 +1057,232 @@ async function checkUrl(chrome, url) {
   }
 }
 
-// ---- 外观账本（本机私有设计产物指纹；只提示，不阻断）----
-const ledgerHome = process.env.DESIGNWISE_HOME || path.join(homedir(), '.designwise');
-const ledgerPath = path.join(ledgerHome, 'ledger.jsonl');
 
-// 账本只存"能认出这是哪次交付"的最小信息：查询串与锚点常含 token / 签名 / 会话参数，一律丢弃；
-// `user:pass@` 是 basic auth 凭据，账本认交付不需要它，同样剥掉（只剥 scheme 之后到第一个 / 之前那段）。
-function ledgerSafeUrl(raw) {
-  const text = String(raw || '');
-  if (!text) return '';
-  const cut = text.split(/[?#]/)[0];
-  const bare = cut.replace(/^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)[^/@]*@/, '$1');
-  return bare.length > 300 ? `${bare.slice(0, 300)}…` : bare;
-}
+// ---- 设计体检 / 打磨 / App Store 宣传图采集（统一 Chrome/CDP 通路）----
+const DESIGN_COLLECT_JS = "\n() => {\n  const cv = document.createElement('canvas'); cv.width = cv.height = 1;\n  const cx = cv.getContext('2d', { willReadFrequently: true });\n  const cache = {};\n  // 任何 CSS 颜色（含 oklch/color-mix）→ [r,g,b,a]，靠画一个像素读回来，不自己解析\n  const rgba = (s) => {\n    if (!s || s === 'transparent') return [0, 0, 0, 0];\n    if (cache[s]) return cache[s];\n    cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = s; cx.fillRect(0, 0, 1, 1);\n    const d = cx.getImageData(0, 0, 1, 1).data;\n    // alpha 只在「第四个分量」或「/ 后面」才有：rgb(187,187,187) 的最后一个数不是 alpha\n    let a = 1; const inner = (/\\(([^)]*)\\)/.exec(s) || [])[1] || '';\n    const parts = inner.split(/[\\s,/]+/).filter(Boolean);\n    const raw = inner.includes('/') ? parts[parts.length - 1] : (/^(rgba|hsla)\\(/.test(s) && parts.length === 4 ? parts[3] : null);\n    if (raw) a = raw.endsWith('%') ? parseFloat(raw) / 100 : parseFloat(raw);\n    return (cache[s] = [d[0], d[1], d[2], a]);\n  };\n  const lum = ([r, g, b]) => { const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };\n  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };\n  const opaqueBg = (e) => {   // 返回 [r,g,b,1]、null（图/渐变/画布，算不了）或 undefined（透明，继续往下找）\n    if (/^(IMG|VIDEO|CANVAS|PICTURE|IFRAME)$/.test(e.tagName) || e instanceof SVGElement) return null;\n    const cs = getComputedStyle(e);\n    if (cs.backgroundImage && cs.backgroundImage !== 'none') return null;\n    const c = rgba(cs.backgroundColor); return c[3] > 0.9 ? c : undefined;\n  };\n  const bgOf = (el) => {\n    const own = opaqueBg(el); if (own !== undefined) return own;   // 按钮、标签自带的底色先算\n    const r = el.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;\n    if (x >= 0 && y >= 0 && x < innerWidth && y < innerHeight) {\n      for (const e of document.elementsFromPoint(x, y)) {\n        if (e === el || el.contains(e)) continue;\n        const b = opaqueBg(e); if (b !== undefined) return b;\n      }\n      return [255, 255, 255, 1];\n    }\n    for (let e = el.parentElement; e && e.nodeType === 1; e = e.parentElement) { const b = opaqueBg(e); if (b !== undefined) return b; }\n    return [255, 255, 255, 1];\n  };\n  const opacityOf = (el) => { let o = 1; for (let e = el; e && e.nodeType === 1; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity); return o; };\n  // SVG 里的字按渲染后的大小算（viewBox 会放大缩小）\n  // SVG 里的字要乘上 viewBox 的缩放才是它画出来的大小；但外层 CSS transform（比如展示板上缩到 0.8 倍的手机）要扣掉，\n  // HTML 的字也不算这层，两边口径一致\n  const scaleOf = (el) => {\n    if (!(el instanceof SVGElement) || !el.getScreenCTM) return 1;\n    const m = el.getScreenCTM(); if (!m) return 1;\n    const root = el.ownerSVGElement ? (function r(n) { return n.ownerSVGElement ? r(n.ownerSVGElement) : n; })(el) : el;\n    const css = root.clientWidth ? root.getBoundingClientRect().width / root.clientWidth : 1;\n    return (Math.hypot(m.a, m.b) || 1) / (css || 1);\n  };\n  const CAPTION = 'figcaption, footer, small, caption, aside, sup, sub, [class*=caption], [class*=credit], [class*=footnote], [class*=meta]';\n  const visible = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);\n    return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && parseFloat(cs.opacity) > 0.05; };\n  const ownText = (el) => Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();\n  const fam = (s) => (s || '').split(',')[0].replace(/[\"']/g, '').trim();\n\n  const out = { small: [], lowContrast: [], eyebrows: [], dots: 0, emDashLabels: 0, arrows: 0, numbered: [],\n                accentWord: [], cardKit: 0, hairlines: 0, radiusZero: 0, radiusTotal: 0, monoSmall: 0,\n                broken: [], fonts: {}, display: null, body: null, headlineSerif: false, textColors: {}, bg: null,\n                bodySmall: [], relImgs: [], textTotal: 0, devices: [] };\n\n  const all = Array.from(document.body ? document.body.querySelectorAll('*') : []);\n  const cardSig = {};\n  let displayEl = null, maxFs = 0;   // 标题字体 = 页面上字号最大的那段文字用的字体\n  for (const el of all) {\n    if (!visible(el)) continue;\n    if (el.closest('[data-lint-skip]')) continue;   // 设备外壳、微信胶囊和原生 tabBar 这类不归设计稿管的东西\n    const cs = getComputedStyle(el);\n    const t = ownText(el);\n    const fs = parseFloat(cs.fontSize) * scaleOf(el);\n    if (t.length > 1) {\n      out.textTotal += t.length;\n      if (fs > maxFs) { maxFs = fs; displayEl = el; }\n      const f = fam(cs.fontFamily); out.fonts[f] = (out.fonts[f] || 0) + t.length;\n      const col = rgba(cs.color); const key = col.slice(0, 3).join(',');\n      out.textColors[key] = (out.textColors[key] || 0) + t.length * fs;\n      if (fs < (window.__MIN_LABEL || 12)) out.small.push({ text: t.slice(0, 30), px: Math.round(fs) });\n      // 像正文的字：一段超过 28 字、又不是图注页脚，按正文下限算（不管它是 p、li 还是 div）\n      if (t.length >= 28 && !el.closest(CAPTION) && fs < (window.__MIN_BODY || 14)) out.bodySmall.push({ text: t.slice(0, 30), px: Math.round(fs) });\n      const bg = bgOf(el);\n      if (bg) { const a = col[3] * opacityOf(el);   // 半透明的字先和底色混合再算对比度\n        const fg = [0, 1, 2].map((i) => col[i] * a + bg[i] * (1 - a));\n        const c = contrast(fg, bg); const large = fs >= 24 || (fs >= 18.66 && parseInt(cs.fontWeight) >= 700);\n        if (c < (large ? 3 : 4.5)) out.lowContrast.push({ text: t.slice(0, 30), ratio: Math.round(c * 100) / 100, px: fs }); }\n      const latin = t.replace(/[^A-Za-z]/g, '');\n      const caps = cs.textTransform === 'uppercase' || (latin.length >= 3 && latin === latin.toUpperCase());\n      const ls = cs.letterSpacing === 'normal' ? 0 : parseFloat(cs.letterSpacing) / fs;\n      if (caps && latin.length >= 2 && ls >= 0.06 && fs <= 15) out.eyebrows.push(t.slice(0, 30));\n      if (/\\s·\\s/.test(t)) out.dots += (t.match(/\\s·\\s/g) || []).length;\n      if (/^[A-Z][A-Z\\s]{1,20}\\s—\\s\\S/.test(t)) out.emDashLabels++;\n      if (/→\\s*$/.test(t) && (el.closest('a,button') || cs.cursor === 'pointer')) out.arrows++;\n      if (/^0\\d([\\s./—-]|$)/.test(t) && t.length <= 6) out.numbered.push(t);\n      if (/mono/i.test(cs.fontFamily) && fs <= 14) out.monoSmall++;\n    }\n    // 卡片套件：同一圆角 + 同一阴影反复出现\n    const r = el.getBoundingClientRect();\n    // 手机机身不算：展示板上并排四台手机，是同一圆角同一阴影重复四次，但那是设备，不是卡片\n    const device = r.width >= 160 && r.height / r.width >= 1.7 && r.height / r.width <= 2.4 && parseFloat(cs.borderRadius) >= 24;\n    if (device && !out.devices.some((d) => d.el.contains(el))) out.devices.push({ el, x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height });\n    if (cs.boxShadow !== 'none' && parseFloat(cs.borderRadius) > 0 && !device) {\n      const sig = cs.borderRadius + '|' + cs.boxShadow; cardSig[sig] = (cardSig[sig] || 0) + 1;\n    }\n    if (r.width > 200 && ['Top', 'Bottom', 'Left', 'Right'].some((s) => cs['border' + s + 'Style'] !== 'none' && parseFloat(cs['border' + s + 'Width']) > 0 && parseFloat(cs['border' + s + 'Width']) <= 1)) out.hairlines++;\n    if (r.width > 120 && r.height > 60 && (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || cs.borderStyle !== 'none')) {\n      out.radiusTotal++; if (parseFloat(cs.borderRadius) === 0) out.radiusZero++;\n    }\n  }\n  out.cardKit = Math.max(0, ...Object.values(cardSig));\n  out.devices = out.devices.map(({ x, y, w, h }) => ({ x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }));\n\n  // 标题里只给一个词换色/斜体\n  for (const h of document.querySelectorAll('h1, h2')) {\n    if (!visible(h)) continue;\n    const hs = getComputedStyle(h); const total = h.textContent.trim().length;\n    for (const c of h.querySelectorAll('em, i, span, strong, b, mark')) {\n      const cs = getComputedStyle(c); const n = c.textContent.trim().length;\n      if (n > 0 && n <= total * 0.4 && (cs.color !== hs.color || cs.fontStyle !== hs.fontStyle || cs.fontFamily !== hs.fontFamily)) { out.accentWord.push(h.textContent.trim().slice(0, 40)); break; }\n    }\n  }\n  const h = displayEl;\n  if (h) { const cs = getComputedStyle(h); out.display = fam(cs.fontFamily);\n    // 只看第一个真正被用上的字体：「Inter, sans-serif」里的 sans-serif 不能被当成 serif\n    const first = cs.fontFamily.split(',').map((x) => x.replace(/[\"']/g, '').trim()).find((x) => document.fonts.check(`16px \"${x}\"`) || /^(serif|sans-serif|monospace)$/.test(x)) || out.display;\n    out.headlineSerif = !/sans/i.test(first) && /(^serif$|garamond|newsreader|serif|caslon|playfair|fraunces|cormorant|tiempos|lora|baskerville|didot|bodoni|georgia|times|songti|宋|明朝|mincho)/i.test(first); }\n  const p = Array.from(document.querySelectorAll('p, li')).find((e) => visible(e) && e.textContent.trim().length > 20);\n  if (p) { const cs = getComputedStyle(p); out.body = fam(cs.fontFamily); out.bodyPx = parseFloat(cs.fontSize); }\n  for (const img of document.images) {\n    const src = img.getAttribute('src') || '';\n    if (img.complete && img.naturalWidth === 0 && visible(img)) out.broken.push(src.slice(0, 80) || '(无 src)');\n    else if (src && !/^(data:|https?:|blob:)/.test(src)) out.relImgs.push(src.slice(0, 60));\n  }\n  out.bg = rgba(getComputedStyle(document.body).backgroundColor)[3] > 0.5 ? rgba(getComputedStyle(document.body).backgroundColor) : rgba(getComputedStyle(document.documentElement).backgroundColor);\n  // App Store 宣传图：页面的灰底只是预览用的边距，外观看的是那几张图。底色取第一张的，标题字体取第一张里最大的字\n  const panels = [...document.querySelectorAll('.as-panel,.as-strip')];\n  if (panels.length) {\n    out.panels = Math.min(panels.length, 3);\n    const pb = rgba(getComputedStyle(panels[0]).backgroundColor); if (pb[3] > 0.5) out.bg = pb;\n    let top = null, px = 0;\n    for (const el of panels[0].querySelectorAll('*')) {\n      if (el.closest('[data-ui]') || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;\n      const f = parseFloat(getComputedStyle(el).fontSize); if (f > px) { px = f; top = el; }\n    }\n    if (top) { const cs = getComputedStyle(top); const first = fam(cs.fontFamily); out.display = first;\n      out.headlineSerif = !/sans/i.test(first) && /(^serif$|garamond|newsreader|serif|caslon|playfair|fraunces|cormorant|tiempos|lora|baskerville|didot|bodoni|georgia|times|songti|宋|明朝|mincho)/i.test(first); }\n  }\n  // App Store 宣传图：记录每张 panel 在页面中的绝对坐标，供截图裁切/拼图\n  out.panelRects = panels.map((p) => { const r = p.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; });\n  return out;\n}\n";
+const DESIGN_AUDIT_JS = `(() => {
+  window.__MIN_BODY = __MIN_BODY__;
+  window.__MIN_LABEL = __MIN_LABEL__;
+  return (__COLLECT__)();
+})()`;
 
-function readLedger(limit) {
-  if (!existsSync(ledgerPath)) return [];
-  const rows = [];
-  for (const line of readFileSync(ledgerPath, 'utf8').split('\n')) {
-    if (!line.trim()) continue;
-    try {
-      rows.push(JSON.parse(line));
-    } catch {
-      /* 跳过坏行，不因此失败 */
+const TILE_FN_JS = "\n([top, h]) => {\n  const vis = (e) => {\n    const r = e.getBoundingClientRect();\n    if (r.width < 2 || r.height < 2) return null;\n    const y0 = r.top + window.scrollY, y1 = y0 + r.height;\n    if (y1 <= top || y0 >= top + h) return null;\n    const cs = getComputedStyle(e);\n    if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) return null;\n    return r;\n  };\n  let graphics = 0, chars = 0, big = 0;\n  for (const e of document.querySelectorAll('img,svg,canvas,video,picture')) {\n    const r = vis(e); if (!r) continue;\n    if (e.closest('svg') && e.tagName.toLowerCase() !== 'svg') continue;\n    if (r.width * r.height >= 48 * 48) graphics++;          // 小于 48px 见方的算图标，不算图形\n  }\n  for (const e of document.querySelectorAll('body *')) {\n    const r = vis(e); if (!r) continue;\n    const cs = getComputedStyle(e);\n    // 背景里放的是真图（url）时和 <img> 同一个门槛；渐变之类的要够大才算图形\n    if (cs.backgroundImage && cs.backgroundImage !== 'none'\n        && r.width * r.height >= (cs.backgroundImage.includes('url(') ? 48 * 48 : 200 * 120)) graphics++;\n    for (const n of e.childNodes) if (n.nodeType === 3) {\n      const t = n.textContent.trim(); if (!t) continue;\n      chars += t.length;\n      if (parseFloat(cs.fontSize) >= 64) big = Math.max(big, parseFloat(cs.fontSize));\n    }\n  }\n  return { graphics, chars, big };\n}\n";
+const APPSTORE_PROBE_JS = "() => {\n  const out = [];\n  document.querySelectorAll('.as-panel, .as-strip').forEach(sec => {\n    window.scrollTo(0, 0);\n    const sr = sec.getBoundingClientRect();\n    const n = sec.classList.contains('as-strip') ? Math.max(1, Math.round(parseFloat(getComputedStyle(sec).getPropertyValue('--n')) || 1)) : 1;\n    const pw = sr.width / n, items = [];\n    const walk = document.createTreeWalker(sec, NodeFilter.SHOW_TEXT);\n    let node;\n    while ((node = walk.nextNode())) {\n      const t = node.textContent.replace(/\\s+/g, ' ').trim();\n      if (!t) continue;\n      const el = node.parentElement, cs = getComputedStyle(el);\n      if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity < 0.05) continue;\n      const range = document.createRange(); range.selectNodeContents(node);\n      for (const r of range.getClientRects()) {\n        if (r.width < 2 || r.height < 2) continue;\n        items.push({t: t.slice(0, 18), size: parseFloat(cs.fontSize), ui: !!el.closest('[data-ui]'),\n                    x0: r.left - sr.left, x1: r.right - sr.left, y0: r.top - sr.top, y1: r.bottom - sr.top});\n      }\n    }\n    out.push({n, w: sr.width, h: sr.height, pw, items});\n  });\n  return out;\n}";
+const BABEL_TRANSFORM_JS = `([code, presets]) => {
+  try {
+    if (typeof Babel === 'undefined') return {ok: false, err: 'Babel not loaded'};
+    return {ok: true, code: Babel.transform(code, {presets, filename: 'page.jsx',
+      generatorOpts: {jsescOption: {minimal: true}}}).code};
+  } catch (e) { return {ok: false, err: String(e).slice(0, 300)}; }
+}`;
+
+async function launchTarget(chrome, vpWidth, vpHeight, scale) {
+  const profile = mkdtempSync(path.join(tmpdir(), 'dw-cdp-'));
+  const port = 9300 + Math.floor(Math.random() * 400);
+  const proc = spawn(chrome, [
+    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    '--hide-scrollbars', `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`,
+    `--window-size=${vpWidth},${vpHeight}`, '--allow-file-access-from-files',
+  ], { stdio: 'ignore' });
+  const cleanup = () => {
+    try { proc.kill('SIGTERM'); } catch { /* ignore */ }
+    setTimeout(() => { try { proc.kill('SIGKILL'); } catch { /* ignore */ } }, 500);
+    try { rmSync(profile, { recursive: true, force: true }); } catch { /* ignore */ }
+  };
+  const deadline = Date.now() + timeout;
+  let ready = false;
+  while (Date.now() < deadline) {
+    try { await httpJson(port, '/json/version'); ready = true; break; } catch { await sleep(120); }
+  }
+  if (!ready) { cleanup(); throw new Error('Chrome 调试端口未就绪'); }
+  const target = await httpJson(port, '/json/new?about:blank', 'PUT');
+  const cdp = new Cdp(target.webSocketDebuggerUrl);
+  await cdp.open();
+  const consoleErrors = [];
+  const exceptions = [];
+  cdp.on('Runtime.consoleAPICalled', (p) => {
+    if (p.type === 'error') {
+      consoleErrors.push((p.args || []).map((a) => a.value || a.description || '').join(' ').slice(0, 300));
     }
-  }
-  return rows.slice(-limit).reverse();
+  });
+  cdp.on('Runtime.exceptionThrown', (p) => {
+    exceptions.push((p.exceptionDetails && p.exceptionDetails.text) || 'uncaught exception');
+  });
+  await cdp.send('Runtime.enable');
+  await cdp.send('Page.enable');
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: vpWidth, height: vpHeight, deviceScaleFactor: scale, mobile: false,
+  });
+  let loaded = false;
+  cdp.on('Page.loadEventFired', () => { loaded = true; });
+  const close = async () => {
+    await httpJson(port, `/json/close/${target.id}`).catch(() => {});
+    cdp.close();
+    cleanup();
+  };
+  return { cdp, loaded: () => loaded, port, target, consoleErrors, exceptions, close };
 }
 
-function appendLedger(entry) {
-  const dir = path.dirname(ledgerPath);
-  const dirExisted = existsSync(dir);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  // 目录/文件都按私有收口：账本属于本机设计记录，不是共享数据。
-  // 只收紧本次新建的目录；用户通过 DESIGNWISE_HOME 指定的既有目录不改权限。
-  if (!dirExisted) {
-    try { chmodSync(dir, 0o700); } catch { /* 非 POSIX 或无权限时保持原样 */ }
+async function waitPageReady(cdp, targetState, extraMs) {
+  const deadline = Date.now() + Math.min(timeout, 20000);
+  while (!targetState.loaded() && Date.now() < deadline) await sleep(50);
+  // 等 React/Babel 首屏渲染出内容，避免空白页被量成事实
+  const renderDeadline = Date.now() + 5000;
+  while (Date.now() < renderDeadline) {
+    try {
+      const n = await evalValue(cdp, 'document.body ? document.body.innerText.trim().length : 0');
+      if (n > 0) break;
+    } catch { /* ignore */ }
+    await sleep(150);
   }
-  appendFileSync(ledgerPath, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
-  try { chmodSync(ledgerPath, 0o600); } catch { /* 同上 */ }
+  try { await evalValue(cdp, 'document.fonts && document.fonts.ready.then(() => true)'); } catch { /* ignore */ }
+  await sleep(Math.max(0, extraMs));
 }
 
-function familyHits(mine, theirs) {
-  const hits = [];
-  if (!mine || !theirs) return hits;
-  if (mine.bg && mine.bg === theirs.bg && mine.bg !== 'unknown') hits.push(`同底色 ${mine.bg}`);
-  const mineTop = (mine.palette || []).slice(0, 3).map((p) => p.color);
-  const theirColors = (theirs.palette || []).map((p) => p.color);
-  const overlap = mineTop.filter((c) => theirColors.includes(c));
-  if (overlap.length >= 2) hits.push(`主色板重合 ${overlap.length} 色（${overlap.join(' ')}）`);
-  const a = mine.skeleton || {};
-  const b = theirs.skeleton || {};
-  if (a.columns === b.columns && a.sections === b.sections && a.columns) {
-    hits.push(`骨架同为 ${a.sections} 段 × ${a.columns} 列`);
+async function captureShot(cdp, file, full, fallbackW, fallbackH) {
+  const opts = { format: 'png' };
+  if (full) {
+    const metrics = await cdp.send('Page.getLayoutMetrics');
+    const size = metrics.cssContentSize || metrics.contentSize || {};
+    opts.clip = {
+      x: 0, y: 0,
+      width: Math.ceil(size.width || fallbackW),
+      height: Math.ceil(size.height || fallbackH),
+      scale: 1,
+    };
+    opts.captureBeyondViewport = true;
   }
-  return hits;
+  const grabbed = await cdp.send('Page.captureScreenshot', opts);
+  mkdirSync(path.dirname(file), { recursive: true });
+  const buf = Buffer.from(grabbed.data, 'base64');
+  writeFileSync(file, buf);
+  return { path: file, bytes: buf.length, full: Boolean(full) };
+}
+
+async function auditUrl(chrome, url) {
+  const inst = await launchTarget(chrome, width, height, deviceScale);
+  try {
+    await inst.cdp.send('Page.navigate', { url });
+    await waitPageReady(inst.cdp, inst, auditWait);
+    const expr = DESIGN_AUDIT_JS
+      .replaceAll('__COLLECT__', () => DESIGN_COLLECT_JS)
+      .replaceAll('__MIN_BODY__', String(auditMinBody ?? fontMin))
+      .replaceAll('__MIN_LABEL__', String(auditMinLabel ?? Math.min(fontMin, 12)));
+    const res = await inst.cdp.send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: false });
+    if (res.exceptionDetails) throw new Error(JSON.stringify(res.exceptionDetails).slice(0, 500));
+    const facts = res.result.value || {};
+    let shot = null;
+    if (shotPath) shot = await captureShot(inst.cdp, shotPath, fullPage, width, height);
+    let tiles = null;
+    if (tileHeight > 0) {
+      const metrics = await inst.cdp.send('Page.getLayoutMetrics');
+      const size = metrics.cssContentSize || metrics.contentSize || {};
+      const total = Math.ceil(size.height || height);
+      const count = Math.min(tileMax, Math.max(1, Math.ceil(total / tileHeight)));
+      tiles = [];
+      for (let i = 0; i < count; i += 1) {
+        const top = i * tileHeight;
+        const t = await evalValue(inst.cdp, `(${TILE_FN_JS})(${JSON.stringify([top, tileHeight])})`);
+        tiles.push({ ...(t || {}), top, height: Math.min(tileHeight, total - top) });
+      }
+      facts.documentHeight = total;
+    }
+    const payload = {
+      ok: true,
+      url,
+      title: facts.title || '',
+      viewport: `${width}x${height}`,
+      scale: deviceScale,
+      facts,
+      errors: [...inst.consoleErrors, ...inst.exceptions],
+      shot,
+      tiles,
+    };
+    mkdirSync(path.dirname(designAuditPath), { recursive: true });
+    writeFileSync(designAuditPath, JSON.stringify(payload, null, 2));
+    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    return 0;
+  } finally {
+    await inst.close();
+  }
+}
+
+async function appstoreUrl(chrome, url) {
+  const inst = await launchTarget(chrome, width, height, deviceScale);
+  try {
+    await inst.cdp.send('Page.navigate', { url });
+    await waitPageReady(inst.cdp, inst, 400);
+    const report = await evalValue(inst.cdp, `(${APPSTORE_PROBE_JS})()`);
+    mkdirSync(appstoreShotsDir, { recursive: true });
+    const sections = [];
+    for (let i = 0; i < (report || []).length; i += 1) {
+      const rect = await evalValue(inst.cdp, `(() => {
+        const sec = document.querySelectorAll('.as-panel, .as-strip')[${i}];
+        if (!sec) return null;
+        window.scrollTo(0, 0);
+        const r = sec.getBoundingClientRect();
+        return {x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height};
+      })()`);
+      if (!rect || rect.w <= 0 || rect.h <= 0) continue;
+      const grabbed = await inst.cdp.send('Page.captureScreenshot', {
+        format: 'png',
+        clip: { x: rect.x, y: rect.y, width: rect.w, height: rect.h, scale: 1 },
+        captureBeyondViewport: true,
+      });
+      const file = path.join(appstoreShotsDir, `panel-${i + 1}.png`);
+      const buf = Buffer.from(grabbed.data, 'base64');
+      writeFileSync(file, buf);
+      sections.push({ index: i, file, rect, bytes: buf.length });
+    }
+    const payload = {
+      ok: true, url, viewport: `${width}x${height}`, scale: deviceScale,
+      report, sections, errors: [...inst.consoleErrors, ...inst.exceptions],
+    };
+    mkdirSync(path.dirname(appstoreJson), { recursive: true });
+    writeFileSync(appstoreJson, JSON.stringify(payload, null, 2));
+    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    return 0;
+  } finally {
+    await inst.close();
+  }
+}
+
+async function babelCompile(chrome) {
+  const input = JSON.parse(readFileSync(babelCompileIn, 'utf8'));
+  const code = input.code || '';
+  const presets = input.presets || ['react'];
+  const inst = await launchTarget(chrome, 400, 300, 1);
+  try {
+    const babelJs = readFileSync(path.join(skillRootDir(), 'assets', 'vendor', 'babel.min.js'), 'utf8');
+    await inst.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: babelJs });
+    await inst.cdp.send('Page.navigate', { url: 'about:blank' });
+    await sleep(600);
+    const res = await evalValue(inst.cdp, `(${BABEL_TRANSFORM_JS})(${JSON.stringify([code, presets])})`);
+    writeFileSync(babelOut, JSON.stringify(res, null, 2));
+    process.stdout.write(`${JSON.stringify(res)}\n`);
+    return res && res.ok ? 0 : 1;
+  } finally {
+    await inst.close();
+  }
+}
+
+const skillRootDir = () => path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+
+// 主流程分流：审计 / App Store / Babel 编译模式不跑普通 UI 验收
+if (babelCompileIn) {
+  const ch = findChrome();
+  const rc = await babelCompile(ch);
+  process.exit(rc);
+}
+if (designAuditPath || appstoreJson) {
+  const ch = findChrome();
+  try {
+    const rc = designAuditPath ? await auditUrl(ch, urls[0]) : await appstoreUrl(ch, urls[0]);
+    process.exit(rc);
+  } catch (err) {
+    process.stderr.write(`check-ui: ${String(err && err.message ? err.message : err)}\n`);
+    process.exit(2);
+  }
 }
 
 const chrome = urls.length ? findChrome() : '';
@@ -1101,75 +1292,6 @@ for (const url of urls) {
     reports.push(await checkUrl(chrome, url));
   } catch (err) {
     reports.push({ url, pass: false, error: String(err && err.message ? err.message : err) });
-  }
-}
-
-let ledger = null;
-const ledgerNotes = [];
-if (ledgerQuery || ledgerCheck || ledgerAdd) {
-  const recent = readLedger(ledgerWindow);
-  ledger = {
-    path: ledgerPath,
-    window: ledgerWindow,
-    entries: recent.length,
-    recent: recent.map((e) => ({
-      ts: e.ts,
-      project: e.project || '',
-      title: e.title || '',
-      url: ledgerSafeUrl(e.url),
-      bg: e.fingerprint ? e.fingerprint.bg : undefined,
-      skeleton: e.fingerprint ? e.fingerprint.skeleton : undefined,
-    })),
-  };
-
-  if (ledgerCheck && reports.length) {
-    const matches = [];
-    for (const report of reports) {
-      if (!report.fingerprint) continue;
-      for (const prev of recent) {
-        const hits = familyHits(report.fingerprint, prev.fingerprint);
-        if (hits.length >= 2) {
-          matches.push({
-            url: report.url,
-            with: prev.project || prev.title || prev.url || '(未命名)',
-            ts: prev.ts,
-            hits,
-          });
-        }
-      }
-      const own = matches.filter((m) => m.url === report.url);
-      if (own.length) {
-        report.warnings = report.warnings || [];
-        report.warnings.push({
-          code: 'ledger-family',
-          message: `与最近 ${ledgerWindow} 个交付里的 ${own.length} 个外观同族（只提示，不阻断）：`
-            + own.slice(0, 2).map((m) => `${m.with} → ${m.hits.join('、')}`).join(' | '),
-        });
-        ledgerNotes.push(`黄灯：${report.url} 与历史交付外观同族（${own.length} 个），确认这是有意的延续还是无意识重复`);
-      }
-    }
-    ledger.matches = matches;
-  }
-
-  if (ledgerAdd && reports.length) {
-    const added = [];
-    for (const report of reports) {
-      if (!report.fingerprint) continue;
-      const entry = {
-        ts: new Date().toISOString(),
-        project: String(ledgerAdd).slice(0, 80),
-        url: ledgerSafeUrl(report.url),
-        title: String(report.title || '').slice(0, 80),
-        fingerprint: report.fingerprint,
-      };
-      try {
-        appendLedger(entry);
-        added.push({ url: entry.url, ts: entry.ts });
-      } catch (err) {
-        ledger.error = String(err && err.message ? err.message : err);
-      }
-    }
-    ledger.added = added;
   }
 }
 
@@ -1190,22 +1312,14 @@ const payload = {
   allPass: urls.length ? reports.every((r) => r.pass) : null,
   reports,
 };
-if (ledger) payload.ledger = ledger;
-if (!urls.length) payload.mode = 'ledger';
 
 process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
 process.stderr.write('check-ui: 结果为 CSS px 采集，不等同于 Android dp 合规；原生界面需按 dp/真机复核。\n');
 
-for (const note of ledgerNotes) process.stderr.write(`check-ui: ${note}\n`);
-if (ledger && ledger.error) process.stderr.write(`check-ui: 账本写入失败（不影响页面检查结论）：${ledger.error}\n`);
 if (shotFailed) {
   for (const r of reports) {
     if (r.shot && r.shot.error) process.stderr.write(`check-ui: 截图失败 ${r.shot.path}：${r.shot.error}\n`);
   }
-}
-
-if (ledger && ledger.added && ledger.added.length) {
-  process.stderr.write(`check-ui: 已写入账本 ${ledger.added.length} 条 → ${ledgerPath}\n`);
 }
 
 const blockers = [];

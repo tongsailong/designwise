@@ -41,3 +41,5 @@ __pycache__/
 .zcode/v3/criteria.md
 .zcode/v3/evidence/
 .zcode/v3/*.lock
+# DesignWise 4.0 本地架构咨询、基线与探针证据（仅本机保留，不进入版本库）
+.zcode/v4/

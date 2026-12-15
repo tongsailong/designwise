@@ -3,7 +3,7 @@
 
 这份清单是人工/会话内逐条执行的断言集，没有运行期执行器，因此结构或口径漂移
 不会自己报错。本文件只校验「它能被解析、字段完整、ID 唯一、不残留已废止的旧流程
-表述、阶段与文件引用可解析、DesignWise 3.0 核心验收场景仍在」，防止清单随流程演进静默过期。
+表述、阶段与文件引用可解析、DesignWise 4.0 核心验收场景仍在」，防止清单随流程演进静默过期。
 
 它锁结构与字面，不判断语义；措辞是否仍准确表达新流程由人工验收与独立复核确认。
 
@@ -37,7 +37,6 @@ DEPRECATED = (
     "生图前预审",
     "预审不选方向",
     "Copilot 裁决",
-    "CONSULT",
     "call_gpt",
     "bridge_evidence",
     "阶段 7",
@@ -45,7 +44,11 @@ DEPRECATED = (
     "G7",
     "gpt-visual-workflow.md",
     "direction-gpt-path.md",
-    "materials.md",
+    "direction-strategy.md",
+    "direction_divergence.py",
+    "prompt_lint.py",
+    "concept-index",
+    "concept-prompts.md",
     "ui-demo-animation.md",
     "storyboard-basics.md",
     "launch-film-director-notes.md",
@@ -56,6 +59,11 @@ DEPRECATED = (
     "render-video.js",
     "export_deck",
     "html2pptx",
+    "huashu-gpt-image",
+    "check-ui.mjs --ledger",
+    "identity-frames",
+    "按场景决定",
+    "默认 3 个独立结构假设",
     "Copilot 只做治理",
     "Copilot 只做轻量治理",
     "不默认发起认知咨询",
@@ -74,63 +82,70 @@ REQUIRED_COVERAGE = {
     "产品三问": "产品三问",
     "原生可行性前置": "原生可行性前置检查",
     "范围冻结": "范围冻结",
-    "方向数按场景决定": "按场景决定",
-    "新产品默认三方向": "默认 3 个独立结构假设",
-    "单方向最优": "1 个最优方向",
-    "两到三方向": "2–3 个",
-    "全部拒绝并重做": "全部拒绝",
-    "不为展示造 A/B/C": "不为展示选项制造 A/B/C",
-    "差异在结构层": "结构层",
-    "方向卡 form 归属": "form 来自产品的哪里",
-    "产品独有结构隐喻": "产品独有的结构隐喻",
-    "提示词任务块": "任务块",
-    "原则转译块": "原则转译块",
-    "共用块逐字相同": "逐字相同",
-    "差异实测脚本": "direction_divergence.py",
-    "脚本只给事实": "脚本只给事实",
-    "失败关闭": "失败关闭",
-    "失败不进原型": "不得进入原型",
-    "ZCode 设计决策主体": "ZCode 原生 Agent",
-    "不把设计裁决外置": "不把设计裁决外置",
-    "三出口": "采用 / 融合 / 全部拒绝",
-    "记录机会成本": "机会成本",
-    "局部迭代": "局部迭代",
-    "实质变化重走": "实质变化",
-    "融合统一逻辑": "统一信息层级",
+    # Huashu 三方向门与用户选择（4.0 取代旧的按场景方向数量）
+    "三方向门": "三方向门",
+    "六候选三逻辑": "六候选",
+    "三逻辑各两候选": "最佳设计师",
+    "现实参照": "现实参照",
+    "秒数轮盘": "秒数轮盘",
+    "六张候选卡": "六张候选",
+    "挑三张最强最不同": "挑三张最强",
+    "完整 HTML 初稿": "三份完整 HTML 初稿",
+    "真实截图与一轮打磨": "每方向一轮打磨",
+    "用户选择停下": "用户选择",
+    "用户原话记录": "用户原话",
+    "direction-approved": "direction-approved",
+    "合法豁免": "豁免",
+    "GPT 只建议不代选": "不代选",
+    "方向差异实测": "design_lint.py compare",
+    "参照对照实测": "ref_card.py compare",
+    "参照测量": "ref_card.py measure",
+    "真实参考截图": "真实参考",
+    "结构层实质不同": "结构层",
     "拼图不是融合": "拼图不是融合",
-    "概念图不是 UI 真相": "概念图不是 UI 真相",
-    "交互真实": "交互与状态必须真实",
-    "延迟到原生": "deferred-native",
-    "覆盖不静默消失": "不得静默消失",
-    "覆盖 id 集合": "coverage.json",
-    "缩放矩阵": "1.0/1.3/1.6/2.0",
-    "浏览器 zoom 不算": "浏览器 zoom",
-    "真实素材": "真实素材",
+    "全部拒绝出口": "全部拒绝",
+    "方向卡 form 归属": "form 来自产品的哪里",
+    "八个决定": "八个决定",
+    "机会成本": "机会成本",
+    "初稿探针不是 UI 真相": "不是 UI 真相",
+    # 材料分档、真实生图与提示词
+    "能力分档": "capabilities.py",
+    "T0 与 T1 分档": "T1",
+    "T0 真实素材": "T0",
+    "真实图片网关": "zcode_image.py",
+    "封闭事实清单": "封闭事实清单",
+    "Prompt 九字段": "完整优化版 Prompt",
+    "Prompt 共创": "Prompt 共创",
     "先复用再生成": "先复用再生成",
     "素材三态": "素材三态",
-    "临时素材拦截": "status=temp",
-    "cover 不等于 CENTER_CROP": "CENTER_CROP",
-    "触控 48dp": "48dp",
+    "素材实际集成": "实际进入原型",
     "生图不可用时诚实暂停": "不得用 HTML/CSS/SVG",
-    "组件等价映射": "组件等价",
-    "禁用替代": "禁用替代",
-    "绘制层级": "绘制层级",
-    "滚动与可达": "滚动与可达",
-    "业务规则出处": "业务规则出处",
-    "token 换肤不算落地": "token 换肤",
-    "三方对照": "三方对照",
-    "真机装包入口": "adb-auto-install.sh",
-    "验收四态": "NOT TESTED",
-    "工程与设计双验收": "两项都达标才算整体通过",
-    "测试能力边界": "测试能力边界",
-    "范围边界": "只做 App UI",
+    "脚本只给事实": "脚本只给事实",
+    "不设未校准阈值": "未经真实样本校准",
+    # 设计体系与质量
+    "ZCode 设计判断主体": "设计判断",
+    "不把方向交给 Copilot": "不拥有设计决策权",
+    "不做设计裁决": "不做设计裁决",
+    "咨询不是审批": "不是审批节点",
+    "咨询图像指纹": "sha256",
+    "无图认知咨询": "无图认知咨询",
+    "无图不得评价像素": "不得评价像素",
+    "创造性建议是候选": "创造性建议是候选",
+    "局部迭代不触发咨询": "不发起审美咨询",
+    "提示词任务与原则": "原则",
     "产品原则顺序": "有用 → 好懂 → 舒服 → 有意义",
-    "游戏化可选": "游戏化是手段不是目标",
-    "设计自由度": "设计自由度",
+    "心理驱动三点模型": "痛点 / 爽点 / 痒点",
+    "心理洞察不是第五层": "不是第五层",
+    "心理证据三态": "VERIFIED / ASSUMPTION / UNKNOWN",
+    "行为不证明动机": "行为数据可以证明行为",
+    "不虚构心理需求": "不得为了套用模型而虚构",
+    "心理驱动条件性评审": "心理驱动兑现（条件性）",
+    "设计表达不等于心理验证": "不能证明用户真实心理",
     "品牌资产不猜": "不猜品牌色",
     "复杂度转嫁评审": "复杂度转嫁",
     "六维评审": "六维",
     "App 三项附加检查": "App 三项附加检查",
+    "原生质感与动效附加检查": "原生质感与动效附加检查",
     "打磨环": "打磨环",
     "一轮三处": "最伤的三处",
     "机械通过不等于设计通过": "机械通过不等于设计通过",
@@ -147,14 +162,10 @@ REQUIRED_COVERAGE = {
     "AI vs 原生路由": "AI vs 原生路由",
     "编辑局部性量测": "edit_quality.py",
     "不承诺像素级保持": "不承诺像素级保持",
-    "素材实际集成": "实际进入原型",
-    "完整体验状态": "完整体验状态",
-    "转场态": "转场态",
     "视觉深度与 DNA": "视觉 DNA",
     "深度不是堆装饰": "深度不是堆装饰",
     "动效交接": "动效与体验交接",
     "动效基准目录": "baselines/motion",
-    "原生质感评审": "原生质感与动效附加检查",
     "视觉深度验收": "视觉深度与跨页一致",
     "动效反馈验收": "动效与反馈",
     "体验状态转场验收": "体验状态与转场",
@@ -168,17 +179,31 @@ REQUIRED_COVERAGE = {
     "参考对照表": "差异是否有理由",
     "打磨顺序": "构图与主角",
     "测量只作线索": "测量值只作线索",
-    "咨询不是审批": "不是审批节点",
-    "咨询图像指纹": "sha256",
-    "自主判断咨询时机": "ZCode 自行判断",
-    "跳过咨询是正常结果": "跳过是正常结果",
-    "无图认知咨询": "无图认知咨询",
-    "无图不得评价像素": "不得评价像素",
-    "创造性建议是候选": "创造性建议是候选",
-    "局部迭代不触发咨询": "不发起审美咨询",
-    "审美知识分类": "项目视觉 DNA",
-    "不自动迁移默认审美": "不得成为健身 App 的默认审美",
-    "跨项目原则需证据": "第二个项目复现",
+    # 覆盖、状态、原生落地与验收
+    "交互真实": "交互与状态必须真实",
+    "延迟到原生": "deferred-native",
+    "覆盖不静默消失": "不得静默消失",
+    "覆盖 id 集合": "coverage.json",
+    "缩放矩阵": "1.0/1.3/1.6/2.0",
+    "浏览器 zoom 不算": "浏览器 zoom",
+    "真实素材": "真实素材",
+    "临时素材拦截": "status=temp",
+    "cover 不等于 CENTER_CROP": "CENTER_CROP",
+    "触控 48dp": "48dp",
+    "组件等价映射": "组件等价",
+    "禁用替代": "禁用替代",
+    "绘制层级": "绘制层级",
+    "滚动与可达": "滚动与可达",
+    "业务规则出处": "业务规则出处",
+    "token 换肤不算落地": "token 换肤",
+    "三方对照": "三方对照",
+    "真机装包入口": "adb-auto-install.sh",
+    "验收四态": "NOT TESTED",
+    "工程与设计双验收": "两项都达标才算整体通过",
+    "测试能力边界": "测试能力边界",
+    "范围边界": "只做 App UI",
+    "游戏化可选": "游戏化是手段不是目标",
+    "设计自由度": "设计自由度",
     # 产品视觉身份层与跨产品差异化
     "三层职责不混": "通用设计质量",
     "宣传图不走全流程": "不走 0–6 全流程",
@@ -189,8 +214,6 @@ REQUIRED_COVERAGE = {
     "他人任务材料": "他人任务材料",
     "借用维度要记录": "borrowed_dimension",
     "工具不裁决": "不输出通过/不通过",
-    "不设未校准阈值": "未经真实样本校准",
-    "标量不能区分改进": "标量不能区分改进",
     # 与 Copilot 的协作契约：准入两问、三个独立判断与失败分流。
     "治理准入两问": "可指名的跟踪对象",
     "就地验收不入管": "不建合同",
@@ -202,28 +225,31 @@ REQUIRED_COVERAGE = {
     "迭代前后版本保留": "保留 Prompt 哈希、图片哈希、GPT 咨询记录与 ZCode 处置结果",
     "设计实现双责任分流": "ZCode 修复、DesignWise 复验",
     "两类缺口分开记": "各自保留未满足条件",
-    # 用户心理驱动：三点模型是洞察工具，证据状态与设计表达边界必须可判。
-    "心理驱动三点模型": "痛点 / 爽点 / 痒点",
-    "心理洞察不是第五层": "不是第五层",
-    "心理证据三态": "VERIFIED / ASSUMPTION / UNKNOWN",
-    "行为不证明动机": "行为数据可以证明行为",
-    "不虚构心理需求": "不得为了套用模型而虚构",
-    "心理驱动条件性评审": "心理驱动兑现（条件性）",
-    "心理操纵风险": "惩罚性连续",
-    "设计表达不等于心理验证": "不能证明用户真实心理",
-    # GPT 全流程设计认知闭环：需求认知、现场修正、方向/Prompt 共创、真实像素诊断与迭代。
+    # GPT 全流程设计认知闭环
     "需求认知五类区分": "已确认事实 / GPT 推断 / 待验证假设 / 必须遵守约束 / 尚待用户决策",
     "现场证据回传": "--prior-consult",
-    "方向共创": "真实结构差异",
-    "Prompt 九字段": "完整优化版 Prompt",
+    "方向咨询": "真实结构差异",
     "建议处置三态": "ADOPTED",
     "生成记录绑定": "cognition_record.py verify",
     "真实像素诊断": "visual_understanding_check",
     "迭代版本链": "parent",
     "诚实降级": "未完成真实主模型认知",
+    # DesignWise 4.0 继承 App 原型与交付工具链
+    "多屏 showboard": "showboard.jsx",
+    "4–6 核心屏独立状态机": "独立状态机",
+    "真实 platform frame": "ios_frame.jsx",
+    "Android frame": "android_frame.jsx",
+    "离线自包含": "offline.py",
+    "App Store 截图规格": "1320×2868",
+    "App Store 渲染": "appstore_render.py",
+    "App Store 取真实截图": "appstore_shots.py",
+    "经验沉淀": "learn.py",
+    "经验住所": "~/.designwise/experience.md",
+    "外观单一账本": "design_lint.py ledger",
+    "身份工具不另建账": "不另建第二本账",
 }
 
-# 阶段编号：DesignWise 3.0 只有 0–6 七个阶段，SKILL.md 的流程表是唯一权威。
+# 阶段编号：DesignWise 4.0 只有 0–6 七个阶段（SG0–SG6），SKILL.md 的流程表是唯一权威。
 STAGES = {"0", "1", "2", "3", "4", "5", "6"}
 
 # coverage.json 枚举必须在清单、SKILL.md 与校验脚本三处一致。
@@ -280,18 +306,15 @@ class PromptsContractTests(unittest.TestCase):
                 self.assertNotIn(phrase, blob,
                                  "id=%s 残留废止表述《%s》" % (entry["id"], phrase))
 
-    def test_04_direction_count_is_scenario_driven(self):
-        # 新产品默认三个独立结构假设；已有体系按分歧。数量是设计判断，不是固定仪式。
-        self.assertTrue("按场景决定" in self.blob, "缺少方向数场景判据")
-        self.assertTrue("默认 3 个独立结构假设" in self.blob, "缺少新产品三方向默认")
-        self.assertTrue("独立结构假设" in self.blob, "缺少结构假设独立性判据")
-        self.assertTrue("不为展示选项制造 A/B/C" in self.blob, "缺少反凑数判据")
-        self.assertTrue("全部拒绝" in self.blob, "缺少全部拒绝出口")
-        blocks = re.findall(r"[^。；\n]*\d+ 个方向[^。；\n]*", self.blob)
-        for block in blocks:
-            self.assertNotIn("恰好", block, "方向数量被写死：%r" % block)
-            for weak in ("可以不做", "可选", "按需生成方向", "不强制"):
-                self.assertNotIn(weak, block, "方向被写成可选：%r" % block)
+    def test_04_three_direction_gate_is_inherited(self):
+        # DesignWise 4.0 继承 Huashu 三方向门：六候选→三份完整初稿→用户选择；
+        # 不能退回旧版按场景数量或让 GPT/ZCode 代选。
+        for phrase in ("三方向门", "六候选", "三份完整 HTML 初稿", "每方向一轮打磨",
+                       "用户选择", "direction-approved", "豁免", "不代选",
+                       "design_lint.py compare", "ref_card.py compare"):
+            self.assertIn(phrase, self.blob, "缺少三方向门判据：%s" % phrase)
+        for weak in ("按场景决定", "默认 3 个独立结构假设", "1 个最优方向"):
+            self.assertNotIn(weak, self.blob, "残留旧方向数策略：%s" % weak)
 
     def test_05_stage_references_resolve(self):
         defined = stage_numbers_in_skill(self.skill)
@@ -342,10 +365,11 @@ class PromptsContractTests(unittest.TestCase):
         self.assertIn("designwise-coverage/v1", self.skill, "SKILL.md 缺少 schema 标识")
 
     def test_10_decision_is_not_outsourced(self):
-        # 设计裁决不得外置；治理层只做状态与证据。
+        # 方向由用户选择；设计判断与技术实施归 ZCode；Copilot 治理层只做状态与证据。
         self.assertIn("不拥有设计决策权", self.blob)
-        self.assertIn("不做设计裁决", self.blob)
-        self.assertIn("不把设计裁决外置", self.blob)
+        self.assertIn("用户选择", self.blob)
+        self.assertIn("不代选", self.blob)
+        self.assertIn("只给建议", self.blob)
         for entry in self.entries:
             for phrase in ("由 Copilot 决定", "等待远程模型", "SOL 裁决"):
                 self.assertNotIn(phrase, entry["expected"] + entry["tests"],
