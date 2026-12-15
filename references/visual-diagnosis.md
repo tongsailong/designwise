@@ -6,7 +6,7 @@
 
 ## §0 GPT 视觉诊断（全流程认知闭环）
 
-需要 GPT 参与看像素时，按 `gpt-cognition-loop.md` §3.6 经正式 Copilot 咨询入口提交**真实图片**（`--image` + 逐图 `--image-note` + `--visual`；判断页面内使用效果时同时给目标位置说明与真实渲染截图），不得用路径或文字描述冒充看图。GPT 输出逐条缺陷、证据、影响、优先级（P0/P1/P2）与可执行修改建议；其可见特征自述须由 ZCode 对照原图独立核对写入 `visual_understanding_check`，`visual_understanding_check` 通过后的诊断再由 ZCode 记录处置（`ADOPTED/MODIFIED/REJECTED`）与迭代前后链（§3.7）。本地诊断方法与 D1–D20 判据仍由本文维护，不因 GPT 参与放宽。
+**用户明确要求或关键素材评审时必须参与**。需要 GPT 参与看像素时，按 `gpt-cognition-loop.md` §3.6 经正式 Copilot 咨询入口提交**真实图片像素**（`--image` + 逐图 `--image-note` + `--visual`；判断页面内使用效果时同时给目标位置说明与真实渲染截图），确认图片确实传递给模型，不得用路径或文字描述冒充视觉分析。GPT 输出逐条缺陷描述、图片中的可见证据、对最终体验的影响、优先级（P0/P1/P2）与可执行修改建议；其可见特征自述须由 ZCode 对照原图独立核对写入 `visual_understanding_check`，`visual_understanding_check` 通过后的诊断再由 ZCode 记录处置（`ADOPTED/MODIFIED/REJECTED`）与迭代前后链（§3.7）。本地诊断方法与 D1–D20 判据仍由本文维护，不因 GPT 参与放宽。
 
 ## §1 证据准备（先于任何判断）
 

@@ -56,6 +56,12 @@ DEPRECATED = (
     "render-video.js",
     "export_deck",
     "html2pptx",
+    "Copilot 只做治理",
+    "Copilot 只做轻量治理",
+    "不默认发起认知咨询",
+    "DesignWise 不调度",
+    "审美咨询完全可选",
+    "设计任务不需要 GPT 参与",
 )
 
 # 核心场景必须仍被覆盖：用该场景特有的判据短语，且必须出现在**某一条目自身的
@@ -188,7 +194,12 @@ REQUIRED_COVERAGE = {
     # 与 Copilot 的协作契约：准入两问、三个独立判断与失败分流。
     "治理准入两问": "可指名的跟踪对象",
     "就地验收不入管": "不建合同",
-    "入管不等于默认发起认知咨询": "不默认发起认知咨询",
+    "治理与认知独立": "认知咨询不要求治理合同",
+    "规定场景必须触发需求认知": "阶段 0 规定场景",
+    "正式生成前 Prompt 共创": "首次正式生成方向图/主视觉/重要素材前",
+    "用户要求视觉诊断": "用户明确要求或关键素材评审",
+    "失败如实降级": "图片未成功传递时不得声称完成视觉诊断",
+    "迭代前后版本保留": "保留 Prompt 哈希、图片哈希、GPT 咨询记录与 ZCode 处置结果",
     "设计实现双责任分流": "ZCode 修复、DesignWise 复验",
     "两类缺口分开记": "各自保留未满足条件",
     # 用户心理驱动：三点模型是洞察工具，证据状态与设计表达边界必须可判。
@@ -332,7 +343,8 @@ class PromptsContractTests(unittest.TestCase):
 
     def test_10_decision_is_not_outsourced(self):
         # 设计裁决不得外置；治理层只做状态与证据。
-        self.assertIn("只做轻量治理", self.blob)
+        self.assertIn("不拥有设计决策权", self.blob)
+        self.assertIn("不做设计裁决", self.blob)
         self.assertIn("不把设计裁决外置", self.blob)
         for entry in self.entries:
             for phrase in ("由 Copilot 决定", "等待远程模型", "SOL 裁决"):
