@@ -392,13 +392,18 @@ python3 scripts/edit_quality.py --before old.webp --after new.webp \
 - **永远不声称像素级保持**；区外明显漂移要如实报告（`top_change_blocks` + 目视裁切）。
 - 完全没改动（`pixel_exact`）判失败：说明编辑没生效，不是"保持得好"。
 
+### 4.10 Prompt 共创与最终 Prompt 绑定（GPT 认知闭环）
+
+首次真实生成正式方向图/素材前（或诊断后需要重写 Prompt 时），按 `gpt-cognition-loop.md` §3.4 执行：
+DesignWise 先落盘**初始 Prompt**，连同设计 Brief、硬约束、参考素材及用途交正式 Copilot 咨询；GPT 必须做实质性视觉设计判断，输出至少九项（设计意图、主体及构图、视觉风格和材质、色彩/光照/层次、图片比例及使用场景、必须保留的元素、必须避免的问题、完整优化版 Prompt、主要修改理由及生成风险），不能只翻译或润色。ZCode 逐条核实并记录 `ADOPTED` / `MODIFIED` / `REJECTED`，把**最终 Prompt 单独落盘**（不得只改内存或生成后补写）；真实生图必须读取最终 Prompt，`--prompt-out` 写入的出发 Prompt 与最终 Prompt 一致，`--meta-out` 的 `request.prompt_sha256` 与 `design-cognition.json` 的 Prompt 链一致。三份 Prompt（initial/gpt/final）与官方 consult 记录、生成记录、图片 sha256、资产版本和消费者由 `scripts/cognition_record.py verify` 校验；生成后视觉诊断与分类迭代见 `gpt-cognition-loop.md` §3.6–§3.7。
+
 ---
 
 ## 5. 单图 / 单素材标准工作流
 
 1. **确认用途与尺寸**：用在哪、什么比例、最终像素、透明/不透明、深色模式是否需要变体。
 2. **选模式**：执行 / 混合 / 探索。
-3. **写中文 prompt**：三槽位 + 三层架构；方向图另加**共用任务块 + 共用原则转译块 + 方向块 + 不可迁移声明**（见 §11.1）。
+3. **写中文 prompt**：三槽位 + 三层架构；方向图另加**共用任务块 + 共用原则转译块 + 方向块 + 不可迁移声明**（见 §11.1）。正式生成前按 §4.10 做初始 Prompt → GPT 共创 → 最终 Prompt 落盘，绑定 ZCode 处置；不要跳过共创或生成后补写。
 4. **跑 5 项自检**：不过不生成。
 5. **调用**：
    ```bash
@@ -422,8 +427,8 @@ python3 scripts/edit_quality.py --before old.webp --after new.webp \
    `concept-index.json` 的**每个方向（`single` 也算）**都要用 `meta_file` 回指这条记录，
    且 `request.prompt_sha256` / `request.model` 与方向声明一致、`assets[].sha256` 含本图，
    否则 `concept-generation-unbound`；声明 `comparison: ab` 时另需 ≥2 个独立 `request_id`。
-6. **验收**：尺寸/比例、中文准确性、关键信息在安全区、设计史细节真实、无伪控件/伪 chrome、与选定方向一致；同时核对 `--meta-out` 的 model/profile/complexity/quality 与最终文件格式是否一致，`status` 必须是 `ok`。**逐项核对 prompt 里的封闭事实清单**：城市/地名、数字、名称、状态、控件、品牌元素都必须在清单内；出现清单外实体（错城市、报纸报头、真实 OS chrome、假按钮）即不通过，重生成或裁掉，不带着编造事实进原型。
-7. **登记**：用 `asset_manifest.py register --meta <meta.json>` 写入 `asset-manifest.json`（模型、参数、尺寸、格式、prompt 指纹、参考图、sha256、消费者）。
+6. **验收**：尺寸/比例、中文准确性、关键信息在安全区、设计史细节真实、无伪控件/伪 chrome、与选定方向一致；同时核对 `--meta-out` 的 model/profile/complexity/quality 与最终文件格式是否一致，`status` 必须是 `ok`。**逐项核对 prompt 里的封闭事实清单**：城市/地名、数字、名称、状态、控件、品牌元素都必须在清单内；出现清单外实体（错城市、报纸报头、真实 OS chrome、假按钮）即不通过，重生成或裁掉，不带着编造事实进原型。正式素材/方向关键图按 `gpt-cognition-loop.md` §3.6 用真实像素交 GPT 视觉诊断并记录处置与独立可见特征核对；不满足时先归类问题，再选择改 Prompt、局部编辑或重生成（§3.7）。
+7. **登记**：用 `asset_manifest.py register --meta <meta.json>` 写入 `asset-manifest.json`（模型、参数、尺寸、格式、prompt 指纹、参考图、sha256、消费者）。同时在 `design-cognition.json` 记录本次生成的 `request_id`、原始图片 sha256、资产版本与消费者、前后版本关系，并用 `python3 scripts/cognition_record.py verify --task-dir <任务目录>` 校验。
 
 **失败不要「再试一次」碰运气**：先读错误，按 §9 失败树处理。
 

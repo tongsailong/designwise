@@ -19,6 +19,8 @@
 
 **顺序不能跳**：跳过地图 → 状态在原型阶段才发现；跳过原型判断 → 方向与原型都退回网页默认；跳过可行性 → 方向图里全是做不到的效果；跳过资产与体验基调 → 原型只剩页面、没有素材与体验。
 
+**GPT 设计认知闭环**：从需求入口起，按 `gpt-cognition-loop.md` 走「需求认知 → ZCode 现场核实与认知修正 → 方向共创 → Prompt 共创 → 真实生图 → 真实像素视觉诊断 → 分类迭代」，每步材料、输出与 ZCode 处置写入 `design-cognition.json`；Copilot 只给认知意见，不替代现场判断与设计决策，调用身份与 fallback 以官方记录为准。没有新证据不重复调用，不可用时写清跳过/降级理由。
+
 **治理接口不在开工顺序里**：是否需要 Copilot 治理，按 `copilot-integration.md` 的准入两问判断；它不改变阶段深度，也不新增确认环节。
 
 ---
@@ -68,6 +70,8 @@
 ```
 design-demos/<task>/
 ├── design-brief.md                  # 产品理解、P*/S*/X* 地图与出处、目标映射、约束、假设
+├── design-cognition.json            # GPT 设计认知、Prompt 三版本链、生图/诊断/迭代追溯索引（schema: designwise-design-cognition/v1）
+├── cognition-records/               # Copilot 官方咨询/视觉咨询记录（原样保存，不复制第二套审计台账）
 ├── coverage.json                    # 覆盖与验证单一事实源（schema: designwise-coverage/v1）
 ├── concept-prompts.md               # 方向卡 + 共用块 + 方向块（逐字一致可校验）
 ├── concept-index.json               # id / 文件 / sha256 / prompt_file / prompt_sha256 / 落盘与生成时间 / 模型 / 尺寸
@@ -83,7 +87,8 @@ design-demos/<task>/
 │   └── screenshots/                 # r1-*/r2-* 按轮次，命名对齐 P*/S*
 ├── prototype-notes.md               # 覆盖矩阵、缩放矩阵、动效矩阵、概念偏差、评审与打磨记录
 ├── assets/
-│   ├── images/  icons/  prompts/    # prompts/ 含 art-direction.md
+│   ├── images/  icons/
+│   ├── prompts/                     # art-direction.md、initial/gpt/final Prompt 版本链、局部编辑标记
 ├── asset-manifest.json
 ├── generation-log.md                # 真实出图、处理、检查命令与结果
 ├── handoff/

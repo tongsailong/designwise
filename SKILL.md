@@ -9,7 +9,7 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 
 > **独立分支**：本 skill 独立维护，不依赖上游仓库同步、不依赖其他 skill 才能在运行时生图或做设计。历史来源、MIT 许可与署名见 `LICENSE` / `README.md`，不得删除或改写。
 >
-> **ZCode 适配**：全局安全与授权硬约束见 `~/.zcode/AGENTS.md`，本 skill 与项目规则都不得放宽。生图默认 `scripts/zcode_image.py`；设计判断由 ZCode 原生 Agent 自主完成；Copilot 只做轻量治理，旧的**设计裁决链路**（让远程 `CONSULT` 决定方向/判定通过）已退役，不得使用；按 `references/design-review-handoff.md` 发起的**咨询性**认知/视觉意见不属于裁决链路。真机装包只走宿主授权入口（§11）。
+> **ZCode 适配**：全局安全与授权硬约束见 `~/.zcode/AGENTS.md`，本 skill 与项目规则都不得放宽。生图默认 `scripts/zcode_image.py`；设计判断由 ZCode 原生 Agent 自主完成；Copilot 只做轻量治理，旧的**设计裁决链路**（让远程 `CONSULT` 决定方向/判定通过）已退役，不得使用；**咨询性**认知/视觉意见不属于裁决链路。真机装包只走宿主授权入口（§11）。
 
 ## 0. 定位与边界
 
@@ -41,11 +41,11 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 | **用户 / ChatGPT 侧** | 业务目标、优先级、重大取舍、最终产品与设计验收 | — |
 | **ZCode 原生 Agent** | 设计实施与设计决策：调查、方向、原型、评审、交接、实现、测试、持续修复 | 不代替用户做业务取舍；不擅自扩范围 |
 | **可选独立复核（设计）** | 复杂或高风险设计由主 Agent 按需派 ZCode 内置子 Agent，按 §4 判据查真实产物，给缺陷与结论 | 只读、不改文件、不发布；不替代主 Agent 决策；不是门禁 |
-| **可选审美咨询（Copilot 认知通道）** | 主 Agent 按「影响面大 × 有真实产物 × 自评仍有实质不确定」自行判断，提交真实截图 + 交接包（或阶段 0/1 的无图论证材料），让 Copilot 按其自身生命周期经其咨询入口给出意见（入口、图片与身份要求见 `references/copilot-integration.md` §4，每次现场确认）；意见由主 Agent 核实后采用/修改/拒绝 | 只读材料、只给建议；**不做设计裁决、不打分定级、不是审批节点**；无图咨询不得评价像素；DesignWise 不调度也不等待，缺它照常自评 |
+| **可选审美咨询（Copilot 认知通道）** | 主 Agent 按「影响面大 × 有真实产物 × 自评仍有实质不确定」自行判断，提交真实截图 + 交接包（或阶段 0/1 无图论证材料），让 Copilot 经其正式咨询入口给意见（入口与身份要求见 `references/copilot-integration.md` §4）；意见核实后采用/修改/拒绝 | 只读材料、只给建议；**不做设计裁决、不打分定级、不是审批节点**；无图咨询不得评价像素；DesignWise 不调度也不等待，缺它照常自评 |
 | **Copilot** | 任务合同、完成条件、状态、证据登记、审计、PARTIAL 推进、风险收口；可应要求在方向评审中提供咨询意见 | 只做治理；可经其认知通道给建议（入口现场确认，见 `references/copilot-integration.md` §4），但**不做设计裁决**、不是普通开发前置门；DesignWise 不调度也不等待 |
 | **DesignWise** | 方法、判据、产物契约、质量红线 | 不实施、不替用户决策 |
 
-**设计判断不外置**：方向选哪个、原型哪里不行、交接是否等价，由 ZCode 依据真实像素、真实渲染与 §4 判据决定。**可选**派 ZCode 内置子 Agent 做独立复核（多页面重设计、高风险原生改动、或用户要求第二意见时，只查不改）；复核是补充证据，不是审批节点。**可选**请 Copilot 的认知通道做审美咨询（见阶段 0/1/3/5–6 与 `references/design-review-handoff.md`）：何时发起由 ZCode 按上述三条件自行判断，用户不需要额外点名；有画面判断时必须给真实像素，阶段 0/1 的论证链咨询可无图但不得评价画面。它提供"可能被忽略的视觉问题"、改法建议与创造性选项，主 Agent 核实后决定，采纳与否都不影响阶段推进。
+**设计判断不外置**：方向、原型缺陷、交接是否等价由 ZCode 依据真实像素、真实渲染与 §4 判据决定。可选内置子 Agent 只读复核（只查不改）；复核是补充证据，不是审批节点。可选 Copilot 认知通道审美咨询（阶段 0/1/3/5–6 与 `references/design-review-handoff.md`）：ZCode 按三条件自行判断；画面判断必须给真实像素，无图论证咨询不得评价画面；意见、改法建议与创造性选项由主 Agent 核实后决定，不影响阶段推进。
 
 **治理接口按需，不默认**：可**就地完成并按既定标准验收**的设计由本 skill 直接做——**不建 Copilot 合同、不默认发起认知咨询**。只有当**某项验收承诺、跨方依赖或未闭合缺口需要跨交接持续跟踪，而本次就地设计验收闭合不了**时，才按 `references/copilot-integration.md` 进入 Copilot 建合同并关联证据；**进入治理本身不触发认知**，设计方法与专业验收仍由本 skill 独占。
 
@@ -99,8 +99,8 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 
 **阶段 0 · 产品理解与设计目标**
 
-1. **事实先于假设**：涉及产品/技术/版本/规格/发布状态的断言先查权威来源（`deepseek_search` / `deepseek_fetch`，已知 URL 可用 `WebFetch`）；搜不到问用户。
-2. **读现场**：项目规则、现有设计系统与 token、**代码**、真实素材、既有截图与运行记录。设计从真实上下文长出来。**已有有效 brief/地图/设计系统时直接复用，只补本次变化部分，不重复收集已确认信息。** **开工 30 秒经验检索**：本项目上次 `verification-report.md` 经验节 → `references/design-lessons.md` 的标题与「症状」→ `references/aesthetic-cases.md` 索引 → 外观账本最近 10 条（`references/design-research.md` §7.3）；命中写进本次 `design-brief.md`「已知风险」，零命中不阻塞。
+1. **事实先于假设**：涉及产品/技术/版本/规格/发布状态的断言先查权威来源（`deepseek_search` / `deepseek_fetch`，已知 URL 可用 `WebFetch`）；搜不到问用户。**GPT 需求认知**（新产品/整机/改版默认）：经 Copilot 咨询得结构化认知（问题目的/用户场景/痛点体验/约束/设计空间/待验证/成功标准/隐含机会，区分已确认事实、推断、假设、约束、待决策），不重复追问用户；跳过/不可用写理由。
+2. **读现场**：项目规则、现有设计系统与 token、**代码**、真实素材、既有截图与运行记录。设计从真实上下文长出来。**已有有效 brief/地图/设计系统时直接复用，只补本次变化部分，不重复收集已确认信息。** **开工 30 秒经验检索**：本项目上次 `verification-report.md` 经验节 → `references/design-lessons.md` 的标题与「症状」→ `references/aesthetic-cases.md` 索引 → 外观账本最近 10 条（`references/design-research.md` §7.3）；命中写进本次 `design-brief.md`「已知风险」，零命中不阻塞。**GPT 认知修正**：现场证据确认/推翻/补充认知，实质推翻用 `--prior-consult` + `--feedback` 回传；记录见 `references/gpt-cognition-loop.md`。
 3. **页面-状态地图**（方法见 `references/state-map.md`）：用稳定 id 覆盖范围内全部用户可见页面 `P*`、弹层 `S*`、全局状态 `X*`（权限拒绝、离线、首装首启、空数据、错误、计费/广告不可用、额度用尽等）。每项写：用户目标、入口与出口、主要功能、关键信息与**数据/规则出处**、状态集合、平台约束、当前问题、值得保留的成熟体验（附依据）、确认要重构的部分。
    - **出处规则**：界面上展示的每个数值与业务规则，必须引用真实 UI 代码路径（`file:line`）或数据源；只找到文档/注释规则时，必须区分「文档规则」与「UI 实际路径」，两者冲突**列为待决**，不静默采用。
    - **深度按风险**：整机/多页面 → 全量地图；单页 → 该页 + 出入状态；只改 token → 不建地图。可复用现有清单与截图，但不得用数量或截图代替每页判断。
@@ -121,7 +121,7 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
    **灰区判定**：拿不准是 ① 还是 ② 时，看有没有可用的既有产品与页面-状态地图——**有则归 ②**，理由写进 `direction-approved.md`；不得为了多出几张图把已有产品说成新产品。
    每个方向必须有**独立结构假设**（方向卡的「结构骨架」不同），差异落在布局骨架 / 信息组织 / 视觉母题等结构层；只换配色、圆角、间距不算方向，也不得复制骨架凑数。**不为展示选项制造 A/B/C。**
    **已有有效方向记录且本次不改信息架构、导航与视觉语言 → 直接沿用，不重新生成；单页增量由现有体系决定结构时也不出概念图。** 方向阶段不是每次任务的固定税。
-3. **提示词**（方法见 `references/image-generation.md`）：结合真实产品资料，不只写风格。必须包含产品定位、用户场景、页面任务、真实业务规则与数据口径、信息层级与优先级、视觉方向、**艺术指导的可视化决定**（母题来源、色彩关系与面积比、字体声音、构图与第一眼对象、材质与光源方向、图形语言）、**材质/光影/图形语言与动效人格（静态图只表达气质）**、组件与布局约束、设备适配约束、**不可迁移声明**（图内文字为示意，不作文案与精确规格依据）。只写「高级感/现代感」而写不出这些关系时，先回 `references/art-direction.md` §3 补齐，不要用形容词堆提示词。生图前按 `references/image-generation.md` §2.5 写全**视觉约束五件套**（结构骨架 / 第一眼主角 / 主动作 / 信息优先级 / 视觉约束），用 `python3 scripts/prompt_lint.py --prompt <文件>` 做机械自检（advisory，缺项不改退出码，只指出模型无法照做的部分）。**图标不是插画**：按 `references/app-icon.md` 写提示词与验收，出图后 `python3 scripts/icon_check.py --image <文件> --out-dir <目录>` 一次导出六档并留事实。
+3. **提示词**（方法见 `references/image-generation.md`）：结合真实产品资料，不只写风格。必须包含产品定位、用户场景、页面任务、真实业务规则与数据口径、信息层级与优先级、视觉方向、**艺术指导的可视化决定**（母题来源、色彩关系与面积比、字体声音、构图与第一眼对象、材质与光源方向、图形语言）、**材质/光影/图形语言与动效人格（静态图只表达气质）**、组件与布局约束、设备适配约束、**不可迁移声明**（图内文字为示意，不作文案与精确规格依据）。只写「高级感/现代感」而写不出这些关系时，先回 `references/art-direction.md` §3 补齐，不要用形容词堆提示词。生图前按 `references/image-generation.md` §2.5 写全**视觉约束五件套**（结构骨架 / 第一眼主角 / 主动作 / 信息优先级 / 视觉约束），用 `python3 scripts/prompt_lint.py --prompt <文件>` 做机械自检（advisory，缺项不改退出码，只指出模型无法照做的部分）。**Prompt 共创**：生图前按 `references/gpt-cognition-loop.md` §3.4 交 Copilot 咨询（输出九字段与完整优化 Prompt），ZCode 逐条 `ADOPTED`/`MODIFIED`/`REJECTED`，最终 Prompt 落盘用于真实生成。**图标不是插画**：按 `references/app-icon.md` 写提示词与验收，出图后 `python3 scripts/icon_check.py --image <文件> --out-dir <目录>` 一次导出六档并留事实。
    - 多方向时：**任务块**与**原则转译块**逐字相同，只在**方向块**不同；共用块锁定目标、必要功能、关键信息优先级、数据口径与硬约束，**不锁定布局骨架与视觉母题**。
 4. **原则转译**：把「有用 → 好懂 → 舒服 → 有意义」转成 4–6 条本页可检查的要求（第一眼看什么、信息与操作顺序、状态与反馈、密度/留白/触控、本次不做的机制）。不写原则名称或口号。
 5. **真实生成**：先 `python3 scripts/zcode_image.py --health` 零成本核验，再逐张串行生成并逐张核验；同比例、同尺寸、同模型、同质量档。App 默认竖版 `1024x1536`。**不得用 HTML/CSS/SVG/占位图或文字描述冒充概念图。**
@@ -171,9 +171,9 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 5. **改善用证据证明**：复验受影响项并重出截图；交付时给首末并排。**不编造分数趋势，不用"更漂亮了"当结论。** 同一基准的前后对照用 `python3 scripts/benchmark_packet.py --a <基线> --b <改后> --out-dir <目录>` 生成匿名左右包：`packet.md` 不含版本线索，映射藏在 `mapping.json`，评审结论写下后再打开；评审问题沿用六维，**不新建第二套评分表**。
 6. **素材按需**（规则见 `references/image-assets.md`）：先复用（查 `asset-manifest.json`、项目素材、已登记资产），需要新素材才生成；保持与选定方向一致的参考、尺寸、裁切与视觉语言。
 7. **素材三态**：参考图（输入）/ 概念图（只用于方向比较）/ 正式素材（可进产品）。概念图不得当正式素材。
-8. 每张正式素材登记：id、路径、sha256、类型、来源、provenance（模型/prompt/参考图）、变体、消费者、许可、状态。**清单是唯一事实源。**
+8. 每张正式素材登记：id、路径、sha256、类型、来源、provenance（模型/prompt/参考图）、变体、消费者、许可、状态。**清单是唯一事实源。** **GPT 视觉诊断与迭代**：素材生成后按 `references/gpt-cognition-loop.md` §3.6 把真实像素交 Copilot（页面效果另附目标位置与真实渲染截图），归类问题后局部编辑/改 Prompt/重生成/重渲染，保留前后版本链与 `design-cognition.json`（`scripts/cognition_record.py verify`）。
 9. **可选独立复核**：多页面重设计或高风险改动时，派 ZCode 内置子 Agent 按 §4 判据复核真实截图与记录；结论写入 `prototype-notes.md`，注明复核方、范围、findings。复核不替代主 Agent 判断，也不构成用户验收。
-   - **可选审美咨询（Copilot 认知通道）**：ZCode 按 `references/design-review-handoff.md` §1 **自主判断**是否发起（三条件见 §1：影响面大 × 有当前真实产物 × 自评仍有实质不确定），用户不需要额外点名；材料用 `review_packet.py` 生成**评审交接包**（真实截图 + sha256 + 页面/状态/设备/改动说明），交 Copilot 的咨询入口（带真实图片；入口与图片约束见 `references/copilot-integration.md` §4）做基于像素的咨询，缺陷、值得保留与创造性选项合并到同一次调用；**只在出现新的实质产物时重问**，跳过时在 `prototype-notes.md` 写一句理由。意见逐条标 `accepted|modified|rejected` 与理由（采纳登记按宿主当前入口；不得把 review 结果当 accept 记录）；**它是补充证据，不是审批节点**，阶段不因等待或否决而暂停，PASS 仍由真实产物与 §4 判据支撑。
+   - **可选审美咨询（Copilot 认知通道）**：ZCode 按 `references/design-review-handoff.md` §1 三条件自主判断，用户不需要额外点名；用 `review_packet.py` 提交真实截图 + 交接包，经咨询入口带真实图片咨询（见 `copilot-integration.md` §4），缺陷/保留/创造性选项合并一次；仅新实质产物重问，跳过写理由。意见逐条标 `accepted|modified|rejected` 与理由，采纳登记按宿主当前入口（review 结果不当 accept）；**它是补充证据，不是审批节点**，阶段不暂停。
 10. **动效与质感证据**：动效评审看录屏/连续帧，不靠静态图；检查方向性、时长、缓动、中断、重复触发与减少动态；检查材质/光影/表面层级是否在跨页间一致。**跨页一致性是必查项**：按 `references/native-composition.md` §7 的账本核对导航模型、动作位置、列表/卡片政策、字号角色、形状/圆角、图标、色彩语义与动效人格，同一组件形态、语义 token、状态语言与内容密度在 `P*` 之间必须能看出是同一个 App；逐页好看但拼不成一个系统按重要缺陷处理。**动画锁输入、假进度、无减少动态降级属重要缺陷；用动效掩盖加载失败属致命缺陷。**
 
 **阶段 4 · 原生交接**
@@ -500,6 +500,7 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 - 判据与 0–10 档 → `references/critique-guide.md`（含「构成与视觉关系判据」与「数值口径（唯一权威）」）；艺术指导与视觉论证 → `references/art-direction.md`；打磨环 → `references/polish-loop.md`；验证口径与四态矩阵 → `references/verification.md`
 - **看图诊断（3 秒首眼 / 十条关系 / D1–D20 缺陷库 / 盲评） → `references/visual-diagnosis.md`**；跨项目审美案例与可迁移方法 → `references/aesthetic-cases.md`；**App 图标（识别物而非插画） → `references/app-icon.md`**
 - 产品视觉身份（母题/不变量/反模式/失效条件）与 Campaign 层 → `references/visual-identity.md`；跨产品差异化六项检查与触发条件 → `references/cross-product-differentiation.md`
+- **GPT 全流程设计认知闭环（需求入口→现场修正→方向/Prompt 共创→真实像素诊断→分类迭代） → `references/gpt-cognition-loop.md`**
 - 对外审美咨询的交接包与采纳追踪 → `references/design-review-handoff.md`
 - 与 Copilot 的职责边界、任务准入（两问判据）、合同字段与证据关联、SG0–SG6 与 A/B/C/E 协同、失败分流 → `references/copilot-integration.md`
 - 原生交接包与等价契约 → `references/design-handoff.md`；HTML 原型守则 → `references/app-prototype.md`；HTML 技术红线 → `references/react-setup.md`
@@ -509,7 +510,7 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 - App 风格库 → `references/design-styles.md`；产品价值判断与用户心理驱动（痛点/爽点/痒点） → `references/product-value.md`；文案/反 slop/对比度 → `references/content-guidelines.md`；字体 → `references/typography.md`
 - 组件与交付物 → `references/components-and-output.md`；品牌资产 → `references/brand-asset-protocol.md`；参考板 → `references/design-research.md`；设计上下文 → `references/design-context.md`
 - Tweaks（可选） → `references/tweaks-system.md`；设计哲学 → `references/design-philosophy.md`；宿主映射 → `references/runtime-adapters.md` / `references/zcode-host.md`
-- 机械校验脚本 → `scripts/check-ui.mjs` / `scripts/check-contrast.py` / `scripts/check-motion.py` / `scripts/check-deliverables.py` / `scripts/direction_divergence.py` / `scripts/check-visual-identity.py` / `scripts/asset_manifest.py` / `scripts/check-android-layout.py`（XML 高风险结构，advisory）
+- 机械校验脚本 → `scripts/check-ui.mjs` / `scripts/check-contrast.py` / `scripts/check-motion.py` / `scripts/check-deliverables.py` / `scripts/direction_divergence.py` / `scripts/check-visual-identity.py` / `scripts/asset_manifest.py` / `scripts/cognition_record.py` / `scripts/check-android-layout.py`（XML 高风险结构，advisory）
 - 提示词/图标/盲评工具 → `scripts/prompt_lint.py`（五件套与悬空形容词，advisory）/ `scripts/icon_check.py`（六档导出与事实）/ `scripts/benchmark_packet.py`（匿名 A/B 包）
 - 测量、评审包与素材工具 → `scripts/design_measure.py` / `scripts/review_packet.py` / `scripts/ref_board.py` / `scripts/extract_grid.py` / `scripts/contact_sheet.py` / `scripts/chroma_key.py`（后三者需 Pillow，网格工具另需 numpy）
 
@@ -518,7 +519,7 @@ when_to_use: 用户要做 App / 移动应用的界面设计、改版、多页面
 - **设计判断**：ZCode 主 Agent；复杂/高风险可派 ZCode 内置子 Agent 做只读复核。不调用远程模型做设计裁决。
 - **子代理**：ZCode `Agent`；主 Agent 负责实施与验证，子代理只做可拆分并行工作或独立只读复核。
 - **生图**：`scripts/zcode_image.py`；凭据取宿主 Provider 配置，不把密钥写入命令行或文档。
-- **Copilot**：需要可追踪治理时用 `~/.zcode/skills/copilot/scripts/` 的治理命令（合同/状态/证据/收口）；需要审美咨询或正式评审时，经其咨询/评审入口提交（**涉及画面判断的必须带真实截图；阶段 0/1 的无图论证咨询只讨论论证链与母题，不评价像素、不得冒充看过画面**），它只给建议、不做设计判断。DesignWise 不调度、不等待。**入口、默认模型与图片约束以宿主现场 `doctor/help` 为准，不写进质量要求。按 `references/copilot-integration.md` §4.0 分两步：调用前确认实际入口、参数、图片能力、当前主模型与请求配置（配置名不是本次调用身份）；调用后按上游运行记录核销 `requested_model`、`actual_model`、`fallback`（宿主回显为 `fallback_used` 时同义）与候选绑定，才算完成主模型义务。宿主版本、默认/兜底模型与规范命令只在 `references/copilot-integration.md` §4.0 维护；场景化调用样例（材料与图片组合示意）见 `references/design-review-handoff.md`，参数以现场 `--help` 为准。** **用户明确要求评审优化时，由 Copilot 用其原生义务机制记录真实主模型调用并核销，而不是由 ZCode 调一次模型后自称已完成评审。** **何时入管、合同放什么、证据怎么关联见 `references/copilot-integration.md`。** **`call_gpt.py` / `bridge_evidence.py --image` 的设计裁决用途与已退役的 `sol-*` 命令已不得使用。**
+- **Copilot**：需要可追踪治理时用 `~/.zcode/skills/copilot/scripts/` 的治理命令；需要审美咨询或正式评审时经其入口提交（**涉及画面判断必须带真实截图；阶段 0/1 无图论证咨询不评价像素、不得冒充看过画面**），它只给建议、不做设计判断，DesignWise 不调度、不等待。入口/默认模型/图片约束及调用前后的 `requested_model`、`actual_model`、`fallback`（宿主回显为 `fallback_used` 时同义）与候选绑定核销，以宿主现场 `doctor/help` 和 `references/copilot-integration.md` §4.0 为准（配置名不是本次调用身份）。**用户明确要求评审优化时，由 Copilot 用其原生义务机制记录真实主模型调用并核销，而不是由 ZCode 调一次模型后自称已完成评审。** 入管、合同与证据关联见 `references/copilot-integration.md`。**`call_gpt.py` / `bridge_evidence.py --image` 的设计裁决用途与已退役的 `sol-*` 命令已不得使用。**
 - **真机装包**：只使用宿主授权入口 `~/.zcode/skills/app-testing/runtime/mi6-verify/adb-auto-install.sh`，**禁止裸 `adb install`**；多台设备在线即停止；入口不可用报告，不自行替换。
 - **同步**：源码仓库是唯一真源；运行时副本只由 `scripts/sync_runtime.py --to <skill 目录> --check|--apply` 单向下发，不手改副本、不做双向合并。
 - **完整映射、凭据边界与降级** → `references/zcode-host.md`。

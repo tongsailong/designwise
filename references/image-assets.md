@@ -172,6 +172,8 @@
 | `visual_identity` | 本批素材依据的产品身份档案：路径、版本（`derived_at`）、本次 Campaign 名、实现了哪几条不变量。**对外素材（商店图/宣传图）必填**；纯内部装饰图可省，省了要在交付说明里写一句理由 |
 | `visual_identity.invariants_used` | 写编号或短名，能与身份档案逐条对上；对不上说明卡是事后补的，要回头改卡 |
 
+**设计认知链（GPT 认知闭环）**：生成素材的 `design-cognition.json` 记录 `asset_id` / `version` / `consumers` / `request_id` / 图片 sha256 与 Prompt 最终版，并以 `asset_manifest` 路径绑定本清单；清单仍是素材唯一事实源（文件、sha256、provenance、消费者、变体）。素材更版本时新增 generation 记录与 `parent` 关联，不覆盖旧图；`scripts/cognition_record.py verify` 只校验设计认知与版本链闭合，不复制清单、身份核验或图片证据库。口径见 `gpt-cognition-loop.md` §3.5–§3.7。
+
 ### 5.3 一致性校验
 
 ```bash
@@ -320,3 +322,4 @@ python3 scripts/asset_manifest.py verify --manifest asset-manifest.json --strict
 | 原生交付包素材清单 | `references/design-handoff.md` |
 | 对比度/可读性 | `references/content-guidelines.md` |
 | 参考板与外观账本 | `references/design-research.md` |
+| GPT 需求/方向/Prompt 共创、生图后视觉诊断与版本迭代 | `references/gpt-cognition-loop.md`；追溯校验 `scripts/cognition_record.py` |

@@ -400,5 +400,53 @@
     "prompt": "乐乐计步器首页已经挺完整了，你从用户心理角度帮我看看：用户到底为什么用它？是不是因为怕记不准？顺便判断这些心理需求在界面上兑现了没有。",
     "expected": "先按四层原则（有用 → 好懂 → 舒服 → 有意义）判断设计是否成立，再用 **痛点 / 爽点 / 痒点** 做用户心理洞察：三点模型是洞察工具，**不是第五层**原则，不改变判断顺序、不新增评分或价值清单。逐条区分 **VERIFIED / ASSUMPTION / UNKNOWN** 并写出处；**行为数据可以证明行为，不能直接证明用户内心动机**——点击、留存只能说明发生了什么，不能单独说明用户为什么这样想。**不得为了套用模型而虚构**用户需求，也不要求三个驱动齐备；允许一个主要驱动 + 辅助驱动，或全部不适用。任务涉及可靠性/信任、即时反馈、身份表达或成长时，按 `references/critique-guide.md` 的「心理驱动兑现（条件性）」检查：痛点是否降低真实阻碍、爽点是否及时可信、痒点是否支持而非指派，并排查虚假进步、损失焦虑、虚假稀缺、**惩罚性连续**和过度竞争。设计稿与截图只能证明设计表达，**不能证明用户真实心理**、长期留存或价值已经兑现；没有真实证据时只写「设计上兑现了 X」，不写「用户感到 X」。",
     "tests": "四层先行 + 三点为洞察非第五层 + 证据三态 VERIFIED/ASSUMPTION/UNKNOWN + 行为≠动机 + 不虚构/不齐备 + 条件性评审 + 操纵风险 + 设计表达≠心理验证"
+  },
+  {
+    "id": 68,
+    "prompt": "我想做一个给夜班护士用的服药提醒 App，帮我设计一下。先别急着出图，先说清楚你到底理解了什么。",
+    "expected": "先进入阶段 0 的 GPT 需求认知：经正式 Copilot 咨询产出结构化认知，包含问题与业务目的、目标用户与场景、痛点与体验诉求、期望视觉感受与使用效果、必须遵守的约束、可探索设计空间、待验证假设、成功标准与材料内可见的隐含问题/设计机会；逐项区分**已确认事实 / GPT 推断 / 待验证假设 / 必须遵守约束 / 尚待用户决策**，不得只复述用户原话。ZCode 随后读真实现场核实，推断不得直接当事实；只有缺失信息影响设计方向、重大业务规则或用户拍板时才追问用户，其余按假设推进并标明验证方式。局部修正已有有效 brief 或规格明确时可跳过并写理由。记录见 `references/gpt-cognition-loop.md` 与 `design-cognition.json`。",
+    "tests": "阶段 0 + GPT 需求认知字段 + 五类区分 + 不重复追问 + 现场核实 + 跳过理由 + gpt-cognition-loop.md + design-cognition.json"
+  },
+  {
+    "id": 69,
+    "prompt": "需求聊完了，现在去读项目，别直接按刚才聊的猜。",
+    "expected": "ZCode 现场调查项目结构、现有页面与组件、设计规范与视觉资产、业务规则/不可破坏行为、实际运行环境与平台限制；把确认、推翻、新增约束的真实证据回传 GPT 修正认知（有实质推翻时用 `--prior-consult` + `--feedback`，证据标 `EXECUTED` / `REPORTED` / `INFERENCE` / `ASSUMPTION` / `NOT_VERIFIED`），结果写入 `design-brief.md` 与 `design-cognition.json` 的 `requirement.site_evidence`。GPT 负责认知修正，ZCode 负责现场判断与工程决策，不把 GPT 早期推断原样落地。",
+    "tests": "现场证据 + 确认/推翻/新增约束 + --prior-consult + --feedback + 证据标签 + site_evidence + 认知修正"
+  },
+  {
+    "id": 70,
+    "prompt": "关于首页结构，我拿不准是单列任务流还是按时间分组，帮我推演一下两个方案的差别。",
+    "expected": "按 `references/gpt-cognition-loop.md` §3.3 做 GPT 方向共创（真实结构分歧/体系未定时按需）：经正式 Copilot 咨询推演策略，比较候选的真实结构差异（信息组织、导航/交互模型、层级与视觉重心）、产品定位匹配、失败风险并给推荐与代价。推荐只是输入，方向数量仍按阶段 1 场景规则决定，不制造相似方案；方向卡/共用块/真实生图/差异实测/`direction-approved.md` 三出口不变，最终采用、融合或全部拒绝由 ZCode 决定并写处置 `ADOPTED` / `MODIFIED` / `REJECTED`。",
+    "tests": "GPT 方向共创 + 真实结构差异 + 风险与推荐 + 数量仍按场景 + 三出口不变 + ZCode 处置"
+  },
+  {
+    "id": 71,
+    "prompt": "初始 Prompt 写好了，先让 GPT 一起做 Prompt 共创，再拿最终版去生图。",
+    "expected": "先按 `references/image-generation.md` 把初始 Prompt 落盘，再把设计 Brief、初始 Prompt、硬约束、参考素材及用途交正式 Copilot 咨询。GPT 必须做实质视觉判断并输出九项：设计意图、主体及构图、视觉风格和材质、色彩/光照/层次、比例及使用场景、必须保留元素、必须避免问题、完整优化版 Prompt、修改理由及生成风险。ZCode 逐条记录 `ADOPTED` / `MODIFIED` / `REJECTED` 与理由，最终 Prompt 单独落盘，真实生图必须使用最终 Prompt；`design-cognition.json` 绑定初始/GPT 版/最终三份文件及 sha256。",
+    "tests": "初始 Prompt 落盘 + 九字段 + 完整优化版 Prompt + ADOPTED/MODIFIED/REJECTED + 最终 Prompt 绑定 + 三版本链"
+  },
+  {
+    "id": 72,
+    "prompt": "图生成好了，帮我确认生成记录、Prompt、模型、请求编号和素材版本能不能互相对上。",
+    "expected": "继续现有 `scripts/zcode_image.py` 链路，不另建生图适配器。记录必须绑定：初始/GPT 优化/最终 Prompt 及 sha256、实际模型与 profile/尺寸/格式等参数、`request_id`、请求/生成/完成时间、原始图片与图片 sha256、`status: ok` 的 meta、资产版本与 consumers、`asset-manifest.json`。在 task 内运行 `python3 scripts/cognition_record.py verify --task-dir <task>` 校验路径、哈希、meta 的 `request.prompt_file`/`prompt_sha256` 与最终 Prompt 一致、manifest 消费者与版本链闭合；校验不替代真实生成。",
+    "tests": "现有生图链路 + 模型/参数/request_id/时间 + 图片 sha256 + meta ok + 最终 Prompt 哈希一致 + manifest 版本/消费者 + cognition_record.py verify"
+  },
+  {
+    "id": 73,
+    "prompt": "图放进页面了，你让 GPT 看真实图片和页面渲染截图，判断设计目标和实际使用效果。",
+    "expected": "按 `references/gpt-cognition-loop.md` §3.6 把真实图片像素（原始生成图；判断页面效果时再加目标位置说明与真实页面渲染截图）通过正式 Copilot 的 `--image` + 逐图 `--image-note` + `--visual` 提交，不得用路径或文字描述冒充看图。GPT 输出缺陷、可见证据、影响、优先级 P0/P1/P2 与可执行修改建议；ZCode 对照原图核实模型指出的可见特征并写入 `visual_understanding_check`，不能核实的标为未验证。官方记录须 `visual_review.satisfied=true`、`image_delivery.payload_attached.verified=true`，设计侧记录图片 sha256 与官方 `images[]` 对应。",
+    "tests": "真实像素 + 页面渲染截图 + --image/--image-note/--visual + P0/P1/P2 + visual_understanding_check + visual_review.satisfied + images sha256"
+  },
+  {
+    "id": 74,
+    "prompt": "诊断说主体对比不够，先别盲目重生成；判断该改哪里，并把前后版本关联起来。",
+    "expected": "先按 §3.7 归类问题（方向 / 构图 / 主体 / 风格 / 局部瑕疵 / 使用效果）：方向错回阶段 1，构图/风格改 Prompt 后重生成，局部瑕疵优先 `--markup` 局部编辑，使用效果问题结合真实页面渲染截图复核并重渲染。ZCode 对建议记录 `ADOPTED` / `MODIFIED` / `REJECTED`，新图/新证据可经 `--prior-consult` + `--feedback` 让 GPT 修正判断。每次迭代必须写父版本（图片迭代用 parent、前一图片 sha256、资产版本、meta 链接；只改页面的 `page_recheck` 可复用同一 generation，用 `before_screenshot`/`after_screenshot` 的 path 与 sha256 保留真实前后渲染截图）并保留前后真实结果；不盲目重生成、不以固定迭代次数为停止条件。",
+    "tests": "先分类六类问题 + 再定动作 + 局部优先 --markup + 处置记录 + parent/sha256/版本链 + page_recheck 截图前后链 + 不盲目重生成 + 无固定轮次"
+  },
+  {
+    "id": 75,
+    "prompt": "Copilot 现在调不通了，这条全流程还能继续吗？怎么如实记录？",
+    "expected": "入口不可用、图片传不进去、身份无法核验或发生 fallback 时，记录 `status: \"unavailable\"`（或不做的 `skipped`）与 `reason`，在交付说明中写「未完成真实主模型认知」及原因；继续本地设计与验收，不阻塞整个任务。不得伪造调用、模型身份、fallback=false、图片理解或处置记录。有效主模型调用要求 `requested_model == actual_model == 宿主当前主模型` 且 `fallback`/`fallback_used=false`；fallback 输出不当作主模型建议。跳过正常，同一问题同一材料不重复调用，只有新证据才重问。",
+    "tests": "不可用/跳过写 reason + 未完成真实主模型认知 + 本地继续 + 不伪造身份/fallback/图片理解 + 主模型身份核验 + 去重"
   }
 ]
