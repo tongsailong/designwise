@@ -102,7 +102,7 @@ python3 scripts/ref_board.py --out ./ref-board --image ./a.png --image ./b.png
 | 资产状态 | 用途 | 边界 |
 |---|---|---|
 | **参考图**（reference） | 判断输入；可作为 `scripts/zcode_image.py --ref` 的图生图输入 | 只提供结构与气质，其中的数字/文案不得当事实写进 prompt |
-| **概念图**（concept） | 候选方向、方向差异实测与设计决策的比较依据 | 不能当成品 UI，也不能当正式素材交付 |
+| **方向初稿图/探针图**（direction draft） | SG1 三方向初稿与参考比较，供用户选择 | 不能当成品 UI，也不能当正式素材交付 |
 | **正式素材**（production） | 真实图片、授权素材、程序化生成 | 见 `references/image-assets.md` 与 `references/brand-asset-protocol.md` |
 
 参考截图**永远不是**本项目的产出。把竞品截图放进交付包、或用参考图冒充自己的设计，
@@ -121,7 +121,7 @@ python3 scripts/ref_board.py --out ./ref-board --image ./a.png --image ./b.png
 | 失败 | 症状 | 修正 |
 |---|---|---|
 | 板很漂亮，规则 0 条 | 汇报里全是「干净、克制、高级」 | 回到 §2 的表，逐行量出数字 |
-| 抄了标识 | 参考图里的 logo/插画出现在方案里 | 换成自己的母题，重出概念图 |
+| 抄了标识 | 参考图里的 logo/插画出现在方案里 | 换成自己的母题，重出方向初稿 |
 | 参考与产品不同类 | 拿 C 端 landing 参考 B 端后台 | 换同类参考，或明确只借排版不借信息密度 |
 | 只截首屏看不出结构 | 拆不出区块与层级 | 加 `--full`，或补一张整页截图 |
 | 空白当极简 | 看板里有一块纯色 | 看 `board.json` 的空白告警，换页面/换手动截图 |
@@ -133,50 +133,23 @@ python3 scripts/ref_board.py --out ./ref-board --image ./a.png --image ./b.png
 
 ### 它是什么
 
-本机私有的一份**设计产物指纹记录**，每条包含：时间、项目名、底色、主色板 top5、
-display/body 字体、骨架（纵屏段数 × 网格列数 × 卡片数 × 首屏文本节点数）。
-
-默认写 `~/.designwise/ledger.jsonl`（`DESIGNWISE_HOME` 可改目录）。性质与
-`personal-asset-index.json` 相同：**本机工具产物，不是知识，不随分发**。
+本机私有的一份**设计产物事实指纹记录**，由 `scripts/design_lint.py ledger` 单一维护（同一台机器 `~/.designwise/ledger.jsonl`，`DESIGNWISE_HOME` 可改目录）。HTML 页面记录底色、主色板、标题字体、骨架指纹；纯图片成品（商店图、宣传图、关键素材）记录色板/版面/尺寸/sha256 等 `kind: image` 事实。**不再有第二条 `identity-frames.jsonl` 账本，也不再有 `check-ui.mjs --ledger*`。**
 
 ### 怎么用
 
 ```bash
-# 一个方向定稿后记一笔（同一项目多屏可以都记）
-node scripts/check-ui.mjs --url file:///path/home.html --ledger-add 项目名
+# 一个方向定稿/最终交付后记一笔（HTML 或图片都可）
+python3 "$HD/scripts/design_lint.py" ledger add <文件> --project <名字>
 
-# 新方向开工前查一次：与最近 10 个交付有没有撞外观家族
-node scripts/check-ui.mjs --url file:///path/new.html --ledger-check 10
+# 新方向/新交付前查看最近外观并比较是否撞族
+python3 "$HD/scripts/design_lint.py" ledger --last 10
+python3 "$HD/scripts/design_lint.py" ledger check <文件> [<文件> …]
 
-# 只看账本里记了什么
-node scripts/check-ui.mjs --ledger 20
+# 多方向/候选之间比较；App 多机并排可加 --ignore-layout，品牌约束加 --brand
+python3 "$HD/scripts/design_lint.py" compare dir-1.html dir-2.html dir-3.html --ignore-layout
 ```
 
-判定规则：**底色相同 / 主色板重合 ≥2 色 / 骨架同为 N 段 × M 列**——命中 ≥2 项算同族，
-输出黄灯提示。**它只提示，从不改退出码，也不构成「必须改」的指令。**
-
-### 图片成品另走一条通路（HTML 账本覆盖不到）
-
-上面这条账本**只接受 HTML URL**（`check-ui.mjs` 要渲染页面才取得到骨架）。所以纯图片成品——
-商店截图、分发渠道宣传图、任何不经 HTML 原型产出的版式化素材——**从来没被记进去过**，
-也就从来不会触发撞族提示。实测（2026-11-25）：本项目两个真实产品的商店图高度同构，
-而 `~/.designwise/ledger.jsonl` **不存在**，一次都没用过——这不是"用了没管用"，是"这条通路
-对这类产物根本不成立"。
-
-图片成品改用 frame 事实指纹，记在同一台机器的 `.designwise/identity-frames.jsonl`
-（`DESIGNWISE_HOME` 可改目录，目录 `700` / 文件 `600`，只存事实与 sha256，**不存图片**）：
-
-```bash
-# 定稿素材记一笔；跨项目对比时不必有对方的文件在本地
-python3 scripts/check-visual-identity.py --image out/01.png --label rili --record
-
-# 与最近 N 条已记指纹比较，只输出事实差异
-python3 scripts/check-visual-identity.py --image out/01.png --compare-ledger 10
-```
-
-**两条账本的关系**：HTML 账本管**原型/界面**，图片账本管**成品素材**，互不替代、不合并。
-两者都只提示、都不改退出码、都不设"相似度阈值"。差异归因与处置见
-`cross-product-differentiation.md` §7；身份档案见 `visual-identity.md`。
+判定只提示，不改退出码，也不构成「必须改」的指令；不设未经校准的相似度阈值。`design_lint.py` 用 Pillow 量色板/版面，浏览器采集统一经 `check-ui.mjs`；缺 Pillow/Node/Chrome 时如实报告未测，不假装量过。差异归因与处置见 `cross-product-differentiation.md` §7；身份档案见 `visual-identity.md`。`check-visual-identity.py` 只给当下 frame 事实，不写账本。
 
 ### 撞族之后怎么办
 
@@ -184,35 +157,25 @@ python3 scripts/check-visual-identity.py --image out/01.png --compare-ledger 10
 |---|---|
 | 同一产品的多个屏 | **本来就应该同族**，这是优点，不是问题 |
 | 有意延续同一视觉语言（跨屏/跨期） | 保留，在交付说明里写清「有意延续」 |
-| 跨项目无意识重复（又是一个白底卡片流） | 改骨架（列数/节奏）或改色板角色，再重出概念图 |
-| 只是巧合（同底色但版式完全不同） | 不用管——判据要 ≥2 项，单一信号不算 |
+| 跨项目无意识重复（又是一个白底卡片流） | 改骨架（列数/节奏）或改色板角色，再出方向初稿/重做 |
+| 只是巧合（同底色但版式完全不同） | 不用管——看组合信号，不凭单一信号 |
 
-**不为差异化而差异化**：仅仅为了让账本变绿而换色、加装饰、改栏数，是拿审美指标替代产品判断。
-账本的作用是让你**看见**重复，不是强迫你**表演**不同。
-
-### 它不是记忆系统
-
-账本只存**像素指纹**，不存用户偏好、业务规则、历史决策、失败原因。
-- 用户口味与执行偏好 → memory；
-- 工程事实、坑与验证结论 → 知识库候选（见 `references/design-handoff.md` §7「交付后经验回流」）；
-- 能被脚本测出来的问题 → 改脚本 + 加测试，而不是记在账本里。
+**不为差异化而差异化**：仅仅为了让账本变绿而换色、加装饰、改栏数，是拿审美指标替代产品判断。账本的作用是让你**看见**重复，不是强迫你**表演**不同。
 
 ### 隐私边界
 
-- **只有显式 `--ledger-add` 才写**：`--ledger-check` / `--ledger` 只读不写。
-- 每条只有 5 个字段：时间、项目名（≤80 字符）、页面地址（**去掉查询串、锚点与 `user:pass@` 凭据**，防 token/签名/密码落盘）、页面标题（≤80 字符）、指纹；**不存截图、不存正文**（截图只在显式 `--shot` 时写到你指定的路径）。地址的**路径部分保留**——账本靠它认出是哪次交付；不要把凭据放在路径里（如 `/reset/<token>`）。
-- 目录 `0700`、文件 `0600`，写入时也会收紧已有权限位。
-
----
+- **只有显式 `ledger add` 才写**：`ledger` 列表与 `ledger check` 只读不写。
+- 只存事实指纹、项目名与 sha256/路径，不存正文或秘密；目录 `0700`、文件 `0600`；不要把凭据放进路径。
+- 本机账永不随 skill 分发。
 
 ## §6 验收（做没做对，看这几条）
 
 1. 板里每张图都是**真实截到/用户提供的像素**，`board.json` 有来源与标题（空白图已被标注）；
 2. 至少拆出 **3 条能落到 Brief 或 prompt 的具体规则**（数字、比例、层级，不是形容词）；
 3. 方案里**没有**参考对象的标识、独有插画、受版权字体或原文文案；
-4. 参考图/概念图/正式素材**三态没有混用**（交付包里没有「参考截图充当成品」）；
+4. 参考图/方向初稿图/正式素材**三态没有混用**（交付包里没有「参考截图充当成品」）；
 5. 用了账本的项目：阅读过黄灯，并对「延续」还是「改」给出了一句理由；
-6. 对外图片成品：记过 frame 指纹（或说明为何不记），与同开发者另一产品有混淆风险时做过一次
+6. 对外图片成品：记过外观账（或说明为何不记），与同开发者另一产品有混淆风险时做过一次
    六项检查；结论写清「相似落在哪一层、改了什么」。
 
 ---

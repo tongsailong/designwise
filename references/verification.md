@@ -57,7 +57,7 @@ node scripts/check-ui.mjs --url <file:///...> --tap 48 --font-ignore '[data-dw-c
 | 文字/背景计算对比度 | 🔴 红灯（`contrast.failures`） | WCAG 公式；正文 ≥4.5:1，大字 ≥3:1 |
 | 对比度无法判定 | 🟡 黄灯（`contrast.unknown`） | 文字压在渐变/图片上——必须人工或 DevTools 读实测值 |
 | 相对路径引图 | 🟡 黄灯（`relative-asset`） | 单文件交付会 404；多文件确认整目录一起交付 |
-| 外观指纹撞族 | 🟡 黄灯（`ledger-family`） | 只提示，见 `references/design-research.md` §5 |
+| 外观指纹撞族 | 🟡 黄灯（`design_lint.py ledger check`） | 只提示，见 `references/design-research.md` §5 |
 
 **分工红线**：
 
@@ -142,7 +142,7 @@ python3 scripts/check-deliverables.py --task-dir design-demos/<task> --stage 6
 python3 scripts/check-deliverables.py --task-dir design-demos/<task> --stage 3 --skip-artifacts   # 局部迭代：只校验已存在记录
 ```
 
-检查：阶段产物是否存在（`asset-manifest.json` 按「有素材才必需」处理，存在才校验）、`concept-index.json` / `direction-approved.md` 里的路径与 sha256 是否对应真实文件、决策出口与基线状态是否合法（实施基线唯一性**按当前任务判定**）、`asset-manifest.json`（复用 `asset_manifest.py verify`）、`prototype-notes.md` 记录的截图指纹、**`coverage.json` 结构与枚举**（id 唯一、`deferred-native` 有理由且 `native_verify=true`、`not-tested`/`fail` 有说明、`defects` 的条目合法且 `fixed` 带复验版本、地图与 coverage 的 id 集合一致）、阶段 6 是否分开给出双验收结论。退出码 0 只表示**机械一致**：一致 ≠ 设计通过，脚本不判断语义、不裁定对比度例外、不按修改时间猜「过期」；发现不一致由执行方改产物或记录，脚本不改任何文件。
+检查：阶段产物是否存在（`asset-manifest.json` 按「有素材才必需」处理，存在才校验）、`directions.md` / `direction-approved.md` 里的路径、截图与 sha256 是否对应真实文件、是否记录了用户选择原话或合法豁免、基线状态是否合法（实施基线唯一性**按当前任务判定**）、`asset-manifest.json`（复用 `asset_manifest.py verify`）、`prototype-notes.md` 记录的截图指纹、**`coverage.json` 结构与枚举**（id 唯一、`deferred-native` 有理由且 `native_verify=true`、`not-tested`/`fail` 有说明、`defects` 的条目合法且 `fixed` 带复验版本、地图与 coverage 的 id 集合一致）、阶段 6 是否分开给出双验收结论。退出码 0 只表示**机械一致**：一致 ≠ 设计通过，脚本不判断语义、不裁定对比度例外、不按修改时间猜「过期」；发现不一致由执行方改产物或记录，脚本不改任何文件。
 
 ### 2.6 动效与体验状态
 

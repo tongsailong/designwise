@@ -34,8 +34,8 @@ HERE = Path(__file__).resolve().parent
 
 STAGE_ARTIFACTS = {
     0: ["design-brief.md"],
-    1: ["concept-prompts.md", "concept-index.json"],
-    # 阶段 1 的 direction-approved.md 在决策形成前不得存在，故不列为阶段产物
+    1: ["directions.md"],
+    # 阶段 1 的 direction-approved.md 在用户选择/合法豁免前不得存在，由 check_direction 在阶段 2 起强制
     2: ["prototype/index.html", "prototype-notes.md"],
     # 阶段 3 的评审与打磨记录写在 prototype-notes.md 内；asset-manifest.json「有素材才必需」
     4: ["handoff/README.md", "handoff/structure.md", "handoff/design-tokens.md",
@@ -417,125 +417,34 @@ def _concept_generation_bound(concept: dict, image_sha: str,
     return meta_rid.strip(), ""
 
 
-def check_concept_index(root: Path, task: Path, min_concepts: int, rep: Report) -> None:
-    path = task / "concept-index.json"
+def check_directions(root: Path, task: Path, rep: Report, stage: int) -> None:
+    """三方向门（SG1）产物一致性：directions.md 存在、六候选/三方向/豁免可追溯。"""
+    path = task / "directions.md"
     if not path.exists():
         return
-    rep.mark("concept-index.json")
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        rep.error("concept-index-invalid", str(path), f"JSON 无法解析：{exc}")
+    rep.mark("directions.md")
+    text = read_text(path)
+    if not text.strip():
+        rep.error("directions-empty", str(path), "directions.md 为空")
         return
-    concepts = data.get("concepts")
-    if not isinstance(concepts, list) or not concepts:
-        rep.error("concept-index-invalid", str(path), "缺少非空 concepts 数组")
-        return
-    if len(concepts) < min_concepts:
-        rep.error("concept-count", str(path),
-                  f"只有 {len(concepts)} 个方向，低于要求的 {min_concepts} 个")
-    # A/B 对照是结构化声明，不从正文里猜：多个方向时必须在 concept-index 里说明
-    # 是「单方案 / 独立探索（single）」还是「A/B 对照（ab）」。正文里出现 A/B 字样
-    # 既可能是声明，也可能是诚实说明「没有做 A/B」，不能当判据。
-    comparison = data.get("comparison")
-    if comparison is not None and comparison not in ("single", "ab"):
-        rep.error("concept-comparison-invalid", str(path),
-                  f"comparison={comparison!r}，只能是 single / ab")
-        comparison = None
-    if comparison is None and len(concepts) >= 2:
-        rep.error("concept-comparison-missing", str(path),
-                  "有多个方向时必须声明 comparison（single = 独立方向探索，ab = 同一页的"
-                  "A/B 对照）；声明 A/B 就要有两个独立成功的真实生成")
-    if comparison is None and len(concepts) < 2:
-        # 单方向记录里正文提到 A/B 只作提示：诚实写「没有做 A/B」也会命中，不能据此拒绝。
-        if _claims_ab(read_text(task / "direction-approved.md")):
-            rep.warn("concept-comparison-undeclared", str(path),
-                     "正文出现 A/B 字样，但 concept-index 没有 comparison；"
-                     "结构化声明才是判据（single = 单方案/独立探索，ab = 两次独立出图），"
-                     "确认后补写字段")
-    ab_claim = comparison == "ab"
-    ab_bound: list[str] = []
-    seen_sha: dict[str, str] = {}
-    sizes: dict[tuple[int, int], list[str]] = {}
-    for i, c in enumerate(concepts):
-        if not isinstance(c, dict):
-            rep.error("concept-index-invalid", str(path), f"concepts[{i}] 不是对象")
+    approved = task / "direction-approved.md"
+    approved_text = read_text(approved) if approved.exists() else ""
+    exemption = ("豁免" in text or "豁免" in approved_text or "明说跳过" in approved_text)
+    has_candidates = any(k in text for k in ("六候选", "六张方向卡", "C1", "候选方向卡"))
+    has_three = any(k in text for k in ("挑三", "三方向", "三个方向", "三份初稿", "dir-1"))
+    if not has_candidates and not exemption:
+        rep.error("directions-candidates-missing", str(path),
+                  "缺少六候选方向卡记录（三逻辑各两个）；合法豁免需在 directions.md/direction-approved.md 写明原话或依据")
+    if not has_three and not exemption:
+        rep.error("directions-three-missing", str(path),
+                  "缺少三方向/三份完整初稿记录（dir-1..3）；合法豁免需写明依据")
+    # 记录里的初稿 HTML 路径必须真实存在
+    for rel in sorted(set(re.findall(r"(design-demos/[A-Za-z0-9_./-]+\.html)", text))):
+        if "*" in rel or "dir-" not in rel:
             continue
-        cid = str(c.get("id") or f"#{i}")
-        for field in ("file", "sha256"):
-            if not c.get(field):
-                rep.error("concept-field-missing", str(path), f"方向 {cid} 缺少 {field}")
-        # 生成证据链：每个方向都要有 prompt 原文与「生成前已落盘」的事实。
-        # 没有 prompt 文件、或自报 prompt 是事后补记，都不能算真实方向探索。
-        prompt_file = c.get("prompt_file")
-        if not isinstance(prompt_file, str) or not prompt_file.strip():
-            rep.error("concept-prompt-missing", str(path),
-                      f"方向 {cid} 缺少 prompt_file；真实生成必须先把 prompt 落盘再请求")
-        else:
-            ppath = resolve_artifact(root, task, prompt_file, str(path), rep)
-            if not ppath.is_file():
-                rep.error("prompt-file-missing", str(path),
-                          f"方向 {cid} 的 prompt 文件不存在：{prompt_file}")
-            elif c.get("prompt_sha256"):
-                actual_prompt_sha = sha256_file(ppath)
-                if actual_prompt_sha != str(c["prompt_sha256"]).lower():
-                    rep.error("concept-prompt-sha-mismatch", str(path),
-                              f"方向 {cid} 的 prompt_sha256 与 prompt 原文不一致")
-        if c.get("prompt_persisted") is False:
-            rep.error("concept-prompt-not-persisted", str(path),
-                      f"方向 {cid} 自报 prompt_persisted=false；生成前未落盘的 prompt "
-                      "不能作为可追溯证据")
-        pa, ga = c.get("prompt_persisted_at"), c.get("generated_at")
-        if isinstance(pa, str) and isinstance(ga, str) and pa.strip() and ga.strip() \
-                and pa.strip() > ga.strip():
-            rep.error("concept-prompt-after-generation", str(path),
-                      f"方向 {cid} 的 prompt_persisted_at 晚于 generated_at；"
-                      "prompt 必须在请求前落盘，不能生成后补写")
-        rel = c.get("file")
-        if not rel:
-            continue
-        image = resolve_artifact(root, task, rel, str(path), rep)
-        if not image.exists():
-            rep.error("concept-file-missing", str(path), f"方向 {cid} 的图不存在：{rel}")
-            continue
-        actual_sha = sha256_file(image)
-        declared = str(c.get("sha256") or "").lower()
-        if declared and declared != actual_sha:
-            rep.error("concept-sha-mismatch", str(path),
-                      f"方向 {cid} 声明的 sha256 与文件不一致（文件现为 {actual_sha[:12]}…）")
-        if actual_sha in seen_sha:
-            rep.error("concept-duplicate", str(path),
-                      f"方向 {cid} 与 {seen_sha[actual_sha]} 是同一张图（sha256 相同）")
-        seen_sha[actual_sha] = cid
-        # 每个生成型方向都要能回指一次成功生成（single 与 ab 同一把尺）：
-        # 图片、prompt、模型与产物必须来自同一条记录，A/B 只在此之上再加独立性。
-        rid, why = _concept_generation_bound(c, actual_sha, root, task)
-        if why:
-            rep.error("concept-generation-unbound", str(path),
-                      f"方向 {cid} 无法绑定到一次独立、成功的真实生成：{why}")
-        elif ab_claim:
-            ab_bound.append(rid)
-        size = png_size(image)
-        if size:
-            sizes.setdefault(size, []).append(cid)
-            if c.get("width") and c.get("height") and (c["width"], c["height"]) != size:
-                rep.error("concept-size-mismatch", str(path),
-                          f"方向 {cid} 声明 {c.get('width')}x{c.get('height')}，实际 {size[0]}x{size[1]}")
-        elif not (c.get("width") and c.get("height")):
-            rep.warn("concept-size-unknown", str(path),
-                     f"方向 {cid} 既非 PNG 也未声明宽高，无法校验尺寸一致性")
-    if len(sizes) > 1:
-        rep.error("concept-size-variance", str(path),
-                  "方向图尺寸不一致：" + "，".join(f"{s[0]}x{s[1]}" for s in sizes))
-    if ab_claim:
-        # A/B 必须是两次独立成功的生成：同一请求的多个衍生文件、或没有成功记录的
-        # 第二方向，都不满足。去重后的 request_id 数量就是「独立方向数」。
-        independent = {rid for rid in ab_bound if rid}
-        if len(independent) < 2:
-            rep.error("concept-ab-inconsistent", str(path),
-                      f"concept-index 声明 comparison=ab，但只有 {len(independent)} 个可绑定到"
-                      "独立成功生成（request_id）的方向；A/B 必须是两次独立出图，"
-                      "同一张图的衍生文件不算第二方向。没做就写 comparison: single")
+        target = resolve(root, rel)
+        if not target.exists():
+            rep.error("directions-draft-missing", str(path), f"初稿 HTML 不存在：{rel}")
 
 
 def _table_rows(text: str) -> list[list[str]]:
@@ -722,39 +631,48 @@ def check_direction(root: Path, task: Path, rep: Report, stage: int = 6) -> None
     if not exit_value or not any(e in exit_value for e in EXIT_CHOICES):
         rep.error("direction-exit-invalid", str(path),
                   "决策出口必须是「采用 / 融合 / 全部拒绝」之一（字段或分节均可）")
-    elif "采用" in exit_value:
-        adopted = (_field(text, "采用方向") or _field(text, "目标方案") or "").strip()
-        if not adopted or adopted in ("-", "…", "..."):
-            rep.error("direction-adopt-empty", str(path), "出口为采用，但「采用方向 / 目标方案」为空")
-    elif "融合" in exit_value:
-        if "整合概念图" not in text:
-            rep.warn("direction-fusion-unverified", str(path),
-                     "出口为融合但未记录整合概念图；若融合改变了结构骨架，须补真实整合图")
-        elif not re.search(r"整合概念图[^\n]*[0-9a-f]{64}", text):
-            rep.warn("direction-fusion-sha-missing", str(path),
-                     "整合概念图未附 sha256，无法绑定送检文件")
+    elif "采用" in exit_value or "融合" in exit_value:
+        # 4.0 模板以「用户选择原话」为方向门核心证据；兼容旧「采用方向」字段
+        pass
+    # 方向门：用户选择原话或合法豁免必须可追溯；不得把 ZCode/GPT 自判写成用户选择
+    has_user = ("用户选择" in text or "用户原话" in text or "用户意见" in text)
+    if not has_user:
+        rep.error("direction-user-choice-missing", str(path),
+                  "缺少用户选择记录（展示版本/截图/用户选择原话或合法豁免依据）")
+    else:
+        # 取用户选择/意见附近文本，避免全文任意位置出现「豁免」蒙混
+        user_sec = _section_around(text, "用户选择") or _section_around(text, "用户意见") or ""
+        if "豁免" in user_sec or "明说跳过" in user_sec or "跳过" in user_sec:
+            if not any(k in user_sec for k in ("原话", "理由", "依据", "同项目", "机械", "明说")):
+                rep.warn("direction-exemption-unreasoned", str(path),
+                         "豁免未记录用户原话或依据")
+        elif not re.search(r"(原话|选择|选定|确认|拒绝)[：:\s]*[^\n]{2,}", user_sec):
+            rep.warn("direction-user-verbatim-thin", str(path),
+                     "用户选择记录较短，建议保留逐字原话与日期")
 
     candidates = 0
     for cells in _table_rows(text):
         if len(cells) < 3:
             continue
-        # 表格里用 `path` / **path** 包起来是自然写法，先把修饰符去掉再判断
-        rel = cells[1].strip().strip("`*").strip()
-        declared = cells[2].strip().strip("`*").lower()
-        if not rel.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+        clean = [c.strip().strip("`*").strip() for c in cells]
+        images = [c for c in clean if c.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))]
+        shas = [c.lower() for c in clean if SHA_RE.fullmatch(c.lower())]
+        if not images or not shas:
             continue
-        if not SHA_RE.fullmatch(declared):
-            continue
+        rel, declared = images[0], shas[0]
         candidates += 1
         image = resolve_artifact(root, task, rel, str(path), rep)
         if not image.exists():
-            rep.error("direction-candidate-missing", str(path), f"候选图不存在：{rel}")
+            rep.error("direction-candidate-missing", str(path), f"初稿截图不存在：{rel}")
         elif sha256_file(image) != declared:
             rep.error("direction-candidate-sha-mismatch", str(path),
-                      f"候选图 sha256 与记录不一致：{rel}")
+                      f"初稿截图 sha256 与记录不一致：{rel}")
     if candidates == 0:
         rep.error("direction-candidates-missing", str(path),
-                  "未找到带路径与 sha256 的候选图表（无法绑定送检像素）")
+                  "未找到带路径与 sha256 的初稿截图记录（无法绑定展示给用户的像素）")
+    elif candidates < 3 and "豁免" not in text and "明说跳过" not in text:
+        rep.warn("direction-candidates-fewer-than-three", str(path),
+                 f"仅记录 {candidates} 个方向初稿；三方向门默认三份完整初稿+截图，若用户合法豁免请在记录写明")
 
     # 默认答案测试是 art-direction.md §3 的必过项。只写在方法文件里不会被执行——
     # 真实的跳过就是把结论写进决策记录的这一步，所以这里要求记录里有这一节。
@@ -1747,7 +1665,7 @@ def main() -> int:
     ap.add_argument("--root", default=".", help="仓库根（解析记录里的相对路径用），默认当前目录")
     ap.add_argument("--stage", type=int, default=6, help="已完成的最高阶段（0-6），默认 6")
     ap.add_argument("--min-concepts", type=int, default=1,
-                    help="要求的最少方向数（DesignWise 3.0 按分歧决定 1..N，通常 1–3），默认 1")
+                    help="（兼容旧命令保留，不再用于要求方向数量；三方向门见 directions.md）")
     ap.add_argument("--json", action="store_true", help="输出机器可读结果")
     ap.add_argument("--skip-artifacts", action="store_true",
                     help="跳过阶段产物存在性检查（局部迭代或只需校验已存在记录时）")
@@ -1767,7 +1685,7 @@ def main() -> int:
     rep = Report()
     if not args.skip_artifacts:
         check_artifacts(root, task, args.stage, rep)
-    check_concept_index(root, task, args.min_concepts, rep)
+    check_directions(root, task, rep, args.stage)
     check_direction(root, task, rep, args.stage)
     check_brief(task, rep)
     check_baselines(task, rep)

@@ -2,8 +2,8 @@
 """check-visual-identity.py — 跨产品视觉身份对照（只给事实，不做裁决）
 
 用途：判断两个（或多个）产品的成品素材在**frame 层**是否同构，并把相似拆到可解释的维度上。
-面向的是「商店截图 / 宣传图 / 版式化成品」这类带真实界面的构图，不是概念图方向比较——
-后者用 `direction_divergence.py`。
+面向的是「商店截图 / 宣传图 / 版式化成品」这类带真实界面的构图，不是三方向比较——
+后者用 `design_lint.py compare`。
 
 输出的是什么（全部是可直接核对的测量事实）：
   1. 底色      边框带中位数 RGB 与亮度
@@ -17,18 +17,17 @@
   - 不输出 verdict，不设相似度阈值，不因相似改退出码；
   - 不判断设计好坏，也不判断「算不算同质化」——归因按
     `references/cross-product-differentiation.md` §7 的维度表由人做；
-  - 不存图片。`--record` 只写事实与 sha256。
+  - 不存图片、不维护第二份账本：本脚本只做同一次调用内的成对比较；
+    需要长期记录外观指纹时统一用 `design_lint.py ledger add`（唯一外观账本）。
 
 用法：
     python3 scripts/check-visual-identity.py \
         --image a.png --label 计步器 --image b.png --label 历法
-    python3 scripts/check-visual-identity.py --image a.png --label 历法 --record
-    python3 scripts/check-visual-identity.py --image a.png --compare-ledger 10
 
 退出码：0 = 正常输出（无论结论如何）；2 = 用法错误或图片无法解码。
 
 为什么不用整图相似度：实测 2026-11-25，对两个真实产品各 5 张成品，
-`direction_divergence.py` 的 skeleton_correlation = 0.2138（判为「不同骨架」），
+旧方向脚本的 skeleton_correlation = 0.2138（判为「不同骨架」），
 而两套素材的版式语汇高度同构——内嵌 App 界面内容不同会淹没版式同构，产生假阴性。
 本脚本改用「纵向分带 + 边距 + 强调色角色」，这些量不随界面内容整体翻转。
 """
@@ -53,8 +52,6 @@ BANDS = 10               # 纵向十等分
 BORDER = 8               # 取底色的边框带宽（像素，原始分辨率）
 EDGE_MIN = 18            # 强边缘阈值（0–255 亮度差）
 DARK_RATIO = 0.55        # 暗像素 = 亮度低于底色亮度的这个比例
-LEDGER_DIR = ".designwise"
-LEDGER_NAME = "identity-frames.jsonl"
 
 
 class Fatal(Exception):
@@ -242,44 +239,6 @@ def compare(a: dict, b: dict) -> dict:
     return out
 
 
-def ledger_path() -> Path:
-    home = os.environ.get("DESIGNWISE_HOME") or os.path.join(os.path.expanduser("~"), LEDGER_DIR)
-    return Path(home) / LEDGER_NAME
-
-
-def record(entry: dict) -> Path:
-    path = ledger_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        os.chmod(path.parent, 0o700)
-    except OSError:
-        pass
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
-    return path
-
-
-def read_ledger(limit: int) -> list[dict]:
-    path = ledger_path()
-    if not path.is_file():
-        return []
-    out = []
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                out.append(json.loads(line))
-            except json.JSONDecodeError:
-                continue
-    return out[-limit:] if limit > 0 else out
-
-
 def main() -> int:
     try:
         return _main()
@@ -298,19 +257,7 @@ def _main() -> int:
     ap.add_argument("--label", action="append", default=[], metavar="NAME",
                     help="与 --image 顺序一一对应的产品/批次名，可省略")
     ap.add_argument("--out", default=None, help="输出 JSON 路径；缺省只打印")
-    ap.add_argument("--record", action="store_true",
-                    help="把事实与 sha256 追加到本机外观指纹（不存图片）")
-    ap.add_argument("--compare-ledger", type=int, default=0, metavar="N",
-                    help="与最近 N 条已记录指纹比较")
-    ap.add_argument("--ledger", action="store_true", help="只打印已记录的指纹")
     args = ap.parse_args()
-
-    if args.ledger:
-        entries = read_ledger(args.compare_ledger or 20)
-        print(json.dumps({"schema": SCHEMA + "/ledger", "path": str(ledger_path()),
-                          "count": len(entries), "entries": entries},
-                         ensure_ascii=False, indent=2))
-        return 0
 
     if not args.image:
         die("至少需要一个 --image")
@@ -329,13 +276,6 @@ def _main() -> int:
              for i in range(len(results)) for j in range(i + 1, len(results))]
 
     ledger_pairs = []
-    if args.compare_ledger:
-        history = read_ledger(args.compare_ledger)
-        for cur in results:
-            for old in history:
-                if old.get("sha256") == cur["sha256"]:
-                    continue
-                ledger_pairs.append(compare(cur, old))
 
     payload = {
         "schema": SCHEMA,
@@ -368,18 +308,6 @@ def _main() -> int:
         print(f"{p['a']} ↔ {p['b']}: bgΔ={p['bg_distance_rgb']} "
               f"darkL1={p['dark_bands_l1']} edgeL1={p['edge_bands_l1']} "
               f"主文字带={p['dominant_text_band']} 左边距Δ={p['text_left_delta_frac']}")
-
-    if args.record:
-        for r in results:
-            entry = {k: r[k] for k in (
-                "file", "sha256", "size", "bg_rgb", "bg_luminance", "dominant_text_band",
-                "text_left_frac", "accent_share", "accent_y", "dark_bands", "edge_bands",
-                "left_bands")}
-            if "label" in r:
-                entry["label"] = r["label"]
-            entry["recorded_at"] = _dt.datetime.now().astimezone().isoformat(timespec="seconds")
-            path = record(entry)
-        print(f"已记录 {len(results)} 条指纹 → {path}")
 
     return 0
 

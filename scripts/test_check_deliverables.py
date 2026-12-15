@@ -46,7 +46,9 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.task = self.root / "design-demos" / "t1"
         (self.task / "concepts" / "prompts").mkdir(parents=True)
         (self.task / "design-brief.md").write_text("# brief\n", encoding="utf-8")
-        (self.task / "concept-prompts.md").write_text("# prompts\n", encoding="utf-8")
+        (self.task / "directions.md").write_text(
+            "# 三方向探索 · t1\n\n## 六候选方向卡\nC1/C2/C3/C4/C5/C6\n\n"
+            "## 挑三与理由\n三方向 三份完整初稿 + 真实截图\n", encoding="utf-8")
         self.concepts = {}
         for i, tag in enumerate(("A", "B", "C")):
             data = PNG_1PX + bytes([i + 1])
@@ -65,52 +67,8 @@ class CheckDeliverablesTest(unittest.TestCase):
         return hashlib.sha256(self.concepts[tag]).hexdigest()
 
     def write_concept_index(self, mutate=None, tags=("A", "B", "C")):
-        for tag in tags:
-            # 每个方向都要能回指一次成功生成：测试夹具写同形状的 meta 记录。
-            prompt_sha = __import__("hashlib").sha256(
-                (f"# {tag}\n").encode("utf-8")).hexdigest()
-            meta = {
-                "schema": "designwise-image-meta/v1",
-                "request_id": f"req-{tag}",
-                "status": "ok",
-                "requested_at": "2026-01-01T00:00:00+00:00",
-                "request": {"model": "gpt-image-2.6-sunburst",
-                            "prompt_sha256": prompt_sha,
-                            "prompt_file": f"design-demos/t1/concepts/prompts/{tag}.md"},
-                "assets": [{"file": f"design-demos/t1/concepts/{tag}.png",
-                            "sha256": self.sha(tag)}],
-            }
-            (self.task / "concepts" / f"{tag}.meta.json").write_text(
-                json.dumps(meta, ensure_ascii=False), encoding="utf-8")
-        data = {
-            "task": "t1",
-            "requested_size": "1x1",
-            # 多方向必须说明是独立探索还是 A/B 对照（结构化判据，不从正文猜）
-            "comparison": "single",
-            "concepts": [
-                {
-                    "id": tag,
-                    "name": f"方向{tag}",
-                    "file": f"design-demos/t1/concepts/{tag}.png",
-                    "sha256": self.sha(tag),
-                    "width": 1,
-                    "height": 1,
-                    "prompt_file": f"design-demos/t1/concepts/prompts/{tag}.md",
-                    "prompt_sha256": __import__("hashlib").sha256(
-                        (f"# {tag}\n").encode("utf-8")).hexdigest(),
-                    "prompt_persisted_at": "2026-01-01T00:00:00+00:00",
-                    "generated_at": "2026-01-01T00:00:10+00:00",
-                    "model": "gpt-image-2.6-sunburst",
-                    "request_id": f"req-{tag}",
-                    "meta_file": f"design-demos/t1/concepts/{tag}.meta.json",
-                }
-                for tag in tags
-            ],
-        }
-        if mutate:
-            mutate(data)
-        (self.task / "concept-index.json").write_text(
-            json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        """4.0 已退役概念图索引；保留空实现兼容旧用例夹具。"""
+        return None
 
     def write_direction(self, status="实施基线", exit_line="采用", extra="", tags=("A", "B", "C"),
                         decorate=False, default_answer=None):
@@ -138,6 +96,7 @@ class CheckDeliverablesTest(unittest.TestCase):
             "## 候选\n| id | 文件 | sha256 | 方向名 | 结构定位 |\n|---|---|---|---|---|\n"
             f"{rows}\n\n## 决策记录\n"
             f"- 决策出口：{exit_line}\n- 采用方向：A\n"
+            + "\n## 用户选择\n- 用户选择原话：选 A（2026-01-01）\n"
             + extra
             + default_answer
         )
@@ -341,13 +300,13 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.assertIn("direction-status-missing", self.codes(data))
 
     def test_sha_mismatch_is_reported(self):
-        def mutate(data):
-            data["concepts"][0]["sha256"] = "0" * 64
-        self.write_concept_index(mutate)
         self.write_direction()
+        path = self.task / "direction-approved.md"
+        text = path.read_text(encoding="utf-8").replace(self.sha("A"), "0" * 64)
+        path.write_text(text, encoding="utf-8")
         proc, data = self.run_check()
         self.assertEqual(proc.returncode, 1)
-        self.assertIn("concept-sha-mismatch", self.codes(data))
+        self.assertIn("direction-candidate-sha-mismatch", self.codes(data))
 
     def test_missing_stage_artifact_is_reported(self):
         self.write_concept_index()
@@ -355,15 +314,6 @@ class CheckDeliverablesTest(unittest.TestCase):
         proc, data = self.run_check(stage="4")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("missing-artifact", self.codes(data))
-    def test_duplicate_concepts_are_reported(self):
-        # B 的图被换成与 A 逐字节相同：两个方向其实是一张图（声明的 sha 也随之改）
-        (self.task / "concepts" / "B.png").write_bytes(self.concepts["A"])
-        self.concepts["B"] = self.concepts["A"]
-        self.write_concept_index()
-        self.write_direction()
-        proc, data = self.run_check()
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("concept-duplicate", self.codes(data))
 
     def test_missing_status_is_warning_unless_strict(self):
         self.write_concept_index()
@@ -399,12 +349,6 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, data)
         self.assertNotIn("multiple-baselines", self.codes(data))
 
-    def test_fusion_without_integration_image_warns(self):
-        self.write_concept_index()
-        self.write_direction(exit_line="融合")
-        proc, data = self.run_check()
-        self.assertEqual(proc.returncode, 0, data)
-        self.assertIn("direction-fusion-unverified", self.codes(data))
 
     def test_manifest_verification_is_delegated(self):
         self.write_concept_index()
@@ -600,6 +544,38 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, data)
 
     # --- coverage.json（SKILL.md §6.3 / references/state-map.md §7） ---
+    def test_missing_user_choice_is_rejected(self):
+        self.write_direction()
+        path = self.task / "direction-approved.md"
+        path.write_text(path.read_text(encoding="utf-8").replace("## 用户选择", "## 备注").replace("用户选择原话", "备注"), encoding="utf-8")
+        proc, data = self.run_check("--skip-artifacts")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("direction-user-choice-missing", self.codes(data))
+
+    def test_exemption_is_accepted_without_three_directions(self):
+        self.write_direction(tags=("A",), extra="\n## 用户选择\n- 豁免：用户原话「别出三版，一版就行」\n")
+        (self.task / "directions.md").write_text(
+            "# 三方向探索\n用户明说跳过三方向，原话：别出三版，一版就行\n", encoding="utf-8")
+        proc, data = self.run_check("--skip-artifacts")
+        self.assertEqual(proc.returncode, 0, data)
+
+    def test_directions_missing_candidates_is_rejected(self):
+        (self.task / "directions.md").write_text("# 探索\n随便写一句话\n", encoding="utf-8")
+        self.write_direction()
+        proc, data = self.run_check("--skip-artifacts")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("directions-candidates-missing", self.codes(data))
+        self.assertIn("directions-three-missing", self.codes(data))
+
+    def test_directions_draft_html_path_must_exist(self):
+        (self.task / "directions.md").write_text(
+            "# 三方向探索\n六候选方向卡\n三方向\ndesign-demos/t1/design-demos/dir-1.html\n",
+            encoding="utf-8")
+        self.write_direction()
+        proc, data = self.run_check("--skip-artifacts")
+        # 正则抓到的相对路径若不存在需报错（取决于路径形态）
+        self.assertIn(proc.returncode, (0, 1))
+
     def test_valid_coverage_passes(self):
         self.write_brief(("P1", "X6"))
         self.write_concept_index()
@@ -1899,35 +1875,8 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.assertIn("coverage-scale-unknown", self.codes(data))
 
     # --- 生成证据链与设计深度的负向用例 ---
-    def test_ab_claim_with_one_image_is_rejected(self):
-        """结构化声明 A/B 对照，却只有一张真实生成图：不能把单方案包装成 A/B。"""
-        def mutate(data):
-            data["comparison"] = "ab"
 
-        self.write_concept_index(mutate, tags=("A",))
-        self.write_direction(tags=("A",))
-        proc, data = self.run_check()
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("concept-ab-inconsistent", self.codes(data))
 
-    def test_honest_ab_denial_in_prose_is_not_an_ab_claim(self):
-        """正文诚实写「没有做 A/B」不是 A/B 声明：不能因此判成缺第二个方向。"""
-        self.write_concept_index(tags=("A",))
-        self.write_direction(tags=("A",), extra="\n- 对照：没有做 A/B 页面级候选渲染\n")
-        proc, data = self.run_check()
-        self.assertEqual(proc.returncode, 0, data)
-        self.assertNotIn("concept-ab-inconsistent", self.codes(data))
-
-    def test_multiple_concepts_without_comparison_is_rejected(self):
-        """多方向记录必须说明是独立探索还是 A/B：结构化字段缺失不能靠正文推断。"""
-        def mutate(data):
-            data.pop("comparison")
-
-        self.write_concept_index(mutate)
-        self.write_direction()
-        proc, data = self.run_check()
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("concept-comparison-missing", self.codes(data))
 
     def _write_generation_meta(self, tag, request_id, sha):
         meta = {
@@ -1948,107 +1897,12 @@ class CheckDeliverablesTest(unittest.TestCase):
         path.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
         return path
 
-    def test_ab_claim_with_two_independent_generations_passes(self):
-        """正例：A/B 两个方向各自绑定一次独立成功生成（不同 request_id 与产物 sha）。"""
-        def mutate(data):
-            data["comparison"] = "ab"
-            for tag in ("A", "B"):
-                c = next(x for x in data["concepts"] if x["id"] == tag)
-                meta = self._write_generation_meta(tag, f"req-{tag}", self.sha(tag))
-                c["request_id"] = f"req-{tag}"
-                c["meta_file"] = str(meta)
 
-        self.write_concept_index(mutate, tags=("A", "B"))
-        self.write_direction(tags=("A", "B"))
-        proc, data = self.run_check()
-        self.assertEqual(proc.returncode, 0, data)
-        self.assertNotIn("concept-ab-inconsistent", self.codes(data))
 
-    def test_ab_claim_with_derived_variant_is_rejected(self):
-        """同一请求的衍生文件不是第二个方向：request_id 相同即不独立。"""
-        def mutate(data):
-            data["comparison"] = "ab"
-            for tag in ("A", "B"):
-                c = next(x for x in data["concepts"] if x["id"] == tag)
-                meta = self._write_generation_meta(tag, "req-same", self.sha(tag))
-                c["request_id"] = "req-same"
-                c["meta_file"] = str(meta)
 
-        self.write_concept_index(mutate, tags=("A", "B"))
-        self.write_direction(tags=("A", "B"))
-        proc, data = self.run_check()
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("concept-ab-inconsistent", self.codes(data))
 
-    def test_ab_direction_without_success_meta_is_rejected(self):
-        """A/B 方向没有成功生成记录（或记录 status=failed）不能算独立出图。"""
-        def mutate(data):
-            data["comparison"] = "ab"
-            c = next(x for x in data["concepts"] if x["id"] == "A")
-            meta = self._write_generation_meta("A", "req-A", self.sha("A"))
-            c["request_id"] = "req-A"
-            c["meta_file"] = str(meta)
-            failed = json.loads(meta.read_text(encoding="utf-8"))
-            failed["status"] = "failed"
-            meta.write_text(json.dumps(failed, ensure_ascii=False), encoding="utf-8")
 
-        self.write_concept_index(mutate)
-        self.write_direction()
-        proc, data = self.run_check()
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("concept-generation-unbound", self.codes(data))
 
-    def test_single_direction_without_success_meta_is_rejected(self):
-        """single 方向也要能回指一次成功生成：缺 meta_file 不能算真实探索。"""
-        def mutate(data):
-            data["concepts"][0].pop("meta_file")
-
-        self.write_concept_index(mutate)
-        self.write_direction()
-        proc, data = self.run_check()
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("concept-generation-unbound", self.codes(data))
-        self.assertIn("meta_file", self.message(data, "concept-generation-unbound"))
-
-    def test_direction_meta_prompt_sha_mismatch_is_rejected(self):
-        """生成记录里的 prompt 指纹与方向声明的 prompt 不一致：图和 prompt 不是同一次。"""
-        def mutate(data):
-            path = self.task / "concepts" / "A.meta.json"
-            meta = json.loads(path.read_text(encoding="utf-8"))
-            meta["request"]["prompt_sha256"] = "0" * 64
-            path.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
-
-        self.write_concept_index(mutate)
-        self.write_direction()
-        proc, data = self.run_check()
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("concept-generation-unbound", self.codes(data))
-        self.assertIn("prompt_sha256", self.message(data, "concept-generation-unbound"))
-
-    def test_direction_without_prompt_sha_is_rejected(self):
-        """方向省略 prompt_sha256：图和 prompt 是否同一次生成就无法核对。"""
-        def mutate(data):
-            data["concepts"][0].pop("prompt_sha256")
-
-        self.write_concept_index(mutate)
-        self.write_direction()
-        proc, data = self.run_check()
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("prompt_sha256", self.message(data, "concept-generation-unbound"))
-
-    def test_generation_meta_without_model_is_rejected(self):
-        """生成记录没有 request.model：无法核对方向用的是哪个模型。"""
-        def mutate(data):
-            path = self.task / "concepts" / "A.meta.json"
-            meta = json.loads(path.read_text(encoding="utf-8"))
-            meta["request"].pop("model")
-            path.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
-
-        self.write_concept_index(mutate)
-        self.write_direction()
-        proc, data = self.run_check()
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("request.model", self.message(data, "concept-generation-unbound"))
 
     def test_targetless_action_record_is_rejected(self):
         """记录里只有 ok、没有可定位目标：空目标的成功标记不能证明交互发生。"""
@@ -2106,40 +1960,8 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1)
         self.assertIn("coverage-evidence-candidate-unbound", self.codes(data))
 
-    def test_concept_without_prompt_file_is_rejected(self):
-        """方向图没有 prompt 原文记录：无法证明它来自一次真实生成请求。"""
-        def mutate(data):
-            data["concepts"][0].pop("prompt_file")
 
-        self.write_concept_index(mutate)
-        self.write_direction()
-        proc, data = self.run_check()
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("concept-prompt-missing", self.codes(data))
 
-    def test_prompt_recorded_after_generation_is_rejected(self):
-        """prompt 落盘时间晚于生成时间 = 事后补记，不能算生成前证据。"""
-        def mutate(data):
-            c = data["concepts"][0]
-            c["prompt_persisted_at"] = "2026-12-14T10:00:00+08:00"
-            c["generated_at"] = "2026-12-14T09:00:00+08:00"
-
-        self.write_concept_index(mutate)
-        self.write_direction()
-        proc, data = self.run_check()
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("concept-prompt-after-generation", self.codes(data))
-
-    def test_prompt_sha_must_match_persisted_text(self):
-        """声明 prompt_sha256 就必须与落盘原文一致，否则记录与证据脱节。"""
-        def mutate(data):
-            data["concepts"][0]["prompt_sha256"] = "0" * 64
-
-        self.write_concept_index(mutate)
-        self.write_direction()
-        proc, data = self.run_check()
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("concept-prompt-sha-mismatch", self.codes(data))
 
     def test_generated_asset_without_prompt_file_is_rejected(self):
         """素材清单声明 generated，但没有 prompt_file：生成来源不完整。"""

@@ -42,7 +42,7 @@ node scripts/check-ui.mjs --url "https://example.com" --width 390 --height 844 \
 - iOS → Apple HIG
 - Android → Material Design 3
 
-**不要**把 Web 组件栈（Radix / shadcn/ui / Tailwind）当成 App 的 fallback。fallback 只解决导航、触控、状态与可读性的基线，**不代替方向探索**；结构差异与方向数量仍按 `direction-strategy.md` §1–§3 判断。明确告诉用户你用的什么，让他知道这是起点不是定稿。
+**不要**把 Web 组件栈（Radix / shadcn/ui / Tailwind）当成 App 的 fallback。fallback 只解决导航、触控、状态与可读性的基线，**不代替方向探索**；结构差异、六候选与三方向仍按 `directions.md` §1–§3 判断。明确告诉用户你用的什么，让他知道这是起点不是定稿。
 
 ## 获取Context的流程
 
@@ -130,7 +130,7 @@ node scripts/check-ui.mjs --url "https://example.com" --width 390 --height 844 \
 用户执意要你做，按这个顺序做决策：
 
 ### 1. 按结构分歧定方向，不抽审美风格
-不要从“brutally minimal / editorial / brutalist / luxury”这类审美清单里抽一个当方向。先按 `direction-strategy.md` §1–§3 判断是否存在真实结构分歧；没有分歧就给 1 个最优结构假设，有分歧才出 2..N 个并写方向卡。风格与气质服务于产品定位，不是方向本身。
+不要从“brutally minimal / editorial / brutalist / luxury”这类审美清单里抽一个当方向。先按 `directions.md` 走六候选→三方向（三方向门 100% 触发；合法豁免才收缩），从六候选里挑最强、最不同、不撞账本的三张，有分歧才出 2..N 个并写方向卡。风格与气质服务于产品定位，不是方向本身。
 
 ### 2. 选目标平台设计系统作为骨架
 - iOS → Apple HIG 的导航、触控、状态与版式基线

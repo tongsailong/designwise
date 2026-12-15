@@ -115,9 +115,9 @@
 
 ## 3. 已机械化（保留一行，防回潮）
 
-- 方向数量与结构差异 → `direction_divergence.py` + 阶段 1 判定顺序。
+- 方向数量、六候选/三方向与差异 → `directions.md` + `design_lint.py compare` / `ref_card.py compare`。
 - 覆盖缺项/旧格式/原生未实现 → `check-deliverables.py` + `coverage.json`。
-- 文案幻觉数字/悬空形容词 → `prompt_lint.py`（advisory）。
+- 文案幻觉数字/悬空形容词 → `content-guidelines.md` 与真实素材/文案出处核对。
 - 对比度/触控/字号 → `check-ui.mjs` / `check-contrast.py`。
 
 ## 4. 使用方式

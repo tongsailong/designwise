@@ -77,8 +77,8 @@
 
 | 治理要回答的 | 引用什么 | 登记方式 |
 |---|---|---|
-| 哪项决定、谁作出 | `direction-approved.md` 的决策段 | `evidence --add --file <路径>` |
-| 依据哪份材料 | `design-brief.md` / `concept-index.json` / `direction-divergence.json` | 同上（文件型证据带 sha256） |
+| 哪项决定、谁作出 | `direction-approved.md` 的用户选择/豁免记录与方向卡 | `evidence --add --file <路径>` |
+| 依据哪份材料 | `product-facts.md` / `brand-spec.md` / `design-brief.md` / `directions.md` / `direction-approved.md` | 同上（文件型证据带 sha256） |
 | 设计产物在哪 | `prototype/index.html`、`prototype/screenshots/`、`handoff/` | 同上，或用 `--capture-cmd` 记录渲染/校验命令的真实输出 |
 | 设计是否验收 | `prototype-notes.md` 评审记录、`verification-report.md` 的双验收结论 | 同上 |
 | 覆盖是否闭合 | `coverage.json` | 同上，配合 `check-deliverables.py` 的输出 |
@@ -109,8 +109,7 @@
 - 适用性由 `coverage.json` 的 `scope` 与 `design_validation` 判定：`local-patch` 或确实不产生新界面的任务可无原型；
   `multi-page` / `full-app` 必须给出 rendered 项或代表性页面的原生 action/reach 证据，全册
   `deferred-native` 不再自动豁免；`deferred-native` 逐项要有结构化 `defer` 与真机证据，它不是豁免开关。
-- 生成证据：`concept-index.json` 每项必须有 `prompt_file` 与生成前落盘事实，并用 `meta_file` 绑定一次 `status: ok` 的成功生成（prompt 指纹/模型一致）；A/B 声明另需 ≥2 个独立 `request_id`；
-  `asset-manifest.json` 的 generated 素材必须有 `provenance.prompt_file` / `model` / `created_at`，
+- 生成证据：`asset-manifest.json` 的 generated 素材必须有 `provenance.prompt_file` / `model` / `created_at`，并用 `meta_file` 绑定一次 `status: ok` 的成功生成（prompt 指纹/模型一致、图片 sha256 对应真实文件）；真实生成证据与 `design-cognition.json` 索引互相对应，缺一按 `manifest-verify-failed` 处理；
   缺失按 `manifest-verify-failed` 处理。
 - 它只证明声明、枚举、指纹与 id 集合一致，不证明设计质量；设计验收仍由 `verification-report.md`
   的工程/设计双结论承担。
@@ -126,7 +125,7 @@
 | SG | 可交给治理的产物或判断 | 常见治理语境 | 交换条件 |
 |---|---|---|---|
 | 0 产品理解 | `design-brief.md`（目标、`P*`/`S*`/`X*`、出处、范围冻结） | A 启动理解（合同与完成条件成形） | 目标可判定、范围闭合 |
-| 1 概念方向 | `direction-approved.md`（决策与理由）、`concept-index.json`、差异实测 | B 规划（方向取舍本身是治理对象时）、C（方向被验证否定） | 决策记录为唯一实施基线 |
+| 1 设计研究与三方向 | `directions.md`、`design-demos/dir-1..3.html` 截图、`direction-approved.md`（用户选择原话或合法豁免、差异实测） | B 规划（方向取舍本身是治理对象时）、C（方向被验证否定） | 方向记录为唯一实施基线；用户选择不是治理审批 |
 | 2 HTML 原型 | `prototype/`、`coverage.json`、真实截图 | C（覆盖缺口、方案被真实渲染否定） | 覆盖矩阵闭合 |
 | 3 评审与打磨 | `prototype-notes.md` 评审记录、`asset-manifest.json` | C（重要视觉问题改变方案）、E 前的设计结论 | 致命项清零 |
 | 4 原生交接 | `handoff/` 七件套与四类等价契约 | 合同「交付物」引用 | 实现端不需要看图猜结构 |
@@ -177,7 +176,7 @@ DesignWise 只依赖四项能力，**不依赖具体命令名或默认模型**�
 | 视觉规格 | 视觉 DNA / token / 字体与色彩角色（有则给） | 未落盘的形容词 |
 | 关键屏与状态 | 3–6 个代表屏：默认 + 一个异常/大字号态 | 整页长图缩成一张 |
 | 约束 | 业务规则、平台、品牌、合规、不可改项 | 猜测的约束 |
-| 材料 | 截图/交接包的真实路径 + sha256（张数以宿主上限为准） | 概念图冒充当前版本 |
+| 材料 | 截图/交接包的真实路径 + sha256（张数以宿主上限为准） | 方向初稿图/探针图冒充当前版本 |
 | 待判问题 | 1–3 个可判定问题：哪里、为什么、怎么改 | "好不好看"、打分 |
 
 **一轮只问本次真正不确定的事**；同一批像素 + 同一问题不重复付费。有画面且有真实像素才评画面

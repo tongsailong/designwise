@@ -140,7 +140,7 @@ python3 scripts/check-visual-identity.py --image x.png --label rili --record
 **边界（硬约束）**：
 - 脚本**不给 verdict、不改退出码**；没有「相似度超过 X 就算同质化」这种阈值。
 - **不得**用图片相似度、颜色比例或模型评分**裁决**设计质量。
-- 既有 `scripts/direction_divergence.py` 的 `skeleton_correlation` **只用于同产品内多方向比较**。
+- `scripts/design_lint.py compare` 的骨架/色板比较（App 可 `--ignore-layout`/`--brand`）用于同产品内多方向与跨产品事实比较；`check-visual-identity.py --image` 给静态图事实，均只报告不裁决。
   实测（2026-11-25，两个真实产品各 5 张成品）：对本案给出 `skeleton_correlation=0.2138`
   判为「不同骨架」——**假阴性**，因为内嵌的 App 界面内容完全不同，淹没了版式同构。
   不得把它当作跨产品差异成立的证据。
