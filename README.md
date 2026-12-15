@@ -12,7 +12,7 @@
 
 只做一件事：把一个 App UI 需求，从**全页面产品理解**一路做到**真机双验收**——先建页面-状态地图与真实出处，再按场景与实质分歧生成真实概念方向（新产品概念默认三个独立结构假设，已有产品 1..N）并实测差异，由 ZCode 基于真实像素决定采用 / 融合 / 拒绝，HTML 高保真原型经覆盖闭合、原生平台语法、动效与真实截图的专业设计评审，最后把设计意图（结构、视觉、动效、状态，不是只把配色）交接并落到原生 App，用旧版 / HTML / 新版三方真机对照与四态矩阵验收。GPT 认知按 `references/gpt-cognition-loop.md` 规定节点经正式 Copilot 入口参与需求认知、现场证据修正、方向/Prompt 共创、真实图片视觉诊断与迭代（规定场景必须触发，不要求治理合同）；ZCode 记录采纳/修改/拒绝与前后版本链（`design-cognition.json`，由 `scripts/cognition_record.py verify` 校验），设计决策仍在 ZCode。
 
-> **正式版本**：DesignWise 3.0（版本号以 [`SKILL.md`](SKILL.md) frontmatter 的 `version` 为唯一权威）。V3 与 DesignWise 3.0 属于同一代产品体系，V3 不再作为独立于正式版本的工作流代号；GPT 需求认知、现场证据修正、方向共创、Prompt 共创、真实像素视觉诊断与迭代是 DesignWise 3.0 的正式能力。
+> **正式版本**：DesignWise 3.0.1（版本号以 [`SKILL.md`](SKILL.md) frontmatter 的 `version` 为唯一权威）。V3 与 DesignWise 3.0 属于同一代产品体系，V3 不再作为独立于正式版本的工作流代号；GPT 需求认知、现场证据修正、方向共创、Prompt 共创、真实像素视觉诊断与迭代是 DesignWise 3.0 的正式能力。3.0.0（历史）确立 GPT 设计认知闭环；**3.0.1** 在不改变 0–6 阶段、证据门与行为契约的前提下做知识分层与渐进加载：`SKILL.md` 保留行为契约、优先级与核心红线，阶段执行细则归位 `references/`，Reference 按需加载以 `references/routing-table.md` 为唯一权威。
 
 ```bash
 npx skills add tongsailong/designwise
@@ -201,7 +201,7 @@ git clone https://github.com/tongsailong/designwise.git ~/.claude/skills/designw
 
 ```
 designwise/
-├── SKILL.md                 # agent 执行入口（任务路由唯一权威）
+├── SKILL.md                 # agent 执行入口（行为契约、优先级与流程/Gate 权威）
 ├── README.md                # 中文 README（默认，本文件）
 ├── README.en.md             # 英文 README
 ├── SECURITY.md              # 安全与数据流声明
@@ -232,7 +232,7 @@ designwise/
 │   ├── visual-identity.md       # 产品视觉身份：三层职责、分析维度、推导、Campaign 防固化
 │   ├── cross-product-differentiation.md  # 跨产品六项检查、触发条件与归因表
 │   ├── brand-asset-protocol.md  # 品牌资产 5 步
-│   ├── routing-table.md · workflow.md   # 流程速查与展开
+│   ├── routing-table.md · workflow.md   # Reference 按需加载唯一权威 · 开工交互与目录约定
 │   └── runtime-adapters.md · zcode-host.md  # 宿主能力映射
 ├── assets/                  # 起手组件与样张
 │   ├── ios_frame.jsx · android_frame.jsx · design_canvas.jsx

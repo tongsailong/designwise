@@ -188,7 +188,17 @@ Prompt 的有效信息 ≠ 字数。决定质量的是**单字承载的设计决
 | `output_format` | `png` / `jpeg` / `webp`；上游宣称支持 `svg` / `gif` | 仅 JPEG/WebP 支持 `output_compression`。脚本接受 `svg`/`gif`，但**只认上游真正返回的矢量 XML / 动画 GIF**；网关归一成 PNG 时失败关闭，不改名、不伪造 |
 | `markup` | edits 的透明叠加层 | 与 `mask` / `prompt_rewriter` 互斥；脚本已暴露 `--markup`，要求透明 PNG、与底图同尺寸、笔迹占比达标 |
 
-**DesignWise 路由**：profile 表（`final` / `premium` / `max` / `explore` / `draft`）**只在 `SKILL.md` §6.1 维护**，本文不复述；两者冲突时以 `SKILL.md` 为准。
+**DesignWise 路由**（profile 表唯一权威在本节，`scripts/zcode_image.py` 的 `PROFILES` 与配置为运行事实；模型升级只改脚本/配置，不改流程规则）：
+
+| profile | 模型 | complexity | quality | 适用 |
+|---|---|---|---|---|
+| `final`（默认） | `gpt-image-2.6-sunburst` | high | high | 正式素材、常规插画、场景背景 |
+| `premium` | `gpt-image-2.6-sunburst` | high | xhigh | 核心主题插画、首页主视觉、精细编辑 |
+| `max` | `gpt-image-2.6-sunburst` | high | max | 少量最高优先级精品资产 |
+| `explore` | `gpt-image-2.6-flare` | medium | medium | 快速探索、多方案初稿 |
+| `draft` | `gpt-image-2.6-flare` | low | low | 低成本构图验证 |
+
+`--model` / `--complexity` / `--quality` 可逐项覆盖。默认不降级旧模型，失败不静默回退；显式使用非默认档位模型会打印警告，仅供迁移对比。
 
 **选型原则**：正式视觉资产默认 Sunburst；只有明确的速度/成本优先探索才用 Flare；精品才升 `xhigh`/`max`，不把所有图一律 max。参考图编辑优先 Sunburst，因为跨轮主体一致性是它的强项。
 
@@ -580,6 +590,17 @@ python3 scripts/chroma_key.py in.png out.png [tol_low=62] [tol_high=110] [erode=
 **原则**：先一线修复（成本低），再换手段；每次 fallback 记录原因；不循环重发。
 
 ---
+
+### 9.3 交付证据与流程故障
+
+| 情况 | 处理 |
+|---|---|
+| 生图接口不可用 / 默认档位模型缺失 | 报告限制并暂停生图，**不静默降级旧模型**；可交付完整 prompt 让用户在外部真实出图后交回真实文件；**不得用 HTML/SVG/占位图冒充概念图** |
+| prompt 是生成后补写的 / 没有生成记录 | 如实标 `provenance incomplete`，不得补造时间或把旧图登记为新生成；后续用 `--prompt-out` + `--meta-out` |
+| 生成失败/超时/空结果 | 保持 `status: failed` 并写原因，不得当成功素材；重试需另一条 `request_id` 记录 |
+| 系列越出越多张不像一套 | 先定锚点、逐张 `--ref` + `--ref-intent`，`series_check.py` 查漂移；只重出失败项，不整批重跑（常见原因是没锚点或后续没逐张带锚点） |
+| 裁切后主体没了 / 图被放大糊掉 | 生成前写槽位合同，`asset_slot.py preview` 按真实裁切核对保留比例与放大倍数；不够就重构图，不硬塞 |
+| 同一结构错误反复出现 | 按 §4.8 换路（参考约束/`--markup`/矢量/原生），不重复同一条 prompt |
 
 ## 10. 成本与授权
 

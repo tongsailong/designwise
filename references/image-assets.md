@@ -311,6 +311,9 @@ python3 scripts/asset_manifest.py verify --manifest asset-manifest.json --strict
 | 同一结构错误生成多次 | 没做路由判断 | 按 `image-generation.md` §4.8 换路，登记 `routing.reason` |
 | 交付包混入 temp 图 | 没跑清单校验 | `status=temp` 阻断交付 |
 
+| 素材生成了但没进原型 | 只生成未集成 | 视为未完成：接进原型、登记消费者、按真实尺寸验收；只交 prompt 不算 |
+| 系列越出越多张不像一套 | 没定锚点或后续没逐张带锚点 | 按 `image-generation.md` §4.7 逐张 `--ref` + `--ref-intent`，`series_check.py` 查漂移，只重出失败项 |
+| 裁切后主体没了 / 放大糊 | 没做槽位预演 | 生成前槽位合同 + `asset_slot.py preview` 看真实裁切；不够重构图 |
 ---
 
 ## 9. 与其他文档的分工

@@ -183,3 +183,17 @@ node scripts/check-ui.mjs --url "file://$PWD/prototype/index.html" \
 ```
 
 **例外**：只有用户明确要求「假装是 iPhone 14 非 Pro 的刘海」「做 Android 不是 iOS」「自定义设备形态」时才绕过——此时读对应 `android_frame.jsx` 或修改 `ios_frame.jsx` 的常量，**不要**在项目 HTML 里另起一套 island/status bar。
+
+
+---
+
+## 6. 失败处理
+
+| 情况 | 处理 |
+|---|---|
+| 原型覆盖不闭合 | 不得进入评审；补渲染或写 `deferred-native` + 结构化 `defer`（页面/原因/替代验证/风险/是否影响设计判断） |
+| 整机/多页任务全册 `deferred-native` | 按 `scope` 回阶段 2 补代表性原型或原生运行证据；不能把「直接改原生」当默认深度 |
+| 原型只有静态截图 | 补 `check-ui.mjs` 的 action/reach 真实交互证据；只有静态 render 时结论只能 `partial`，不得宣称 `pass` |
+| 原型仍像网页 | 回阶段 2/3 按 `native-composition.md` 先重搭屏幕原型与配重（首屏主角/主动作/等权块/空态/底栏），再按 `native-platform.md` 改导航/密度/触控/表面层级；不靠渐变/阴影解决 |
+| 最大字号下结构崩（原型侧） | 按缺陷修结构（改同行/多列为分行、去固定高度），不用缩小字号或裁剪掩盖；原生侧见 `android-implementation.md` |
+| 概念图含伪控件/编造数据/不可实现效果 | 按真实产品与平台规范修正，并把修正点写进 `prototype-notes.md` |
