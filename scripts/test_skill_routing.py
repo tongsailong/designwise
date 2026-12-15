@@ -198,11 +198,15 @@ class SingleFlowContractTests(unittest.TestCase):
         self.assertIn("不复验未受影响页", self.skill)
 
     def test_09_scope_scaled_work_is_not_repeated(self):
+        flow = read("references/app-visual-workflow.md")
         self.assertIn("直接沿用，不重新生成", stage_block(self.skill, 1))
-        self.assertIn("未改动且不受全局 token/视觉语言变化影响的屏复用现有渲染与截图", stage_block(self.skill, 2))
-        self.assertIn("不重复跑", stage_block(self.skill, 3))
-        self.assertIn("矩阵按本次改动范围取行与档位", stage_block(self.skill, 6))
+        self.assertIn("未受影响屏复用有效渲染与评审", stage_block(self.skill, 2))
+        self.assertIn("未改动且不受全局 token/视觉语言变化影响的屏复用现有渲染与截图", flow)
+        self.assertIn("未受影响项复用有效证据", stage_block(self.skill, 3))
+        self.assertIn("不重复评审", flow)
+        self.assertIn("矩阵按改动范围取行与档位", stage_block(self.skill, 6))
         self.assertIn("复用不等于免检", stage_block(self.skill, 6))
+        self.assertIn("矩阵按本次改动范围取行与档位", flow)
 
     def test_02_stage_table_is_the_single_authority(self):
         rows = stage_table_rows(self.skill)
@@ -254,15 +258,17 @@ class DirectionContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.skill = read("SKILL.md")
         cls.stage = stage_block(cls.skill, 1)
+        cls.flow = read("references/app-visual-workflow.md")
         cls.strategy = read("references/direction-strategy.md")
 
     def test_01_direction_count_is_scenario_driven(self):
-        self.assertIn("**方向数量按场景决定**", self.stage)
-        for phrase in ("**默认 3 个独立结构假设**", "**1 个最优方向**",
+        self.assertIn("方向数量按场景决定、判定顺序固定", self.stage)
+        self.assertIn("**默认 3 个独立结构假设**", self.stage)
+        for phrase in ("**方向数量按场景决定**", "**默认 3 个独立结构假设**", "**1 个最优方向**",
                        "**2–3 个**", "先出候选再融合", "**全部拒绝并重做**"):
-            self.assertIn(phrase, self.stage)
-        self.assertIn("**独立结构假设**", self.stage)
-        self.assertIn("**不为展示选项制造 A/B/C。**", self.stage)
+            self.assertIn(phrase, self.flow)
+        self.assertIn("**独立结构假设**", self.flow)
+        self.assertIn("**不为展示选项制造 A/B/C**", self.flow)
 
     def test_02_strategy_table_matches_the_rule(self):
         for phrase in ("按场景决定", "同骨架换皮", "先拒绝，再重出",
@@ -271,18 +277,18 @@ class DirectionContractTests(unittest.TestCase):
 
     def test_02b_scenario_precedence_resolves_the_gray_zone(self):
         """新产品概念与「已有产品重建视觉体系」重叠时必须有固定判定顺序。"""
-        for phrase in ("**判定顺序固定**", "**① 新产品概念**", "**② 已有产品**",
+        for phrase in ("**判定顺序固定**", "① **新产品概念**", "② 已有产品",
                        "**灰区判定**", "**有则归 ②**"):
-            self.assertIn(phrase, self.stage)
+            self.assertIn(phrase, self.flow)
         # 重建视觉体系不改信息架构时默认 1 个，不能靠多出图冒充探索
-        self.assertIn("只换视觉体系、信息架构与导航不变时默认 1 个", self.stage)
+        self.assertIn("只换视觉体系、信息架构与导航不变时默认 1 个", self.flow)
         for phrase in ("**② 已有产品，只重建视觉体系**", "**1（默认）**"):
             self.assertIn(phrase, self.strategy)
         self.assertNotIn("新产品 / 新视觉体系", self.skill)
         self.assertNotIn("新产品 / 新视觉体系", self.strategy)
 
     def test_03_direction_card_has_seven_columns(self):
-        inline_match = re.search(r"七栏：(.+?)。", self.stage)
+        inline_match = re.search(r"七栏：(.+?)。", self.flow)
         self.assertIsNotNone(inline_match, "阶段 1 未写方向卡栏位")
         inline = [c.strip("* ") for c in inline_match.group(1).split("/")]
         table = card_columns_from_table(self.strategy)
@@ -303,7 +309,7 @@ class DirectionContractTests(unittest.TestCase):
             self.assertIn(phrase, self.strategy)
 
     def test_05_shared_blocks_are_byte_identical(self):
-        self.assertIn("**任务块**与**原则转译块**逐字相同，只在**方向块**不同", self.stage)
+        self.assertIn("**任务块**与**原则转译块**逐字相同，只在**方向块**不同", self.flow)
         self.assertIn("**共用块不得被用来制造差异**", self.strategy)
         self.assertIn("**共用块也不得过度锁死解法**", self.strategy)
 
@@ -311,51 +317,52 @@ class DirectionContractTests(unittest.TestCase):
         for phrase in ("产品定位", "用户场景", "页面任务", "真实业务规则与数据口径",
                        "信息层级与优先级", "视觉方向", "组件与布局约束",
                        "设备适配约束", "**不可迁移声明**"):
-            self.assertIn(phrase, self.stage)
+            self.assertIn(phrase, self.flow)
 
     def test_07_principle_translation_is_checkable(self):
-        self.assertIn("4–6 条本页可检查的要求", self.stage)
-        self.assertIn("不写原则名称或口号", self.stage)
+        self.assertIn("4–6 条本页可检查的要求", self.flow)
+        self.assertIn("不写原则名称或口号", self.flow)
 
     def test_08_divergence_is_measured(self):
-        self.assertIn("scripts/direction_divergence.py", self.stage)
-        self.assertIn("不得用", self.stage)
-        self.assertIn("看起来不一样", self.stage)
-        self.assertIn("替代实测", self.stage)
-        self.assertIn("脚本只给事实", self.stage)
+        self.assertIn("scripts/direction_divergence.py", self.flow)
+        self.assertIn("不得用", self.flow)
+        self.assertIn("看起来不一样", self.flow)
+        self.assertIn("替代实测", self.flow)
+        self.assertIn("脚本只给事实", self.flow)
         self.assertIn("直方图距离", self.strategy)
         self.assertIn("骨架相关性", self.strategy)
 
     def test_09_no_fake_concept_images(self):
-        self.assertIn("**不得用 HTML/CSS/SVG/占位图或文字描述冒充概念图。**", self.stage)
+        self.assertIn("**不得用 HTML/CSS/SVG/占位图或文字描述冒充概念图**", self.stage)
         self.assertIn("不用灰块/色块/手画 SVG 顶替",
                       read("references/app-visual-workflow.md"))
 
     def test_10_fail_closed(self):
-        self.assertIn("**失败关闭**", self.stage)
-        self.assertIn("不得进入原型", self.stage)
+        self.assertIn("**失败关闭**", self.flow)
+        self.assertIn("不得进入原型", self.flow)
         for reason in ("图片缺失/不可解码/重复", "共用块被改写", "差异实测不通过"):
-            self.assertIn(reason, self.stage)
+            self.assertIn(reason, self.flow)
 
     def test_11_three_exits_and_fusion_logic(self):
-        self.assertIn("**采用**一个合格方向", self.stage)
-        self.assertIn("**融合**：写明取用哪些、舍弃哪些、融合后的统一层级与交互逻辑", self.stage)
-        self.assertIn("**全部拒绝**：给可执行修正项，只重出受影响方向", self.stage)
-        self.assertIn("**改变主要骨架时必须补一张真实整合图**", self.stage)
+        self.assertIn("**采用**一个合格方向", self.flow)
+        self.assertIn("**融合**：写明取用哪些、舍弃哪些、融合后的统一层级与交互逻辑", self.flow)
+        self.assertIn("**全部拒绝**：给可执行修正项，只重出受影响方向", self.flow)
+        self.assertIn("**改变主要骨架时必须补一张真实整合图**", self.flow)
         self.assertIn("融合＝把两版的部件拼在一起", self.strategy)
 
     def test_12_decision_record_is_traceable(self):
-        for phrase in ("方向数及依据", "id+sha256", "差异实测值", "机会成本",
-                       "**与 `P*`/`S*` 的对应**", "**状态字段（实施基线 / 实验推荐）——唯一实施基线**"):
-            self.assertIn(phrase, self.skill if phrase.startswith("**状态") else self.stage)
+        for phrase in ("方向数及依据", "id+sha256", "差异实测值", "机会成本"):
+            self.assertIn(phrase, self.flow)
+        for phrase in ("**与 `P*`/`S*` 的对应**", "**状态字段（实施基线 / 实验推荐）——唯一实施基线**"):
+            self.assertIn(phrase, self.skill)
 
     def test_13_concept_image_is_not_ui_truth(self):
         self.assertIn("**概念图不是 UI 真相**", self.skill)
         self.assertIn("**概念图不是交付物**", self.skill)
 
     def test_14_evidence_boundary_is_stated(self):
-        self.assertIn("**证据边界**", self.stage)
-        self.assertIn("图片只能证明可见设计表达", self.stage)
+        self.assertIn("**证据边界**", self.flow)
+        self.assertIn("图片只能证明可见设计表达", self.flow)
 
     def test_15_no_decision_before_decision_file(self):
         self.assertIn("**`direction-approved.md` 在决策形成前不得创建**", self.skill)
@@ -364,7 +371,7 @@ class DirectionContractTests(unittest.TestCase):
     def test_16_default_answer_test_is_a_recorded_step(self):
         """默认答案测试必须落进决策记录，不能只写在艺术指导方法里。"""
         self.assertIn("**八个决定的默认答案测试结论**", self.skill)
-        self.assertIn("更贵的默认值", self.skill)
+        self.assertIn("更贵的默认值", read("references/app-visual-workflow.md"))
         self.assertIn("八个决定的默认答案测试结论", read("references/direction-strategy.md"))
         self.assertIn("八个决定的默认答案测试有结论", read("references/app-visual-workflow.md"))
 
@@ -389,7 +396,7 @@ class DecisionOwnershipContractTests(unittest.TestCase):
 
     def test_03_remote_channel_is_retired(self):
         self.assertIn("**设计判断不外置**", self.skill)
-        self.assertIn("**禁止**：用 `call_gpt.py` / 远程 `CONSULT` / 已退役的 `sol-*` 通道", self.skill)
+        self.assertIn("**禁止**用 `call_gpt.py`/远程 `CONSULT`/已退役 `sol-*`", self.skill)
         self.assertIn("**`call_gpt.py` / `bridge_evidence.py --image` 的设计裁决用途与已退役的 `sol-*` 命令已不得使用。**",
                       self.skill)
 
@@ -429,6 +436,7 @@ class StateMapContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.skill = read("SKILL.md")
         cls.stage = stage_block(cls.skill, 0)
+        cls.flow = read("references/app-visual-workflow.md")
         cls.mapdoc = read("references/state-map.md")
 
     def test_01_page_state_map_is_required(self):
@@ -440,22 +448,22 @@ class StateMapContractTests(unittest.TestCase):
     def test_02_map_has_per_item_judgement_fields(self):
         for phrase in ("用户目标", "入口与出口", "主要功能", "状态集合", "平台约束",
                        "当前问题", "值得保留的成熟体验", "确认要重构的部分"):
-            self.assertIn(phrase, self.stage)
+            self.assertIn(phrase, self.flow)
 
     def test_03_provenance_is_mandatory(self):
-        self.assertIn("**出处规则**", self.stage)
-        self.assertIn("`file:line`", self.stage)
-        self.assertIn("**列为待决**", self.stage)
-        self.assertIn("不静默采用", self.stage)
+        self.assertIn("**出处规则**", self.flow)
+        self.assertIn("`file:line`", self.flow)
+        self.assertIn("**列为待决**", self.flow)
+        self.assertIn("不静默采用", self.flow)
 
     def test_04_depth_follows_risk(self):
-        self.assertIn("**深度按风险**", self.stage)
-        self.assertIn("整机/多页面 → 全量地图", self.stage)
-        self.assertIn("只改 token → 不建地图", self.stage)
+        self.assertIn("**深度按风险**", self.flow)
+        self.assertIn("整机/多页面 → 全量地图", self.flow)
+        self.assertIn("只改 token → 不建地图", self.flow)
 
     def test_05_gate_zero_rejects_count_as_understanding(self):
         self.assertIn("**数量与截图不能证明理解**", self.skill)
-        self.assertIn("数量或截图代替每页判断", self.stage)
+        self.assertIn("数量或截图代替每页判断", self.flow)
 
     def test_06_stage_zero_prechecks_native_feasibility(self):
         self.assertIn("**原生可行性前置检查**", self.stage)
@@ -471,27 +479,30 @@ class PrototypeContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.skill = read("SKILL.md")
         cls.stage = stage_block(cls.skill, 2)
+        cls.flow = read("references/app-visual-workflow.md")
         cls.proto = read("references/app-prototype.md")
 
     def test_01_interaction_and_state_are_real(self):
         self.assertIn("**交互与状态必须真实**", self.stage)
-        self.assertIn("**假控件、只展示静态画面、点不动的按钮都不合格。**", self.stage)
+        self.assertIn("**假控件、只展示静态画面、点不动的按钮都不合格**", self.stage)
 
     def test_02_coverage_matrix_is_closed(self):
-        self.assertIn("**覆盖矩阵与原型深度**", self.stage)
-        self.assertIn("**页面地图有而原型没有的项不得静默消失。**", self.stage)
+        self.assertIn("覆盖矩阵同步 `coverage.json`", self.stage)
+        self.assertIn("**不得静默消失**", self.stage)
+        self.assertIn("**页面地图有而原型没有的项不得静默消失。**", self.flow)
         self.assertIn("`scope`", self.stage)
         for value in ("`rendered`", "`deferred-native`", "`not-applicable`"):
             self.assertIn(value, self.stage)
 
     def test_03_scale_matrix_is_rendered(self):
-        self.assertIn("默认 `1.0 / 1.3 / 1.6 / 2.0`", self.stage)
-        self.assertIn("**多列布局、label+value 同行、固定高度弹层/卡片必须在最大档渲染**", self.stage)
-        self.assertIn("`?fs=`", self.stage)
+        self.assertIn("缩放 `1.0/1.3/1.6/2.0`", self.stage)
+        self.assertIn("默认 `1.0 / 1.3 / 1.6 / 2.0`", self.flow)
+        self.assertIn("**多列布局、label+value 同行、固定高度弹层/卡片必须在最大档渲染**", self.flow)
+        self.assertIn("`?fs=`", self.flow)
 
     def test_04_single_page_inline_react(self):
         self.assertIn("**单页 inline React**", self.stage)
-        self.assertIn("`file://` 双击可开", self.stage)
+        self.assertIn("`file://` 双击可开", self.flow)
 
     def test_05_device_frames_are_not_handdrawn(self):
         self.assertIn("`assets/ios_frame.jsx`", self.stage)
@@ -499,11 +510,11 @@ class PrototypeContractTests(unittest.TestCase):
         self.assertIn("**禁止手写 Dynamic Island", self.stage)
 
     def test_06_real_assets_not_grey_blocks(self):
-        self.assertIn("不得用灰块/色块/手画 SVG 顶替", self.stage)
+        self.assertIn("不用灰块/色块/手画 SVG 顶替", self.flow)
         self.assertIn("**真实素材优先**", self.skill)
 
     def test_07_css_px_is_not_dp(self):
-        self.assertIn("**CSS px 不能证明 Android dp。**", self.stage)
+        self.assertIn("**CSS px 不能证明 Android dp**", self.stage)
         self.assertIn("48dp", self.skill)
         self.assertIn("44pt", self.skill)
 
@@ -542,26 +553,26 @@ class ReviewContractTests(unittest.TestCase):
             self.assertIn(phrase, self.skill)
 
     def test_04_severity_and_clearance(self):
-        self.assertIn("**严重度**：致命 / 重要 / 打磨", self.skill)
+        self.assertIn("**严重度**：致命/重要/打磨", self.skill)
         self.assertIn("**致命项清零**", self.skill)
 
     def test_05_polish_loop(self):
-        self.assertIn("一轮只改最伤的三处", self.stage)
-        self.assertIn("通常 3–5 轮", self.stage)
-        self.assertIn("≥5 轮仍在改结构", self.stage)
+        self.assertIn("一轮只改最伤的三处", self.workflow)
+        self.assertIn("通常 3–5 轮", self.workflow)
+        self.assertIn("≥5 轮仍在改结构", self.workflow)
         self.assertIn("停止判据", self.polish)
 
     def test_06_review_based_on_current_screenshots(self):
-        self.assertIn("**评审基于当前版本真实截图**", self.stage)
-        self.assertIn("不得用文字描述、HTML 源码或概念图代替", self.stage)
+        self.assertIn("**评审基于当前版本真实截图**", self.workflow)
+        self.assertIn("不得用文字描述、HTML 源码或概念图代替", self.workflow)
 
     def test_07_scores_do_not_replace_defects(self):
         self.assertIn("**打分不能替代缺陷清单**", self.skill)
         self.assertIn("不用分数趋势代替证据", self.skill)
 
     def test_08_optional_readonly_review(self):
-        self.assertIn("**可选独立复核**", self.stage)
-        self.assertIn("复核不替代主 Agent 判断", self.stage)
+        self.assertIn("**可选独立复核**", self.workflow)
+        self.assertIn("复核不替代主 Agent 判断", self.workflow)
 
     def test_09_critique_guide_expands_the_same_checks(self):
         for phrase in ("三项附加检查", "致命", "重要", "打磨"):
@@ -591,6 +602,7 @@ class HandoffContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.skill = read("SKILL.md")
         cls.stage = stage_block(cls.skill, 4)
+        cls.flow = read("references/app-visual-workflow.md")
         cls.handoff = read("references/design-handoff.md")
 
     def test_01_seven_piece_package(self):
@@ -600,32 +612,34 @@ class HandoffContractTests(unittest.TestCase):
             self.assertIn(name, self.handoff, "design-handoff.md 未展开 %s" % name)
 
     def test_02_four_equivalence_contracts(self):
-        self.assertIn("**四类等价契约（缺一不得进入实现）**", self.stage)
-        for phrase in ("**组件等价 + 禁用替代**", "**绘制层级与命中优先级**",
-                       "**滚动与可达**", "**业务规则出处**"):
-            self.assertIn(phrase, self.stage)
+        self.assertIn("四类等价契约（缺一不得进入实现）", self.stage)
+        for phrase in ("组件等价 + 禁用替代", "绘制层级与命中优先级",
+                       "滚动与可达", "业务规则出处"):
+            self.assertIn(phrase, self.flow)
+        self.assertIn("组件等价", self.handoff)
+        self.assertIn("禁用替代", self.handoff)
 
     def test_03_banned_substitution_is_named(self):
         self.assertIn("分段 gauge 不得替换为 `ProgressBar`", self.stage)
         self.assertIn("**不做降级替换**", self.skill)
-        self.assertIn("出现即为缺陷", self.skill)
+        self.assertIn("出现即缺陷", self.skill)
 
     def test_04_semantic_tokens(self):
         self.assertIn("**token 语义化**", self.stage)
-        self.assertIn("不得把 `white`/`black` 这类绝对色当语义色", self.stage)
+        self.assertIn("不得把 `white`/`black` 这类绝对色当语义色", self.flow)
 
     def test_05_allowed_deviation_vs_defect(self):
         self.assertIn("**允许偏差 vs 缺陷**", self.stage)
-        self.assertIn("信息层级、布局意图、关键状态、业务数据错误属缺陷", self.stage)
+        self.assertIn("信息层级、布局意图、关键状态、业务数据错误属缺陷", self.flow)
 
     def test_06_legacy_resource_cleanup(self):
         self.assertIn("**旧资源清理清单**", self.stage)
-        self.assertIn("防止残留", self.stage)
+        self.assertIn("防止残留", self.flow)
 
     def test_07_scroll_and_zorder_are_explicit(self):
-        self.assertIn("z-order", self.stage)
-        self.assertIn("命中测试顺序", self.stage)
-        self.assertIn("滚动容器与关闭路径", self.stage)
+        self.assertIn("z-order", self.flow)
+        self.assertIn("命中测试顺序", self.flow)
+        self.assertIn("滚动容器与关闭路径", self.flow)
 
     def test_08_handoff_doc_is_implementable(self):
         self.assertIn("组件等价", self.handoff)
@@ -637,6 +651,7 @@ class ImplementationContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.skill = read("SKILL.md")
         cls.stage = stage_block(cls.skill, 5)
+        cls.flow = read("references/app-visual-workflow.md")
 
     def test_01_implementation_follows_handoff_not_diff_size(self):
         self.assertIn("**按交接实现**", self.stage)
@@ -644,24 +659,23 @@ class ImplementationContractTests(unittest.TestCase):
 
     def test_02_component_substitution_diff(self):
         self.assertIn("**组件替换 diff（pre-device 自检，必做）**", self.stage)
-        self.assertIn("**这一步是 D2 类缺陷的唯一拦截点。**", self.stage)
+        self.assertIn("**这一步是 D2 类缺陷的唯一拦截点。**", self.flow)
 
     def test_03_landing_map(self):
         self.assertIn("**落地映射**", self.stage)
-        self.assertIn("原有问题或保留依据", self.stage)
-        self.assertIn("HTML 目标意图", self.stage)
-        self.assertIn("原生实现方式", self.stage)
+        for phrase in ("原有问题或保留依据", "HTML 目标意图", "原生实现方式"):
+            self.assertIn(phrase, self.flow)
 
     def test_04_three_way_comparison_starts_here(self):
         self.assertIn("**首批三方对照**", self.stage)
         self.assertIn("旧版 App ↔ HTML 目标 ↔ 新版真机", self.stage)
 
     def test_05_token_swap_is_not_landing(self):
-        self.assertIn("**构建成功、token 替换、全局换圆角都不能替代这张表。**", self.stage)
+        self.assertIn("**构建成功、token 替换、全局换圆角都不能替代这张表。**", self.flow)
         self.assertIn("**不以最小改动代替设计目标**", self.skill)
 
     def test_06_no_old_baseline_theft(self):
-        self.assertIn("不得为补基线擅自降级安装、清数据或恢复旧包", self.stage)
+        self.assertIn("不得为补基线擅自降级安装、清数据或恢复旧包", self.flow)
 
 
 class AcceptanceContractTests(unittest.TestCase):
@@ -677,7 +691,7 @@ class AcceptanceContractTests(unittest.TestCase):
         self.assertIn("**设计验收**", self.stage)
 
     def test_02_matrix_is_four_state(self):
-        self.assertIn("每项只能是 PASS / FAIL / NOT TESTED / N/A", self.stage)
+        self.assertIn("每项只能是 **PASS / FAIL / NOT TESTED / N/A**", self.verify)
         self.assertIn("**未测试项必须写 `NOT TESTED` 并说明缺什么条件**", self.stage)
 
     def test_03_matrix_covers_core_dimensions(self):
@@ -686,20 +700,20 @@ class AcceptanceContractTests(unittest.TestCase):
                        "原生平台语法", "视觉深度与跨页一致性", "动效与反馈",
                        "体验状态与转场", "体验叙事",
                        "设计意图落地", "旧版对照与改善"):
-            self.assertIn(phrase, self.stage)
+            self.assertIn(phrase, self.verify)
 
     def test_04_scales_and_contrast(self):
-        self.assertIn("`1.0/1.3/1.6/2.0` 各档不截断不重叠", self.stage)
-        self.assertIn("正文 ≥4.5:1、重要图标/图形 ≥3:1", self.stage)
+        self.assertIn("`1.0/1.3/1.6/2.0` 各档不截断不重叠", self.verify)
+        self.assertIn("正文 ≥4.5:1、重要图标/图形 ≥3:1", self.verify)
 
     def test_05_no_vanity_metrics(self):
         self.assertIn("**不得用代码修改量、视觉变化百分比、页面改动数量、测试数量替代设计成功。**",
-                      self.stage)
+                      self.verify)
 
     def test_06_verdicts(self):
         for phrase in ("**PASS**", "**PARTIAL**", "**BLOCKED**"):
             self.assertIn(phrase, self.stage)
-        self.assertIn("不得把没验的场景写进 PASS", self.stage)
+        self.assertIn("不得把没验的场景写进 PASS", self.verify)
 
     def test_07_device_install_uses_authorised_entry(self):
         self.assertIn("`~/.zcode/skills/app-testing/runtime/mi6-verify/adb-auto-install.sh`",
@@ -719,11 +733,12 @@ class CoverageSourceContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.skill = read("SKILL.md")
         cls.checker = load_checker()
-        body = section(cls.skill, "6.3 覆盖与验证事实源（`coverage.json`）")
+        cls.section = section(cls.skill, "6.3 覆盖与验证事实源（`coverage.json`）")
+        schema_doc = read("references/state-map.md")
+        body = section(schema_doc, "7. `coverage.json`", level=2)
         match = re.search(r"```json\n(.*?)\n```", body, re.S)
-        assert match, "SKILL.md §6.3 缺少 coverage.json 示例"
+        assert match, "state-map.md §7 缺少 coverage.json 示例"
         cls.sample = json.loads(match.group(1))
-        cls.section = body
 
     def test_01_sample_is_valid_json_with_schema(self):
         self.assertEqual(self.sample["schema"], self.checker.COVERAGE_SCHEMA)
@@ -746,8 +761,10 @@ class CoverageSourceContractTests(unittest.TestCase):
                       self.section)
 
     def test_04_id_set_must_match_the_map(self):
-        self.assertIn("**不得出现地图里没有的 id，也不得让地图里的 id 消失**", self.section)
-        self.assertIn("`scripts/check-deliverables.py` 会校验", self.section)
+        self.assertIn("不得出现地图里没有的 id", self.section)
+        self.assertIn("也不得让地图里 id 消失", self.section)
+        self.assertIn("check-deliverables.py", self.section)
+        self.assertIn("校验", self.section)
 
     def test_05_checker_is_read_only_and_semantics_stay_human(self):
         doc = read("scripts/check-deliverables.py")
@@ -755,7 +772,6 @@ class CoverageSourceContractTests(unittest.TestCase):
 
     def test_06_prototype_depth_is_scope_bound_not_self_declared(self):
         """原型深度由 task scope 决定；全部 deferred-native 不再自动获得豁免。"""
-        self.assertIn("原型是否适用由任务范围决定", self.skill)
         self.assertIn("不得把所有核心页都标 `deferred-native`", self.skill)
         self.assertIn("design_validation", self.skill)
         workflow = read("references/app-visual-workflow.md")
@@ -787,8 +803,7 @@ class CoverageSourceContractTests(unittest.TestCase):
 
     def test_09_page_validation_path_and_deferred_destination(self):
         """规模/状态声明不能替代页面验收路径；deferred-native 必须落到真实原生。"""
-        self.assertIn("`kind: page` 项须有验收路径", self.section)
-        self.assertIn("coverage-defer-native-contradiction", self.section)
+        self.assertIn("`kind: page` 须有验收路径", self.section)
         doc = read("scripts/check-deliverables.py")
         for code in ("coverage-defer-native-contradiction", "page_unvalidated"):
             self.assertIn(code, doc, "检查器缺 %s" % code)
@@ -825,45 +840,61 @@ class FailureHandlingContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.skill = read("SKILL.md")
-        cls.table = section(cls.skill, "9. 失败处理与降级", level=2)
+        cls.principles = section(cls.skill, "9. 失败处理与降级", level=2)
+        cls.imagegen = read("references/image-generation.md")
+        cls.direction = read("references/direction-strategy.md")
+        cls.proto = read("references/app-prototype.md")
+        cls.android = read("references/android-implementation.md")
+        cls.verify = read("references/verification.md")
+
+    def test_00_unified_principles_and_domain_pointers(self):
+        for phrase in ("**不伪造成功**", "**不静默降级**", "**不丢失有效证据**",
+                       "**不突破授权**", "**不因局部阻塞停止其他授权内工作**",
+                       "**未验证事项保持 `NOT VERIFIED`**", "`BLOCKED`"):
+            self.assertIn(phrase, self.principles)
+        for rel in ("image-generation.md", "gpt-cognition-loop.md", "direction-strategy.md",
+                    "app-prototype.md", "experience-states.md", "android-implementation.md",
+                    "verification.md", "motion-design.md", "image-assets.md",
+                    "visual-depth.md", "product-understanding.md"):
+            self.assertIn(rel, self.principles)
 
     def test_01_image_unavailable(self):
-        self.assertIn("生图接口不可用", self.table)
-        self.assertIn("不得用 HTML/SVG/占位图冒充概念图", self.table)
+        self.assertIn("生图接口不可用", self.imagegen)
+        self.assertIn("不得用 HTML/SVG/占位图冒充概念图", self.imagegen)
 
     def test_02_reskin_is_rejected(self):
-        self.assertIn("出现换皮/同骨架信号", self.table)
-        self.assertIn("不是换颜色", self.table)
+        self.assertIn("出现换皮/同骨架信号", self.direction)
+        self.assertIn("不是换颜色", self.direction)
         # 未校准的相似度只作待复核信号，不能单独否决设计。
-        self.assertIn("信号本身不构成质量否决", self.table)
+        self.assertIn("信号本身不构成质量否决", self.direction)
 
     def test_03_all_directions_rejected(self):
-        self.assertIn("全部方向不合格", self.table)
-        self.assertIn("不自行降低产品原则", self.table)
+        self.assertIn("全部方向不合格", self.direction)
+        self.assertIn("不自行降低产品原则", self.direction)
 
     def test_04_collage_is_not_fusion(self):
-        self.assertIn("融合后是拼图式堆叠", self.table)
+        self.assertIn("融合后是拼图式堆叠", self.direction)
 
     def test_05_coverage_not_closed(self):
-        self.assertIn("原型覆盖不闭合", self.table)
-        self.assertIn("结构化 `defer`", self.table)
-        self.assertIn("替代验证", self.table)
+        self.assertIn("原型覆盖不闭合", self.proto)
+        self.assertIn("结构化 `defer`", self.proto)
+        self.assertIn("替代验证", self.proto)
 
     def test_06_max_font_breaks_structure(self):
-        self.assertIn("最大字号下结构崩", self.table)
+        self.assertIn("最大字号下结构崩", self.proto)
 
     def test_07_review_unavailable(self):
-        self.assertIn("评审不可用（无截图/无渲染）", self.table)
-        self.assertIn("不得声称 SG3 通过", self.table)
+        self.assertIn("评审不可用（无截图/无渲染）", self.verify)
+        self.assertIn("不得声称 SG3 通过", self.verify)
 
     def test_08_token_swap_and_degraded_substitution(self):
-        self.assertIn("原生只换了皮", self.table)
-        self.assertIn("组件被降级替换", self.table)
+        self.assertIn("原生只换了皮", self.android)
+        self.assertIn("组件被降级替换", self.android)
 
     def test_09_missing_baseline_and_no_device(self):
-        self.assertIn("旧版基线缺失", self.table)
-        self.assertIn("原生工具链/真机不可用", self.table)
-        self.assertIn("`PARTIAL` / `BLOCKED`", self.table)
+        self.assertIn("旧版基线缺失", self.verify)
+        self.assertIn("原生工具链/真机不可用", self.verify)
+        self.assertIn("`PARTIAL` / `BLOCKED`", self.verify)
 
 
 class ProductPrincipleContractTests(unittest.TestCase):
@@ -978,7 +1009,9 @@ class DocConsistencyContractTests(unittest.TestCase):
     def test_02_entry_list_is_complete(self):
         for name in sorted(os.listdir(os.path.join(ROOT, "references"))):
             if name.endswith(".md"):
-                self.assertIn(name, self.skill, "SKILL.md §10 未登记 references/%s" % name)
+                self.assertIn(name, self.routing, "routing-table.md 未登记 references/%s" % name)
+        self.assertIn("references/routing-table.md", self.skill,
+                      "SKILL.md §10 未指向唯一路由表")
 
     def test_03_workflow_expands_all_seven_stages(self):
         for num, name in STAGES.items():
@@ -1040,10 +1073,11 @@ class NativeExperienceContractTests(unittest.TestCase):
         cls.critique = read("references/critique-guide.md")
 
     def test_01_new_references_exist_and_are_linked(self):
+        routing = read("references/routing-table.md")
         for rel in ("references/native-platform.md", "references/motion-design.md",
                     "references/visual-depth.md", "references/experience-states.md"):
             self.assertTrue(os.path.exists(os.path.join(ROOT, rel)), "缺少 %s" % rel)
-            self.assertIn(rel, self.skill, "SKILL.md 未登记 %s" % rel)
+            self.assertIn(os.path.basename(rel), routing, "routing-table.md 未登记 %s" % rel)
         for name in ("native-platform.md", "motion-design.md",
                      "visual-depth.md", "experience-states.md"):
             self.assertIn(name, self.workflow, "app-visual-workflow.md 未引用 %s" % name)
@@ -1065,7 +1099,7 @@ class NativeExperienceContractTests(unittest.TestCase):
             self.assertIn(phrase, self.motion)
         self.assertIn("**动效必须有目的**", self.skill)
         self.assertIn("**动效与体验交接**", self.skill)
-        self.assertIn("scripts/check-motion.py", self.skill)
+        self.assertIn("check-motion.py", self.skill)
         self.assertIn("check-motion.py", read("scripts/check-skill.py"))
 
     def test_04_visual_depth_and_style_bible(self):
@@ -1094,13 +1128,13 @@ class NativeExperienceContractTests(unittest.TestCase):
         for num in range(7):
             block = stage_block(self.skill, num)
             self.assertTrue(block.strip(), "阶段 %d 细则为空" % num)
-        self.assertIn("视觉定位与资产计划", stage_block(self.skill, 0))
+        self.assertIn("视觉定位与资产计划", self.workflow)
         self.assertIn("体验基调", stage_block(self.skill, 0))
         self.assertIn("原生平台语法", stage_block(self.skill, 2))
         self.assertIn("构图配重", stage_block(self.skill, 2))
         self.assertIn("原生质感与动效", stage_block(self.skill, 3))
         self.assertIn("动效与体验交接", stage_block(self.skill, 4))
-        self.assertIn("动效与体验落地", stage_block(self.skill, 5))
+        self.assertIn("动效与体验落地", self.workflow)
         self.assertIn("动效与反馈", stage_block(self.skill, 6))
 
 
@@ -1118,13 +1152,13 @@ class NativeCompositionContractTests(unittest.TestCase):
         cls.direction = read("references/direction-strategy.md")
 
     def test_01_reference_exists_and_is_wired_into_the_flow(self):
-        self.assertIn("references/native-composition.md", self.skill)
+        self.assertTrue(os.path.exists(os.path.join(ROOT, "references/native-composition.md")))
         for text in (self.workflow, self.routing, self.critique, self.native):
             self.assertIn("native-composition.md", text)
         self.assertIn("屏幕原型", stage_block(self.skill, 0))
         self.assertIn("屏幕原型", stage_block(self.skill, 1))
         self.assertIn("--structure", stage_block(self.skill, 2))
-        self.assertIn("native-composition.md", stage_block(self.skill, 3))
+        self.assertIn("native-composition.md", self.workflow)
 
     def test_02_seven_screen_archetypes_are_defined(self):
         for phrase in ("A 入口 / 概览", "B 浏览 / 列表 / 搜索", "C 详情 / 阅读 / 播放",
@@ -1162,7 +1196,7 @@ class NativeCompositionContractTests(unittest.TestCase):
                        "非颜色冗余", "读数测试", "首眼测试", "NOT TESTED"):
             self.assertIn(phrase, self.composition)
         self.assertIn("同序同比例", self.critique)
-        self.assertIn("读数与首眼事实检查", self.skill)
+        self.assertIn("读数与首眼事实检查", self.workflow)
 
     def test_07_readout_gate_can_fail_per_bar(self):
         """第三轮评审指出“排序对、比例错”仍能通过；规则要给出可判失败的逐根核对与口径。"""
@@ -1173,7 +1207,7 @@ class NativeCompositionContractTests(unittest.TestCase):
                        "不做\"整体看起来对\"的主观判断"):
             self.assertIn(phrase, self.composition)
         for phrase in ("±1px 容差", "同口径同时点", "贴在对象上", "先写预期答案"):
-            self.assertIn(phrase, self.skill)
+            self.assertIn(phrase, self.workflow + self.composition)
 
 
 class ForbiddenSubstitutionContractTests(unittest.TestCase):
@@ -1212,6 +1246,7 @@ class AestheticContractTests(unittest.TestCase):
         cls.stage0 = stage_block(cls.skill, 0)
         cls.stage1 = stage_block(cls.skill, 1)
         cls.stage3 = stage_block(cls.skill, 3)
+        cls.flow = read("references/app-visual-workflow.md")
         cls.critique = read("references/critique-guide.md")
         cls.polish = read("references/polish-loop.md")
         cls.depth = read("references/visual-depth.md")
@@ -1220,22 +1255,24 @@ class AestheticContractTests(unittest.TestCase):
         cls.handoff = read("references/design-review-handoff.md")
 
     def test_01_art_direction_is_derived_from_product_content(self):
-        self.assertIn("art-direction.md", self.stage0)
-        self.assertIn("论证链", self.stage0)
-        self.assertIn("视觉论点", self.stage0)
+        self.assertIn("艺术论证链", self.stage0)
+        self.assertIn("art-direction.md", self.flow)
+        self.assertIn("论证链", self.flow)
+        self.assertIn("视觉论点", self.flow)
         self.assertIn("母题来源", self.stage1)
         self.assertIn("form 来自产品的哪里", self.stage1)
         for phrase in ("产品事实", "情绪目标", "视觉论点", "母题与形式",
                        "具体决定", "默认答案测试"):
             self.assertIn(phrase, self.art)
         self.assertIn("不是选一种好看风格", self.art)
-        self.assertIn("「高级、简约、现代、科技感」不算艺术指导", self.skill)
+        self.assertIn("「高级/简约/现代/科技感」不算", self.skill)
 
     def test_02_stage_three_uses_composition_relations(self):
-        self.assertIn("构成与视觉关系判据", self.stage3)
+        self.assertIn("构成与视觉关系十条", self.stage3)
+        self.assertIn("构成与视觉关系判据", self.flow)
         for phrase in ("第一眼对象", "视线路径", "字体节奏", "色彩关系",
                        "密度与跨页节奏"):
-            self.assertIn(phrase, self.stage3)
+            self.assertIn(phrase, self.critique)
         self.assertIn("客观缺陷", self.stage3)
         self.assertIn("主观偏好", self.stage3)
         self.assertIn("design_measure.py", self.stage3)
@@ -1277,8 +1314,8 @@ class AestheticContractTests(unittest.TestCase):
         self.assertIn("不恢复旧链路", self.handoff)
         self.assertIn("sha256", self.handoff)
         self.assertIn("同一批像素 + 同一问题只问一次", self.handoff)
-        self.assertIn("可选审美咨询（Copilot 认知通道）", self.stage3)
-        self.assertIn("不是审批节点", self.stage3)
+        self.assertIn("自主审美咨询非审批", self.stage3)
+        self.assertIn("它是补充证据，不是审批节点", self.handoff)
         self.assertIn("设计判断不外置", self.skill)
 
     def test_08_measurement_tools_report_facts_not_verdicts(self):
@@ -1301,15 +1338,15 @@ class AestheticContractTests(unittest.TestCase):
 
     def test_10_consult_trigger_is_autonomous_and_value_based(self):
         # 用户只提设计需求；是否发起由 ZCode 按价值判断，不要求点名 SOL。
-        self.assertIn("自主判断", self.stage3)
-        self.assertIn("用户不需要额外点名", self.stage3)
+        self.assertIn("ZCode 自行判断", self.flow)
+        self.assertIn("不需要用户点名", self.flow)
         for phrase in ("影响面大", "真实产物", "实质不确定", "三者同时成立"):
             self.assertIn(phrase, self.handoff)
         self.assertIn("跳过是正常结果", self.handoff)
         self.assertIn("不需要额外指定咨询通道", self.handoff)
         self.assertIn("局部细节", self.handoff)
         # 规定场景必须真实调用；三条件只约束规定触发之外的补充审美咨询，不新增审批门。
-        self.assertIn("规定场景必须经正式入口调用", self.skill)
+        self.assertIn("规定场景必须经正式入口", self.skill)
         self.assertIn("不适用三条件减免", self.skill)
         self.assertNotIn("审美调度状态机", self.skill)
 
@@ -1318,9 +1355,9 @@ class AestheticContractTests(unittest.TestCase):
         for phrase in ("认知咨询（可无图）", "视觉咨询（必须有图）",
                        "未看画面", "不得评价像素", "不用 OCR"):
             self.assertIn(phrase, self.handoff)
-        self.assertIn("无图认知咨询", self.stage0)
-        self.assertIn("不得评价视觉实现", self.stage0)
-        self.assertIn("无图咨询不得评价像素", self.skill)
+        self.assertIn("无图认知咨询", self.flow)
+        self.assertIn("不得评价视觉实现", self.flow)
+        self.assertIn("无图不得评价像素", self.skill)
         # 两种模式不能互相冒充。
         self.assertIn("两种模式不能混", self.handoff)
 
@@ -1389,7 +1426,7 @@ class VisualIdentityContractTests(unittest.TestCase):
         self.assertIn("身份层不能被别的产品继承", self.identity)
 
     def test_02_three_layers_are_named_in_skill(self):
-        self.assertIn("产物层面有三层，职责不混", self.skill)
+        self.assertIn("产物三层职责不混", self.skill)
         for layer in ("通用设计质量", "产品视觉身份", "Campaign 视觉方向"):
             self.assertIn(layer, self.skill)
 
@@ -1429,7 +1466,7 @@ class VisualIdentityContractTests(unittest.TestCase):
         self.assertIn("唯一相邻载体：App UI 衍生素材", self.scope)
         self.assertIn("不走 0–6 全流程", self.scope)
         self.assertIn("读产品视觉身份档案", self.scope)
-        self.assertIn("不是所有素材任务的固定税", self.scope)
+        self.assertIn("不是固定税", self.scope)
         # 四条非目标原样保留，不得为了纳入新载体而删。
         for phrase in ("幻灯片 / PPT / deck", "视频 / 动画成片 / 宣传片",
                        "信息图 / 海报 / 封面等静态平面载体", "生产级 Web App"):
@@ -1674,7 +1711,7 @@ class GptCognitionLoopContractTests(unittest.TestCase):
         self.assertIn("scripts/cognition_record.py verify", self.loop)
         self.assertIn("只做上述结构与文件/哈希绑定校验", self.loop)
         self.assertIn("design-cognition.json", self.skill)
-        self.assertIn("scripts/cognition_record.py", self.skill)
+        self.assertIn("cognition_record.py", self.skill)
 
     def test_07_loop_wired_into_stages_without_new_gates(self):
         self.assertIn("不新增阶段", self.loop)
@@ -1712,8 +1749,8 @@ class GptCognitionLoopContractTests(unittest.TestCase):
                        "确认图片确实传递给模型",
                        "真实页面渲染截图", "P0/P1/P2", "可执行修改建议"):
             self.assertIn(phrase, self.loop)
-        self.assertIn("首次正式生成必须", self.skill)
-        self.assertIn("用户明确要求或关键素材评审必做", self.skill)
+        self.assertIn("首次正式生成方向图/主视觉/重要素材前必须", self.skill)
+        self.assertIn("用户明确要求或关键素材评审必须参与", self.skill)
 
     def test_10_failure_degradation_is_explicit(self):
         """C8：不可用、fallback、图片传递失败、身份不可核验与未完成诊断都有诚实降级。"""
@@ -1739,7 +1776,7 @@ class GptCognitionLoopContractTests(unittest.TestCase):
                        "scripts/cognition_record.py verify"):
             self.assertIn(phrase, self.loop)
         self.assertIn("design-cognition.json", self.skill)
-        self.assertIn("scripts/cognition_record.py", self.skill)
+        self.assertIn("cognition_record.py", self.skill)
 
     def test_12_current_docs_have_no_conflicting_old_wording(self):
         """C10：SKILL、现行 references、README 与验收清单不存在旧冲突表述。"""
@@ -1767,10 +1804,10 @@ class VersionContractTests(unittest.TestCase):
         cls.readme = read("README.md")
         cls.readme_en = read("README.en.md")
 
-    def test_01_formal_version_is_3_0_0(self):
+    def test_01_formal_version_is_3_0_1(self):
         m = re.search(r"^version:\s*(.*?)\s*$", self.skill, re.M)
         self.assertIsNotNone(m)
-        self.assertEqual(m.group(1), "3.0.0")
+        self.assertEqual(m.group(1), "3.0.1")
 
     def test_02_description_and_readmes_unify_v3_as_designwise_3_0(self):
         self.assertIn("description: DesignWise 3.0", self.skill)
@@ -1779,6 +1816,124 @@ class VersionContractTests(unittest.TestCase):
         self.assertIn("V3 and DesignWise 3.0 denote the same product generation", self.readme_en)
         self.assertIn("frontmatter 的 `version` 为唯一权威", self.readme)
         self.assertIn("frontmatter `version` field", self.readme_en)
+
+
+class LayeringAndRoutingContractTests(unittest.TestCase):
+    """3.0.1 知识分层与渐进加载：主文件行为契约、Reference 按需加载唯一路由、失败处理归位。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.skill = read("SKILL.md")
+        cls.routing = read("references/routing-table.md")
+        cls.workflow = read("references/app-visual-workflow.md")
+        cls.readme = read("README.md")
+        cls.readme_en = read("README.en.md")
+
+    def test_01_skill_size_budget(self):
+        size = len(self.skill.encode("utf-8"))
+        self.assertGreaterEqual(size, 35000, "SKILL.md 低于 35KB 预算下限：%d" % size)
+        self.assertLessEqual(size, 40000, "SKILL.md 超过 40KB 预算：%d" % size)
+
+    def test_02_routing_is_the_only_reference_routing_authority(self):
+        for phrase in ("唯一权威", "禁止默认预加载全部 Reference", "Layer 1", "Layer 2", "Layer 3",
+                       "MUST", "WHEN_APPLICABLE", "OPTIONAL", "REFERENCE"):
+            self.assertIn(phrase, self.routing)
+        self.assertIn("references/routing-table.md", self.skill)
+        self.assertIn("不复制目录与路由规则", self.skill)
+        workflow_notes = read("references/workflow.md")
+        self.assertIn("唯一路由权威", self.workflow)
+        self.assertIn("不维护第二套入口表", workflow_notes)
+        for text, name in ((self.skill, "SKILL.md"), (self.workflow, "app-visual-workflow.md")):
+            self.assertNotIn("### 场景 A", text, "%s 复制了路由场景表" % name)
+
+    def test_03_all_references_are_catalogued(self):
+        names = [n for n in sorted(os.listdir(os.path.join(ROOT, "references")))
+                 if n.endswith(".md")]
+        self.assertEqual(len(names), 43)
+        for name in names:
+            self.assertIn("`references/%s`" % name, self.routing,
+                          "routing-table.md 缺少 references/%s" % name)
+
+    def test_04_scenario_a_stage_loads_are_progressive(self):
+        self.assertIn("### 场景 A", self.routing)
+        self.assertIn("禁止在 SG0 预加载 SG1–SG6 的全部专业规范", self.routing)
+        lines = self.routing.splitlines()
+        sg0 = next(l for l in lines if "**SG0 产品理解与设计目标**" in l)
+        for name in ("product-understanding.md", "gpt-cognition-loop.md", "state-map.md",
+                     "native-composition.md", "native-platform.md", "experience-states.md",
+                     "art-direction.md", "image-assets.md"):
+            self.assertIn(name, sg0)
+        for name in ("direction-strategy.md", "image-generation.md", "credibility"):
+            self.assertNotIn(name, sg0)
+        sg1 = next(l for l in lines if "**SG1 概念方向**" in l)
+        for name in ("direction-strategy.md", "art-direction.md", "native-composition.md",
+                     "image-generation.md"):
+            self.assertIn(name, sg1)
+        sg2 = next(l for l in lines if "**SG2 可交互原型**" in l)
+        self.assertIn("app-prototype.md", sg2)
+        self.assertIn("verification.md", sg2)
+        sg3 = next(l for l in lines if "**SG3 评审与打磨**" in l)
+        for name in ("critique-guide.md", "visual-diagnosis.md", "polish-loop.md"):
+            self.assertIn(name, sg3)
+        sg4 = next(l for l in lines if "**SG4 原生交接**" in l)
+        for name in ("design-handoff.md", "native-platform.md", "motion-design.md"):
+            self.assertIn(name, sg4)
+
+    def test_05_scenarios_b_to_e(self):
+        for marker in ("### 场景 B", "### 场景 C", "### 场景 D", "### 场景 E"):
+            self.assertIn(marker, self.routing)
+        b = self.routing[self.routing.index("### 场景 B"):self.routing.index("### 场景 C")]
+        for name in ("gpt-cognition-loop.md", "image-generation.md", "model-capabilities.md",
+                     "art-direction.md"):
+            self.assertIn(name, b)
+        self.assertIn("不走完整 SG0–SG6", b)
+        c = self.routing[self.routing.index("### 场景 C"):self.routing.index("### 场景 D")]
+        for name in ("gpt-cognition-loop.md", "visual-diagnosis.md", "image-generation.md"):
+            self.assertIn(name, c)
+        self.assertIn("不重新走完整 SG0–SG6", c)
+        self.assertIn("真实图片", c)
+        d = self.routing[self.routing.index("### 场景 D"):self.routing.index("### 场景 E")]
+        self.assertIn("不启动完整 SG0–SG6", d)
+        self.assertIn("复用原 Brief", d)
+        e = self.routing[self.routing.index("### 场景 E"):self.routing.index("## 5. Reference")]
+        for name in ("native-platform.md", "design-handoff.md", "android-implementation.md",
+                     "verification.md"):
+            self.assertIn(name, e)
+        self.assertIn("不重新做方向与概念图", e)
+
+    def test_06_specific_failures_live_in_domain_references(self):
+        expected = {
+            "references/image-generation.md": "### 9.3 交付证据与流程故障",
+            "references/direction-strategy.md": "**失败处理（补）**",
+            "references/app-prototype.md": "## 6. 失败处理",
+            "references/android-implementation.md": "## 9. 失败处理",
+            "references/verification.md": "## 9. 失败处理与验收缺口",
+            "references/motion-design.md": "## 11. 失败处理",
+            "references/image-assets.md": "## 8. 失败模式",
+        }
+        for rel, marker in expected.items():
+            self.assertIn(marker, read(rel), "%s 缺少失败处理权威节" % rel)
+        for marker in ("**不伪造成功**", "**不静默降级**", "不丢失有效证据",
+                       "**不突破授权**", "**不因局部阻塞停止其他授权内工作**",
+                       "**未验证事项保持 `NOT VERIFIED`**", "`BLOCKED`"):
+            self.assertIn(marker, self.skill)
+
+    def test_07_default_answer_template_is_parsable(self):
+        self.assertIn("## 八个决定的默认答案测试", self.workflow)
+        start = self.workflow.index("## 八个决定的默认答案测试")
+        end = self.workflow.find("\n## ", start + 1)
+        block = self.workflow[start:end if end != -1 else None]
+        rows = [l for l in block.splitlines() if l.startswith("|") and "---" not in l]
+        self.assertGreaterEqual(len(rows) - 1, 4, "默认答案测试表少于 4 行")
+
+    def test_08_readmes_carry_3_0_1_and_keep_3_0_0_history(self):
+        for text, lang in ((self.readme, "zh"), (self.readme_en, "en")):
+            self.assertIn("3.0.1", text)
+            self.assertIn("3.0.0", text)
+            self.assertIn("routing-table.md", text)
+        self.assertIn("V3 与 DesignWise 3.0 属于同一代产品体系", self.readme)
+        self.assertIn("V3 and DesignWise 3.0 denote the same product generation", self.readme_en)
+
 
 
 if __name__ == "__main__":

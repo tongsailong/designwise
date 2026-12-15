@@ -149,48 +149,28 @@
   "schema": "designwise-coverage/v1",
   "scope": "multi-page",
   "scales": ["1.0", "1.3", "1.6", "2.0"],
-  "build": {"id": "apk:sha256:<64hex>", "note": "本版结论绑定的被测构建"},
+  "build": {"id": "apk:sha256:9b44bbb4…（本版被测产物）"},
   "conclusion": "partial",
   "items": [
-    {
-      "id": "P3", "kind": "page", "title": "今日",
-      "prototype": "rendered", "screens": ["p3-today-1.0", "p3-today-1.6"],
-      "scales_rendered": ["1.0", "1.6"],
-      "review": "reviewed",
-      "native": "done",
-      "device": {"1.0": "pass", "1.3": "not-tested", "1.6": "pass", "2.0": "not-tested"},
-      "evidence": [
-        {"kind": "render", "path": "prototype/screenshots/p3-today-1.0.png", "note": "1.0 评审截图"},
-        {"kind": "render", "path": "prototype/screenshots/p3-today-1.6.png", "note": "1.6 评审截图"},
-        {"kind": "action", "path": "prototype/screenshots/p3-goal-action.json", "note": "目标弹层开合断言"},
-        {"kind": "device", "path": "verification/p3-device-1.0.png", "scale": "1.0", "note": "真机 1.0"},
-        {"kind": "device", "path": "verification/p3-device-1.6.png", "scale": "1.6", "note": "真机 1.6"}
-      ],
-      "proof": ["render", "action", "device"],
-      "notes": "1.3/2.0 未测：设备只支持 1.0/1.6 两档"
-    },
-    {
-      "id": "S9", "kind": "overlay", "title": "城市详情",
-      "prototype": "rendered", "screens": ["p2-city-done"],
-      "scales_rendered": ["1.0", "1.6"],
-      "review": "not-reviewed",
-      "native": "todo", "device": {},
-      "notes": "尚未在 1.6 下逐屏评审关闭按钮可达性；评审后改 reviewed"
-    },
-    {
-      "id": "X6", "kind": "state", "title": "激励视频不可用",
-      "prototype": "deferred-native", "screens": [],
-      "defer_reason": "HTML 无法模拟广告 SDK 回调；原生用假配额驱动",
-      "native_verify": true,
-      "defer": {
-        "pages": "激励视频不可用状态",
-        "why": "广告 SDK 回调与假配额只能原生驱动",
-        "alternative_evidence": "原生假配额设备截图（X6@1.0）",
-        "risk": "HTML 无法复核该状态转场",
-        "affects_design": false
-      },
-      "native": "todo", "device": {}
-    }
+    {"id": "P1", "kind": "page", "title": "今日",
+     "prototype": "rendered", "screens": ["today"], "scales_rendered": ["1.0", "1.6"],
+     "review": "reviewed",
+     "native": "done", "device": {"1.0": "pass", "1.6": "pass", "2.0": "not-tested"},
+     "evidence": [
+       {"kind": "render", "path": "prototype/today-1.0.png"},
+       {"kind": "render", "path": "prototype/today-1.6.png"},
+       {"kind": "action", "path": "prototype/today-action.json",
+        "build": "apk:sha256:9b44bbb4…（本版被测产物）"},
+       {"kind": "device", "path": "verification/today-device-1.0.png", "scale": "1.0"},
+       {"kind": "device", "path": "verification/today-device-1.6.png", "scale": "1.6"}
+     ],
+     "proof": ["render", "action", "device"],
+     "notes": "2.0 未在真机验证：设备最大 1.6，因此整体只能 partial"}
+  ],
+  "defects": [
+    {"id": "D1", "item": "P1", "scale": "1.0", "kind": "interaction",
+     "summary": "成就奖章格被外层卡片拦截，点不到", "status": "fixed",
+     "evidence": "followup-closure.md §F2", "verified_version": "9b44bbb4 / after/achievements-1.0.png"}
   ]
 }
 ```

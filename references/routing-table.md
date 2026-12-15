@@ -1,148 +1,152 @@
-# 任务路由 · App UI 单入口
+# 任务路由与 Reference 按需加载 · 唯一权威
 
-> **读这份文档的时机**：收到任务，先判断载体、再判断从哪个阶段进入、哪些请求不在范围内。
-> **权威**：阶段与 Gate 以 `SKILL.md` 为准（0–6 / SG0–SG6）；本文只做**入口判定**，不另立流程。
-> **一条流程，深度按改动范围**：入口看已有产物成熟度（§2），深度看改动范围（§2.1）；不按任务名分层。
+> 收到任务或进入新阶段时判断载体、成熟度、阶段与需加载的 Reference；读本表不等于预读 Reference。
+> 阶段/Gate/红线/规则类型定义以 `SKILL.md` 为准（0–6 / SG0–SG6）；**Reference 加载时机、任务/阶段加载集合、默认规则类型与文件目录以本文为唯一权威**。冲突时按 `SKILL.md` 阶段契约修正本文。
 
----
+## 0. 知识分层与加载原则
 
-## 1. 第一判断：是不是 App UI
+| 层 | 内容 | 加载 |
+|---|---|---|
+| **Layer 1 · Skill 主文件** | `SKILL.md`：角色/授权、SG0–SG6、GPT 触发、红线、产物/验收、失败原则 | 调用 Skill 时整体注入，不预加载 Reference |
+| **Layer 2 · References** | `references/*.md`：阶段细则、专业方法、模板、专项失败处理 | 按本文与阶段/任务触发按需读取 |
+| **Layer 3 · 任务现场证据** | 源码/规则、Brief、设计系统/token、真实图片/截图、GPT 记录 | 从现场读取；复用仍有效的证据 |
+
+**加载纪律**：**禁止默认预加载全部 Reference**（阶段 0 只读 SG0/当前触发项）；已掌握的 Reference/节不重复读；同一 GPT 咨询/问题/像素无新证据不重复（规定触发见 `gpt-cognition-loop.md`）；不做第二套索引或台账（目录只在本表，记录沿用 `design-cognition.json`、Copilot 官方记录与任务产物）；宿主不能自动加载时按需 Read；像素诊断按 `visual-diagnosis.md` + `gpt-cognition-loop.md`，不得用文字替代图片。
+
+## 1. Reference 默认规则类型
+
+`SKILL.md` §7 定义四类规则；下表只给默认类型，不改优先级：`MUST` 无条件/规定场景必须执行，违反即缺陷；`WHEN_APPLICABLE` 满足触发才执行，不因文件存在而加载；`OPTIONAL` 按价值决定，跳过写理由；`REFERENCE` 专业知识与方法，不构成执行要求。
+
+## 2. 任务入口与阶段判定
+
+### 2.1 第一判断：是不是 App UI
 
 | 任务信号 | 入口 |
 |---|---|
-| App / 移动应用 / iOS / Android 的界面、改版、多页面视觉体系 | 阶段 0 起（整机/多页面须建全量页面-状态地图） |
-| App 的 HTML 高保真原型 / 可交互原型 / 设计方向探索 | 阶段 0 起；已有有效 brief 可从阶段 1 进 |
-| App UI 图片素材生成 / 处理 / 复用 / 清单 | 阶段 3 的素材环节；不改方向与结构 |
-| App 的商店截图 / 分发渠道宣传图（画面主体是**真实界面**） | 阶段 3 素材环节 + 身份对齐；**不走 0–6 全流程**（不做状态地图、不做原生交接），口径见 `SKILL.md` §0 与 §6.5 |
-| App 设计评审 / 视觉方向判断 | 按已有产物进入阶段 1 或 3；只评审不改文件 |
-| App 原生 UI 交付 / 实现 / 真机验收 | 阶段 4 / 5 / 6（按已有 `handoff/` 决定） |
-| App 原生质感 / 动效 / 体验状态专项评审 | 按已有产物进入阶段 2 或 3；只评审不改文件；证据看真实截图与录屏 |
-| 幻灯片 / PPT / deck | **不在范围**：说明边界，转交相应工具 |
-| 视频 / 动画成片 / 宣传片 | **不在范围** |
-| 配音 / 音频 / 音乐 / SFX | **不在范围** |
-| 信息图 / 海报 / 封面 / 纯平面 | **不在范围** |
-| 生产级 Web App / 后端系统 / SEO 站 | **不在范围** |
-| 纯代码重构 / 图层级可编辑 PPTX | **不在范围** |
+| App/移动应用/iOS/Android 界面、改版、多页面视觉体系 | 阶段 0 起（整机/多页建全量页面-状态地图） |
+| App 的 HTML 高保真/可交互原型、方向探索 | 阶段 0 起；已有有效 brief 可从阶段 1 进 |
+| App UI 图片素材生成/处理/复用/清单 | 阶段 3 素材环节；不改方向与结构 |
+| 商店截图/分发宣传图（主体是**真实界面**） | 阶段 3 素材 + 身份对齐；**不走 0–6 全流程**（`SKILL.md` §0、§6.5） |
+| App 设计评审 / 视觉方向判断 | 按产物进阶段 1 或 3；只评审不改文件 |
+| App 原生 UI 交付/实现/真机验收 | 阶段 4/5/6（按已有 `handoff/`） |
+| 原生质感/动效/体验状态专项评审 | 按产物进阶段 2 或 3；看真实截图与录屏 |
+| 幻灯片/PPT/deck、视频/动画、配音/音频/SFX、信息图/海报/封面/纯平面、生产级 Web App/后端/SEO、纯代码重构/可编辑 PPTX | **不在范围**：说明边界，转交相应工具 |
 
-**分界线在内容来源，不在画布形状**：画面主体是真实 App 界面（含界面 + 版式 + 文案的商店图）
-→ 在范围，按上表那一行走；画面主体是纯图形/插画/照片拼贴、与 App 界面无关 → 不在范围。
-两种都不做整机流程，差别只在后者连素材环节也不接。
+**分界线在内容来源，不在画布形状**：主体是真实 App 界面（含界面+版式+文案）→ 在范围；纯图形/插画/照片拼贴且与 App 界面无关 → 不在范围。**不确定载体时问一句**：「这是 App 界面任务，还是其他载体？」
 
-**不确定载体时问一句**：「这是 App 界面任务，还是其他载体？」不猜，也不硬套。
+### 2.2 第二判断：从哪个阶段进入
 
----
+按**已有产物成熟度**；完整入口表以 `SKILL.md` §2.1 为准：无有效 brief → 阶段 0；有效 brief+地图+出处 → 阶段 1；方向已实施基线 → 阶段 2；原型仅局部改动 → 阶段 3（只改受影响屏）；有效 `handoff/` → 阶段 5；只改后端 → 不触发；已有成熟设计系统 → 阶段 0 缩短并引用现有 token。**判不准按更高阶段处理。**
 
-## 2. 第二判断：从哪个阶段进入
-
-按**已有产物的成熟度**进入（与 `SKILL.md` §2.1 一致；本文件不复制那张表，避免两套口径）：无有效 brief → 阶段 0；有效 brief + 地图 + 出处 → 阶段 1；方向已是实施基线 → 阶段 2；当前原型只需局部改动 → 阶段 3（只改受影响屏）；有效 `handoff/` → 阶段 5；只改后端 → 不触发本流程；已有成熟设计系统 → 阶段 0 缩短，引用现有 token。
-
-**判不准按更高阶段处理。** 「局部迭代」不是降低质量门的理由，只是省掉重新探索。
-
-### 2.1 哪些改动算局部迭代（深度参考）
+## 3. 局部迭代深度参考（只判断深度）
 
 | 改动 | 走法 |
 |---|---|
-| 文案、间距、圆角、单组件状态、Bug、适配、替换已登记素材 | 阶段 3（只改受影响屏）或直接改原生，复用 brief/方向记录；只复验受影响项 |
-| 新增一个页面或一条核心流程 | 阶段 0（该页 + 出入状态）→ 该页原型 → 受影响项评审；结构沿用现有体系，不出概念图 |
-| 信息架构 / 导航变化 | 阶段 0 起，**必须重看状态地图** |
-| 换 token / 圆角 / 字体（不改信息架构与视觉母题） | 阶段 3 局部修正；按全局影响面重渲染并重审所有 token 消费者，见 `SKILL.md` 阶段 3 |
-| 换视觉母题 / 视觉语言（结构或气质方向变） | 阶段 1 起（方向要重新判断） |
-| 跨多页面视觉体系 / 品牌探索 | 阶段 0 起完整走 |
-| 用户要求"再探索几个方向" | 阶段 1，不是局部迭代 |
+| 文案/间距/圆角/单组件状态/Bug/适配/替换已登记素材 | 阶段 3（只改受影响屏）或直接改原生；复用 brief/方向记录；只复验受影响项 |
+| 新增页面或一条核心流程 | 阶段 0（该页+出入状态）→ 该页原型 → 受影响项评审；结构沿用现有体系，不出概念图 |
+| 信息架构/导航变化 | 阶段 0 起，**必须重看状态地图** |
+| 换 token/圆角/字体（不改 IA 与视觉母题） | 阶段 3 局部修正；按全局影响重渲染并重审全部 token 消费者（`app-visual-workflow.md`） |
+| 换视觉母题/视觉语言 | 阶段 1 起（重新判断方向） |
+| 跨多页面视觉体系/品牌探索 | 阶段 0 起完整走 |
+| 用户要求「再探索几个方向」 | 阶段 1，不是局部迭代 |
 
-**深度要写进 `coverage.json.scope`**（`local-patch` / `single-page` / `multi-page` / `full-app`，有页面地图的任务从阶段 2 起必填），不能靠「反正是直接改原生」自动跳过：`multi-page` 至少一个 rendered 或代表性页面 action/reach 证据，`full-app` 必须有代表性 `design_validation`；`deferred-native` 逐项要有结构化 `defer`。详见 `SKILL.md` 阶段 2 与 `state-map.md` §7。
+**深度写进 `coverage.json.scope`**（`local-patch`/`single-page`/`multi-page`/`full-app`，有地图任务阶段 2 起必填）：`multi-page` 至少一个 rendered 或代表性 action/reach 证据，`full-app` 须有 `design_validation`；`deferred-native` 须结构化 `defer`（`state-map.md` §7）。
 
----
+## 4. 场景加载集合（A–E）
 
-## 3. 特殊入口
+> 这是**加载集合**，不是流程；流程与 Gate 以 `SKILL.md` §2 / SG0–SG6 为准。条件项满足才读，未触发不读。
 
-### 3.1 涉及具体品牌/产品
+### 场景 A · 新产品 / 整机 UI/UX 重设计（全流程）
 
-- 先**事实验证**（产品存在性、版本、规格、发布状态），再取品牌资产（logo/产品图/UI 截图/色板/字体）。
-- 具名产品/品牌必须取官方 logo；设计里出现几个就取几个。
-- 生成图不得冒充真实产品/品牌资产。
-- 协议 → `references/brand-asset-protocol.md`。
-- **先读该产品的视觉身份档案**（项目既有设计目录，通常 `docs/design/visual-identity.md`）；
-  没有就在本任务内建**最小三栏**（`Core Motif` / `Visual Invariants` / `Anti-patterns`），
-  不替产品发明风格，方法见 `references/visual-identity.md` §2–§3。
-- **跨项目参考必须写明借用了哪一维**（如「只借纸纹尺度，不借版式」），且不得高于本产品身份、
-  本产品品牌资产与本产品历史素材；不得把另一个产品的方向块、材质描述、参考图直接搬进来。
-  优先级见 `visual-identity.md` §4，检查见 `cross-product-differentiation.md` §5。
+| 阶段 | 按需加载（触发后） |
+|---|---|
+| 开工入口 | 本表 `routing-table.md`；`workflow.md`（问用户/假设/目录时） |
+| **SG0 产品理解与设计目标** | `product-understanding.md`、`gpt-cognition-loop.md`（阶段 0 规定咨询）、`state-map.md`、`native-composition.md`、`native-platform.md`、`experience-states.md`、`art-direction.md`、`image-assets.md`；条件：`product-value.md`（项目未定义产品原则）、`visual-identity.md`（对外/身份/跨端）、`brand-asset-protocol.md`（具名品牌）、`design-research.md`/`design-lessons.md`/`aesthetic-cases.md`（经验检索）、`copilot-integration.md`（治理准入通过） |
+| **SG1 概念方向** | `direction-strategy.md`、`art-direction.md`、`native-composition.md`、`image-generation.md`、`model-capabilities.md`、`image-assets.md`、`visual-depth.md`、`gpt-cognition-loop.md`（方向/ Prompt 共创）；条件：`design-styles.md`（无思路）、`typography.md`（排印决定）、`aesthetic-cases.md`/`design-research.md`（参考拆解） |
+| **SG2 可交互原型** | `app-visual-workflow.md`、`app-prototype.md`、`native-composition.md`、`native-platform.md`、`motion-design.md`、`experience-states.md`、`visual-depth.md`、`typography.md`、`components-and-output.md`、`react-setup.md`（React+Babel 时）、`content-guidelines.md`、`image-assets.md`、`verification.md`、`state-map.md` |
+| **SG3 评审与打磨** | `critique-guide.md`、`visual-diagnosis.md`、`polish-loop.md`、`visual-depth.md`、`native-composition.md`、`motion-design.md`、`experience-states.md`、`typography.md`、`app-visual-workflow.md`、`verification.md`、`gpt-cognition-loop.md`、`design-review-handoff.md`（可选交接包）；条件：`aesthetic-cases.md`、`design-research.md`、`visual-identity.md`、`cross-product-differentiation.md` |
+| **SG4 原生交接** | `design-handoff.md`、`native-platform.md`、`components-and-output.md`、`image-assets.md`、`visual-depth.md`、`motion-design.md`、`experience-states.md`、`app-visual-workflow.md` |
+| **SG5 原生实现** | `design-handoff.md`、`native-platform.md`、`app-prototype.md`、`android-implementation.md`（Android）、`motion-design.md`、`visual-depth.md`、`experience-states.md`、`image-assets.md`、`verification.md`、`zcode-host.md`/`runtime-adapters.md`（宿主/适配需要时） |
+| **SG6 真机验收** | `verification.md`（真机矩阵）、`native-platform.md`、`motion-design.md`、`experience-states.md`、`critique-guide.md`、`visual-diagnosis.md`、`android-implementation.md`（Android）、`runtime-adapters.md`/`zcode-host.md`（宿主/工具链问题） |
 
-### 3.2 已有设计系统 / 代码 / 截图
+**禁止在 SG0 预加载 SG1–SG6 的全部专业规范**；SG0 只需产品理解、状态地图、GPT 认知、屏幕原型/可行性/体验基调与资产计划；方向阶段才加载 `direction-strategy.md`/`art-direction.md`/`native-composition.md`/`image-generation.md`；原型/评审/落地再按阶段加载。
 
-- 从现有 token、组件、页面结构长出来；**「沿用现有体系」不等于必须继承上一版信息架构**。
-- 设计自由度（IA、页面数量、导航、交互、视觉语言）属常规范围；业务规则、隐私、安全、商业化边界不因设计自由度放宽。
-- 现有代码是**事实来源**，不是"设计已经对了"的证明。
+### 场景 B · 图片生成 / Prompt 优化
 
-### 3.3 需求模糊 / 用户不可达
+- **加载**：`gpt-cognition-loop.md`、`image-generation.md`、`model-capabilities.md`、`art-direction.md`；槽位/登记加 `image-assets.md`；身份/混淆加 `visual-identity.md`/`cross-product-differentiation.md`；图标加 `app-icon.md`。
+- **输入**：`asset-manifest.json`、`generation-log.md`、Prompt/参考图、真实图片像素、Brief。
+- **跳过**：不加载原生实现/原型交付/交接/真机验收；无页面落地时不走完整 SG0–SG6；仍须 Prompt 落盘、真实生成记录与素材登记。
 
-- 需求模糊：按 best judgment 补齐假设（标 `ASSUMPTION`），用真实视觉建立判断；只问阻塞正确实施的必要问题。
-- 用户不可达：可以完成到方向决策，但**不得把 ZCode 的设计决策写成用户选择**；业务事实类假设必须标 `ASSUMPTION`，交付时说明风险。
-- 涉及权限/安全/发布/生产数据：按全局与项目规则，不因「自主推进」获得新授权。
+### 场景 C · 对生成图不满意 / 真实像素诊断
 
-### 3.4 只做评审
+- **加载**：`gpt-cognition-loop.md`、`visual-diagnosis.md`、`image-generation.md`；材质/构图/排印疑问按需加 `critique-guide.md`/`native-composition.md`/`typography.md`；必要时 `design-review-handoff.md`。
+- **输入**：`design-brief.md`、真实图片（路径/哈希/可解码像素）、生成记录/模型参数、可选真实渲染截图。
+- **执行边界**：直接进入像素诊断与分类迭代，保留版本链；**不重新走完整 SG0–SG6，也不重新探索已定方向**；要求新方向才回阶段 1 并记理由。
 
-- **方向判断**：看真实图片，按 SG1 条件逐项给结论（缺哪项写哪项）；不替代用户验收。
-- **设计评审**：先按 `native-composition.md` §6 查屏幕原型/配重/模板味，再按 `critique-guide.md` 六维 + 构成十条关系 + App 三项附加检查 + 原生质感与动效检查，给缺陷、严重度、改法；有 spec 时加跑一致性核验。测量用 `design_measure.py` 取事实，不代替判断。
-- **可选审美咨询**（仅规定触发之外的补充）：ZCode 按「影响面大 × 有真实产物 × 自评仍有实质不确定」自行判断（用户不必点名）；有图用 `review_packet.py` 生成真实截图交接包，无图的论证链咨询须声明未看画面（`design-review-handoff.md`）；咨询不审批、不改变阶段，跳过写理由。**全流程 GPT 设计认知**（阶段 0 需求认知、现场修正、方向/Prompt 共创、生图后像素诊断、分类迭代）按 `gpt-cognition-loop.md`，规定场景必须经正式 Copilot 入口调用（不要求治理合同）、每步记录 `design-cognition.json`。
-- **动效/质感评审**：截图只能评静态层级与材质；转场、反馈、可中断、减少动态必须看录屏/连续帧。
-- **代码/变更独立复核**：按全局 §5 用独立上下文；**没有视觉能力，不得冒充视觉评审**。
-- 只评审不改文件；评审结论不等于工程完成证据。
+### 场景 D · 局部 UI 修改
 
-### 3.5 只做素材/生图
+- **加载**：`SKILL.md`（已在上下文）+ 目标页面/项目规则 + 相关 Reference（单组件状态→`app-prototype.md`/`experience-states.md`；间距/圆角→`native-composition.md`/`native-platform.md`；字号/排印→`typography.md`；动效→`motion-design.md`；素材→`image-assets.md`）。
+- **复用**：复用原 Brief、设计系统/token、方向批准记录、既有截图与真实产物；只读目标页面与受影响区域证据。
+- **执行边界**：不启动完整 SG0–SG6；只验受影响项与必要回归；不重采全套证据、不重出方向、不重复 GPT 咨询（除新规定触发或重要证据变化）。
 
-- 先判断是否内容必需、能否复用；再按 `image-generation.md` 写 prompt、生成、校验、登记。
-- **生成前先组上下文包**：六槽（产品截图/品牌资产/方向参考/草图/版式尺寸/既有方向）+ 三行必写（产品与页面用途、使用背景、三档验收要求）+ 每张参考图四件事（保留/借鉴/禁止/约束，`--ref-intent`）。多参考图不写用途就失败关闭。
-- **槽位合同在构图前**：按真实容器写容器/比例/裁切/安全区/输出像素/透明，`asset_slot.py check` 校验；生成后 `preview` 看真实裁切与中心 1:1。保留比例不足或放大过大就重构图。
-- **同系列先定锚点**：锚点确认后再批量，逐张带锚点 `--ref` + `--ref-intent`；批量后 `series_check.py` 查漂移与重复，只重出失败项。
-- **路由先判断**：场景/复杂背景用 AI；小图标、44dp 徽章、精确线条文字数字用原生矢量/UI；同一结构错误重复出现就换路，并把 `routing.decision`/`reason` 写进 manifest。
-- **改图优先**：局部问题用 `--markup` 改，不重生成；改完用 `edit_quality.py` 量区内/区外差异，不声称像素级保持。格式（svg/gif）只认真实产物，改扩展名即伪造。
-- 素材必须进 `asset-manifest.json`；概念图不得当正式素材。
-- 不因「只做素材」跳过来源、许可、裁切与消费者记录。
-- **对外素材（商店图 / 宣传图）先对齐产品视觉身份**：读身份档案；没有就建最小三栏。
-  prompt 里的方向块只能来自**本产品身份 + 本次 Campaign**，并写明它实现了哪条 `Visual Invariants`；
-  不得沿用另一个产品的方向块（`image-generation.md` 的身份块规则）。
-- **与另一产品存在混淆风险时才做六项检查**，触发条件见 `cross-product-differentiation.md` §0；
-  其余素材任务不查，不把差异化变成固定税。
+### 场景 E · 原生实现 / 交付（已有 handoff）
 
-### 3.6 只做原生实现/验收
+- **加载**：`native-platform.md`、`design-handoff.md`、`android-implementation.md`（Android 必读）、`verification.md`；动效/状态加 `motion-design.md`/`experience-states.md`；素材加 `image-assets.md`；工具链问题加 `zcode-host.md`/`runtime-adapters.md`。
+- **输入**：`handoff/`、`baselines/`、`asset-manifest.json`、`verification-report.md`、旧版基线与真机信息。
+- **跳过**：不加载无关艺术方向/品牌/生图规范；不重新做方向与概念图；落地不是换皮、组件等价与真机验收不能省；缺规格先补不靠猜。
 
-- 需要 `handoff/`、`baselines/`、`asset-manifest.json`；缺规格先补，不靠猜。
-- 真机装包只走宿主授权入口；没有真机 → `PARTIAL`/`BLOCKED`，不编造。
-- **落地不是换皮**：逐页说明结构/层级/交互如何实现或有依据保留；构建成功、token 替换不算落地。
-- **三方对照**（旧版 / HTML / 新版）阶段 5 建立、阶段 6 完成；旧版基线缺失如实报缺口，不降级安装旧包补基线。
-- 验收矩阵见 `app-visual-workflow.md` 阶段 6。
+## 5. Reference 目录与默认类型（43 个文件）
 
----
+> 路径相对仓库根；触发映射见 §4 与 §6，详细权威见各文件；默认类型按 §1。
 
-## 4. 判断线（谁做什么，不混同）
+- **MUST（20）**：`references/app-prototype.md`、`references/app-visual-workflow.md`、`references/art-direction.md`、`references/critique-guide.md`、`references/design-handoff.md`、`references/direction-strategy.md`、`references/experience-states.md`、`references/gpt-cognition-loop.md`、`references/image-assets.md`、`references/image-generation.md`、`references/motion-design.md`、`references/native-composition.md`、`references/native-platform.md`、`references/product-understanding.md`、`references/react-setup.md`、`references/routing-table.md`、`references/state-map.md`、`references/verification.md`、`references/visual-depth.md`、`references/visual-diagnosis.md`
+- **WHEN_APPLICABLE（19）**：`references/aesthetic-cases.md`、`references/android-implementation.md`、`references/app-icon.md`、`references/brand-asset-protocol.md`、`references/components-and-output.md`、`references/content-guidelines.md`、`references/copilot-integration.md`、`references/cross-product-differentiation.md`、`references/design-context.md`、`references/design-lessons.md`、`references/design-research.md`、`references/design-review-handoff.md`、`references/polish-loop.md`、`references/product-value.md`、`references/runtime-adapters.md`、`references/typography.md`、`references/visual-identity.md`、`references/workflow.md`、`references/zcode-host.md`
+- **OPTIONAL（3）**：`references/design-philosophy.md`（探索心态）、`references/design-styles.md`（无思路风格库）、`references/tweaks-system.md`（用户要求实时调参）
+- **REFERENCE（1）**：`references/model-capabilities.md`（模型能力边界/失败归因）
 
-**本表是速查；职责边界、准入判据与证据关联以 `SKILL.md` §1 与 `copilot-integration.md` 为准**（本表不重复理由与判据）。
+## 6. 特殊入口与边界
 
-| 事项 | 谁负责 | 不是什么 |
-|---|---|---|
-| 产品目标、优先级、重大取舍、最终验收 | 用户 / ChatGPT 侧 | 不是设计实施 |
-| 产品理解、方向、原型、评审、交接、实现、修复 | ZCode 原生 Agent | 不是等外部批准 |
-| 复杂/高风险设计的独立复核 | 可选 ZCode 内置子 Agent（只读复核） | 不是审批节点、不改文件 |
-| 任务合同、状态、证据、收口 | Copilot 治理能力（验收承诺/跨方依赖/未闭合缺口需跨交接跟踪时，准入判据见 `copilot-integration.md`） | 不拥有设计决策权、**不做设计裁决**、不是普通开发前置门；与 GPT 认知咨询是两条独立能力链，认知咨询不要求治理合同 |
-| 需求确认、现场修正、方向/Prompt 共创、真实像素视觉诊断 | GPT 认知能力：ZCode 在 `gpt-cognition-loop.md` 规定节点经正式 Copilot 咨询入口实际调用 | 只给认知建议，不做设计裁决、不是审批或工程门禁；最终判断与采纳由 ZCode 决定 |
-| 方法、判据、产物契约 | DesignWise（本 skill） | 不实施、不决策 |
+### 6.1 涉及具体品牌/产品
 
-**已退役**：`call_gpt.py --mode CONSULT`、把远程模型当设计批准者的旧链路与 `sol-*` 命令、任何"等模型批准"的设计门。正式 Copilot 咨询入口的 GPT 认知咨询由 DesignWise 定义触发、ZCode 在规定节点实际发起，只提供意见，不承担设计判断、不是设计批准；DesignWise 不另建模型调用/调度系统，也不等待建议作为审批。**具体入口、子命令与默认模型以宿主现场 `--help` / `doctor` 为准**（`copilot-integration.md` §4.0），文档不把某个历史命令或模型名写成契约；再出现旧口径即为缺陷。
+先事实验证存在性/版本/规格/发布状态，再取官方资产；几个品牌取几个官方 logo，生成图不得冒充真实资产（`brand-asset-protocol.md`）。先读产品视觉身份档案（通常 `docs/design/visual-identity.md`），没有则建最小三栏 `Core Motif`/`Visual Invariants`/`Anti-patterns`（`visual-identity.md` §2–§3）；跨项目参考写明借用维度（`cross-product-differentiation.md` §5）。
 
----
+### 6.2 已有设计系统 / 代码 / 截图
 
-## 5. 一句话路由
+从现有 token/组件/页面结构长出来；沿用体系不等于继承旧 IA；IA/页面数/导航/交互/视觉语言属设计自由度，业务规则/隐私/安全/商业化边界不放宽。现有代码是**事实来源**，不证明设计已对；需要时读 `design-context.md`。
 
-- **新 App UI → 阶段 0 起；方向数量按场景定（新产品概念默认三个独立结构假设，已有产品按实质分歧）。**
-- **整机重设计 → 先页面-状态地图与出处，再方向；没有覆盖矩阵与三方对照不算落地。**
-- **原生质感/动效 → 按平台语法与 motion token 设计，证据看录屏；只改网页套路或补动画不算升级。**
-- **素材 → 先做资产计划，再生成/复用；生成物必须进原型与 manifest，只交 prompt 不算。**
-- **商店图/宣传图 → 先读产品视觉身份，再定本次 Campaign；不走 0–6 全流程，也不靠换色通过差异化。**
-- **已定方向的局部改动 → 复用记录，从阶段 3 进。**
-- **就地能验收 → 不入管**；验收承诺、跨方依赖或未闭合缺口要跨交接跟踪 → 按 `copilot-integration.md` 入管；**入管与认知咨询独立**：进入治理不触发认知，规定场景的 GPT 认知咨询不要求治理合同，不触发规定场景时跳过并记录理由。
-- **GPT 设计认知闭环 → 需求入口起按 `gpt-cognition-loop.md` 做需求认知、现场证据修正、方向/Prompt 共创、生图后视觉诊断与分类迭代；每步有 ZCode 处置，身份与图片事实引用 Copilot 官方记录，记录由 `scripts/cognition_record.py verify` 校验。**
-- **只改后端 → 不触发视觉流程。**
-- **非 App 载体 → 明确说明不在范围，不硬套。**
-- **不确定 → 问载体，再按成熟度进入。**
+### 6.3 需求模糊 / 用户不可达
+
+补假设并标 `ASSUMPTION`，用真实视觉建立判断；只问阻塞实施的问题（`workflow.md` §2）。用户不可达可做到方向决策，但**不得把 ZCode 决策写成用户选择**；权限/安全/发布/生产数据按全局与项目规则。
+
+### 6.4 只做评审
+
+方向判断看真实图片按 SG1 条件给结论；设计评审先按 `native-composition.md` §6 查模板味，再按 `critique-guide.md` 六维+构成十条+App 三项+原生质感与动效给缺陷/严重度/改法；工具取事实不替判断；可选审美咨询按 `design-review-handoff.md`（无图声明未看画面，非审批）；规定 GPT 认知以 `gpt-cognition-loop.md` 为唯一权威，记录 `design-cognition.json`；动效看录屏；无视觉能力不得冒充视觉评审；只评审不改文件。
+
+### 6.5 只做素材 / 生图
+
+按场景 B；`image-generation.md` 管上下文/槽位/锚点/路由/改图/登记，`image-assets.md` 管计划/清单；概念图不得当正式素材；商店图/宣传图不走 0–6，不靠换色通过差异化。
+
+### 6.6 只做原生实现 / 验收
+
+按场景 E；需 `handoff/`、`baselines/`、`asset-manifest.json`；缺规格先补不靠猜；真机装包只走宿主授权入口，无真机 → `PARTIAL`/`BLOCKED`；落地不是换皮，三方对照与验收矩阵见 `verification.md`/`app-visual-workflow.md` 阶段 6；Android 见 `android-implementation.md`。
+
+## 7. 谁做什么（详细权威在 `SKILL.md` §1 与 `copilot-integration.md`）
+
+- **用户/ChatGPT 侧**：产品目标、优先级、重大取舍、最终验收；不是设计实施。
+- **ZCode 原生 Agent**：产品理解、方向、原型、评审、交接、实现、修复；不等外部批准；可派内置子 Agent 只读复核（非审批）。
+- **Copilot 治理**：合同/状态/证据/收口（准入见 `copilot-integration.md`）；无设计决策权、**不做设计裁决**、非普通开发前置门；与认知咨询独立。
+- **GPT 认知**（`gpt-cognition-loop.md` 规定节点经正式 Copilot 入口）：需求确认/现场修正/方向与 Prompt 共创/像素视觉诊断；只给建议、不做设计裁决、非审批；采纳由 ZCode 决定。
+- **DesignWise**：方法/判据/产物契约；不实施、不决策。
+
+**已退役**：`call_gpt.py --mode CONSULT`、远程模型设计批准旧链路、`sol-*` 命令、任何「等模型批准」设计门；正式入口以宿主 `--help`/`doctor` 为准（`copilot-integration.md` §4.0）。
+
+## 8. 一句话路由
+
+- **新 App UI → 阶段 0 起；方向数量按场景（新产品默认三个独立结构假设，已有产品按实质分歧）。**
+- **整机重设计 → 先页面-状态地图与出处，再方向；无覆盖矩阵与三方对照不算落地。**
+- **原生质感/动效 → 按平台语法与 motion token，证据看录屏；只改网页套路不算升级。**
+- **素材 → 先资产计划再生成/复用；生成物进原型与 manifest，只交 prompt 不算。**
+- **商店图/宣传图 → 先读产品视觉身份再定 Campaign；不走 0–6，不靠换色。**
+- **局部改动 → 复用记录从阶段 3 进；就地能验收 → 不入管，跨合同跟踪按 `copilot-integration.md`。**
+- **GPT 认知闭环 → 规定触发以 `gpt-cognition-loop.md` 为唯一权威；记录由 `scripts/cognition_record.py verify` 校验。**
+- **只改后端 → 不触发视觉流程；非 App 载体 → 说明不在范围；不确定 → 问载体再按成熟度进入。**

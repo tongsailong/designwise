@@ -12,7 +12,7 @@
 
 One job, end to end: take an App UI requirement from **whole-app product understanding** to **dual engineering/design acceptance on a real device** — first build a page-state map with real provenance, then generate concept directions by scenario (a **new product concept** defaults to three independent structural hypotheses; an **existing product** uses actual structural divergence, 1..N — a visual-system rebuild with unchanged information architecture defaults to one) and measure it, let ZCode decide adopt / fuse / reject from real pixels, take the HTML high-fidelity prototype through coverage closure, native platform grammar, motion and a professional design review on real screenshots and recordings, and finally hand the design intent (structure, visuals, motion and states — not just colours) to a native app, verified with an old ↔ HTML ↔ new three-way comparison and a four-state device matrix. Along the flow, GPT cognition joins at the designated nodes of `references/gpt-cognition-loop.md` through the official Copilot consultation entry for requirement cognition, site-evidence correction, direction/Prompt co-creation, real-pixel visual diagnosis and iteration (required scenarios must trigger, and do not require a governance contract); ZCode records adopted/modified/rejected advice and before/after version links in `design-cognition.json` (checked by `scripts/cognition_record.py verify`), while design decisions stay with ZCode.
 
-> **Current release**: DesignWise 3.0 — the version number is authoritative only in the [`SKILL.md`](SKILL.md) frontmatter `version` field. V3 and DesignWise 3.0 denote the same product generation, and V3 is no longer a codename independent of the formal release; requirement cognition, site-evidence correction, direction co-creation, Prompt co-creation, real-pixel visual diagnosis and iteration are official DesignWise 3.0 capabilities.
+> **Current release**: DesignWise 3.0.1 — the version number is authoritative only in the [`SKILL.md`](SKILL.md) frontmatter `version` field. V3 and DesignWise 3.0 denote the same product generation, and V3 is no longer a codename independent of the formal release; requirement cognition, site-evidence correction, direction co-creation, Prompt co-creation, real-pixel visual diagnosis and iteration are official DesignWise 3.0 capabilities. 3.0.0 (historical) established the GPT design-cognition loop; **3.0.1** keeps the 0–6 stages, evidence gates and behavioural contract unchanged while layering knowledge for progressive loading: `SKILL.md` holds the behavioural contract, precedence and core red lines, stage execution detail lives in `references/`, and on-demand Reference loading is governed solely by `references/routing-table.md`.
 
 ```bash
 npx skills add tongsailong/designwise
@@ -199,7 +199,7 @@ git clone https://github.com/tongsailong/designwise.git ~/.claude/skills/designw
 
 ```
 designwise/
-├── SKILL.md                 # agent entry point (single routing authority)
+├── SKILL.md                 # agent entry point (behaviour contract, precedence and flow/gate authority)
 ├── README.md                # Chinese README
 ├── README.en.md             # English README (this file)
 ├── SECURITY.md              # security and data-flow statement
@@ -230,7 +230,7 @@ designwise/
 │   ├── visual-identity.md       # product visual identity: three layers, dimensions, derivation, campaign drift guards
 │   ├── cross-product-differentiation.md  # six cross-product checks, triggers and attribution table
 │   ├── brand-asset-protocol.md  # five-step brand asset protocol
-│   ├── routing-table.md · workflow.md   # flow quick reference and expansion
+│   ├── routing-table.md · workflow.md   # sole on-demand Reference routing authority · kickoff interaction and directory conventions
 │   └── runtime-adapters.md · zcode-host.md  # host capability mapping
 ├── assets/                  # starter components and specimens
 │   ├── ios_frame.jsx · android_frame.jsx · design_canvas.jsx

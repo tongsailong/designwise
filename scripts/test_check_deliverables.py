@@ -2906,15 +2906,15 @@ class StateMapExampleTest(unittest.TestCase):
 
 
 class SkillCoverageExampleTest(unittest.TestCase):
-    """SKILL.md §6.3 的 coverage 示例必须能直接过契约检查。
+    """references/state-map.md §7 的 coverage 示例必须能直接过契约检查。
 
     示例是使用者最先复制的形状；文档示例与实现不一致，新任务会从错误骨架开始，
     而且错误会被当成"文档允许"，所以用真实检查函数跑一遍，不靠肉眼比对。
     """
 
     def setUp(self):
-        text = (HERE.parent / "SKILL.md").read_text(encoding="utf-8")
-        start = text.index("### 6.3")
+        text = (HERE.parent / "references" / "state-map.md").read_text(encoding="utf-8")
+        start = text.index("## 7. `coverage.json`")
         fence = text.index("```json", start) + len("```json")
         end = text.index("```", fence)
         self.data = json.loads(text[fence:end])
