@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""check-skill.py 的表格结构检查：列数不一致必须报出，转义竖线与行内代码不得误判。"""
+"""check-skill.py 的表格结构与 frontmatter 版本校验：列数不一致必须报出，转义竖线与行内代码不得误判。"""
 import importlib.util
 import tempfile
 import unittest
@@ -108,6 +108,29 @@ class CheckTablesTest(unittest.TestCase):
     def test_non_table_pipe_lines_are_ignored(self):
         root = self.write("| not a table\n| still prose\n")
         self.assertEqual(check_skill.check_tables(root), [])
+
+
+class FrontmatterVersionTest(unittest.TestCase):
+    def test_accepts_semver(self):
+        fm = "name: designwise\ndescription: x\nversion: 3.0.0\n"
+        self.assertEqual(check_skill.check_frontmatter(fm), [])
+
+    def test_rejects_missing_version(self):
+        errors = check_skill.check_frontmatter("name: designwise\ndescription: x\n")
+        self.assertTrue(any("version:" in e for e in errors), errors)
+
+    def test_rejects_non_semver(self):
+        for bad in ("3", "3.0", "v3.0.0", "3.0.0-beta", ""):
+            errors = check_skill.check_frontmatter(
+                f"name: designwise\ndescription: x\nversion: {bad}\n")
+            self.assertTrue(any("x.y.z" in e for e in errors), (bad, errors))
+
+    def test_repo_skill_md_declares_formal_version(self):
+        skill = SCRIPT.parent.parent / "SKILL.md"
+        text = skill.read_text(encoding="utf-8")
+        fm = text[4:text.find("\n---", 4)]
+        self.assertEqual(check_skill.check_frontmatter(fm), [])
+        self.assertIn("\nversion: 3.0.0\n", "\n" + fm + "\n")
 
 
 if __name__ == "__main__":

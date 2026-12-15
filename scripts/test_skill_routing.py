@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""App UI 单一标准流程的文档契约测试（V3）。
+"""App UI 单一标准流程的文档契约测试（DesignWise 3.0）。
 
 守的是「流程只有一条、方向数按分歧决定、设计判断不外置、设计与实现之间的契约不被删弱」：
 
@@ -248,7 +248,7 @@ class SingleFlowContractTests(unittest.TestCase):
 
 
 class DirectionContractTests(unittest.TestCase):
-    """V3 方向：数量按分歧、差异靠实测、决策不外置。"""
+    """DesignWise 3.0 方向：数量按分歧、差异靠实测、决策不外置。"""
 
     @classmethod
     def setUpClass(cls):
@@ -1677,6 +1677,29 @@ class GptCognitionLoopContractTests(unittest.TestCase):
         self.assertIn("不另立 Gate", self.loop)
         for phrase in ("GPT 需求认知", "GPT 认知修正", "Prompt 共创", "GPT 视觉诊断与迭代"):
             self.assertIn(phrase, self.skill)
+
+
+class VersionContractTests(unittest.TestCase):
+    """正式版本元数据：frontmatter version 为唯一权威，V3 与 DesignWise 3.0 属于同一代。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.skill = read("SKILL.md")
+        cls.readme = read("README.md")
+        cls.readme_en = read("README.en.md")
+
+    def test_01_formal_version_is_3_0_0(self):
+        m = re.search(r"^version:\s*(.*?)\s*$", self.skill, re.M)
+        self.assertIsNotNone(m)
+        self.assertEqual(m.group(1), "3.0.0")
+
+    def test_02_description_and_readmes_unify_v3_as_designwise_3_0(self):
+        self.assertIn("description: DesignWise 3.0", self.skill)
+        self.assertNotIn("（V3）", self.skill)
+        self.assertIn("V3 与 DesignWise 3.0 属于同一代产品体系", self.readme)
+        self.assertIn("V3 and DesignWise 3.0 denote the same product generation", self.readme_en)
+        self.assertIn("frontmatter 的 `version` 为唯一权威", self.readme)
+        self.assertIn("frontmatter `version` field", self.readme_en)
 
 
 if __name__ == "__main__":

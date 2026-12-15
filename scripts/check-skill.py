@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""check-skill.py — 本 skill 的自检脚本（结构 + 引用完整性）
+"""check-skill.py — 本 skill 的自检脚本（结构 + 引用完整性 + 版本元数据）
 
 为什么要有它：本 skill 不是单文件——`references/` `assets/` `scripts/` `demos/`
 四个子目录里有上百处被文档引用的配方、脚本与素材，缺一个就有一条路径走不通。
@@ -44,7 +44,7 @@ REQUIRED_FILES = [
     "references/routing-table.md",
     "references/workflow.md",
     "references/product-value.md",
-    # V3 新增：页面-状态地图、方向策略、打磨环、判据与验证
+    # DesignWise 3.0 新增：页面-状态地图、方向策略、打磨环、判据与验证
     "references/state-map.md",
     "references/direction-strategy.md",
     "references/polish-loop.md",
@@ -148,6 +148,24 @@ def git_ignored(root: str, rel: str):
         return None
 
 
+VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
+
+
+def check_frontmatter(fm: str):
+    """校验 SKILL.md frontmatter 的必需字段与正式版本格式（x.y.z）。"""
+    errors = []
+    for key in ("name:", "description:", "version:"):
+        if key not in fm:
+            errors.append(f"SKILL.md frontmatter 缺少 {key} 字段")
+    m = re.search(r"^version:\s*(.*)$", fm, re.M)
+    if m:
+        version = m.group(1).strip().strip("\"'")
+        if not VERSION_RE.fullmatch(version):
+            errors.append(
+                f"SKILL.md frontmatter version 需为 x.y.z 三段式（当前：{version or '空'}）")
+    return errors
+
+
 def check_structure(root: str):
     errors, warnings = [], []
 
@@ -159,7 +177,7 @@ def check_structure(root: str):
         if not os.path.isdir(os.path.join(root, rel)):
             errors.append(f"缺少必需目录：{rel}/")
 
-    # SKILL.md frontmatter：name + description 是 agent 触发 skill 的依据
+    # SKILL.md frontmatter：name + description 是 agent 触发 skill 的依据，version 是正式版本权威
     skill_md = os.path.join(root, "SKILL.md")
     if os.path.isfile(skill_md):
         with open(skill_md, encoding="utf-8") as f:
@@ -172,9 +190,7 @@ def check_structure(root: str):
                 errors.append("SKILL.md frontmatter 未闭合（缺少收尾的 ---）")
             else:
                 fm = text[4:end]
-                for key in ("name:", "description:"):
-                    if key not in fm:
-                        errors.append(f"SKILL.md frontmatter 缺少 {key} 字段")
+                errors.extend(check_frontmatter(fm))
                 size = len(text.encode("utf-8"))
                 if size > 100_000:
                     errors.append(
