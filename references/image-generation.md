@@ -394,7 +394,7 @@ python3 scripts/edit_quality.py --before old.webp --after new.webp \
 
 ### 4.10 Prompt 共创与最终 Prompt 绑定（GPT 认知闭环）
 
-首次真实生成正式方向图/素材前（或诊断后需要重写 Prompt 时），按 `gpt-cognition-loop.md` §3.4 执行：
+首次真实生成方向图、主视觉或重要图片素材前必须参与（或诊断后需要重写 Prompt 时），按 `gpt-cognition-loop.md` §3.4 执行；已共创系列 Prompt 复用或仅调整参数且不改变设计意图时允许跳过，但要记录原因并绑定沿用的 Prompt：
 DesignWise 先落盘**初始 Prompt**，连同设计 Brief、硬约束、参考素材及用途交正式 Copilot 咨询；GPT 必须做实质性视觉设计判断，输出至少九项（设计意图、主体及构图、视觉风格和材质、色彩/光照/层次、图片比例及使用场景、必须保留的元素、必须避免的问题、完整优化版 Prompt、主要修改理由及生成风险），不能只翻译或润色。ZCode 逐条核实并记录 `ADOPTED` / `MODIFIED` / `REJECTED`，把**最终 Prompt 单独落盘**（不得只改内存或生成后补写）；真实生图必须读取最终 Prompt，`--prompt-out` 写入的出发 Prompt 与最终 Prompt 一致，`--meta-out` 的 `request.prompt_sha256` 与 `design-cognition.json` 的 Prompt 链一致。三份 Prompt（initial/gpt/final）与官方 consult 记录、生成记录、图片 sha256、资产版本和消费者由 `scripts/cognition_record.py verify` 校验；生成后视觉诊断与分类迭代见 `gpt-cognition-loop.md` §3.6–§3.7。
 
 ---
@@ -403,7 +403,7 @@ DesignWise 先落盘**初始 Prompt**，连同设计 Brief、硬约束、参考�
 
 1. **确认用途与尺寸**：用在哪、什么比例、最终像素、透明/不透明、深色模式是否需要变体。
 2. **选模式**：执行 / 混合 / 探索。
-3. **写中文 prompt**：三槽位 + 三层架构；方向图另加**共用任务块 + 共用原则转译块 + 方向块 + 不可迁移声明**（见 §11.1）。正式生成前按 §4.10 做初始 Prompt → GPT 共创 → 最终 Prompt 落盘，绑定 ZCode 处置；不要跳过共创或生成后补写。
+3. **写中文 prompt**：三槽位 + 三层架构；方向图另加**共用任务块 + 共用原则转译块 + 方向块 + 不可迁移声明**（见 §11.1）。首次正式生成前必须按 §4.10 做初始 Prompt → GPT 共创 → 最终 Prompt 落盘，绑定 ZCode 处置；已共创系列复用或仅调参数且设计意图不变时可跳过并记录原因；不要生成后补写。
 4. **跑 5 项自检**：不过不生成。
 5. **调用**：
    ```bash

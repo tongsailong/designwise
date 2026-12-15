@@ -6,7 +6,7 @@
 1. **单一流程**：`SKILL.md` 只有 0–6 七个阶段、SG0–SG6 七个门，没有任务分层，阶段表与细则一一对应。
 2. **自适应方向**：方向数按实质分歧决定（1..N），共用任务块与原则转译块逐字相同，差异实测不靠目测，
    失败关闭，三出口（采用/融合/全部拒绝），决策记录可追溯。
-3. **决策主体**：ZCode 原生 Agent 做设计判断；Copilot 只做治理；远程裁决通道已退役。
+3. **决策主体**：ZCode 原生 Agent 做设计判断；GPT 认知经正式 Copilot 咨询入口按节点触发，Copilot 治理与认知咨询是两条独立能力链；远程裁决通道已退役。
 4. **原型与覆盖**：真实交互与状态、`P*`/`S*`/`X*` 覆盖闭合、缩放矩阵、真实素材。
 5. **评审**：六维原版判据 + App 三项附加检查 + 严重度 + 打磨环；打分不替代缺陷清单。
 6. **交接**：七件套 + 四类等价契约 + 语义 token + 允许偏差 vs 缺陷。
@@ -378,12 +378,14 @@ class DecisionOwnershipContractTests(unittest.TestCase):
         self.assertIn("**ZCode 原生 Agent 是唯一的工程执行与技术决策主体**", self.skill)
         self.assertIn("也是**设计判断主体**", self.skill)
 
-    def test_02_copilot_governs_only(self):
+    def test_02_copilot_roles_cover_governance_and_cognition(self):
         self.assertIn("**不做设计裁决**、不是普通开发前置门", self.skill)
-        self.assertIn("DesignWise 不调度也不等待", self.skill)
         self.assertIn("**Copilot**", self.skill)
         self.assertNotIn("Copilot v", self.skill)
-        self.assertIn("只做轻量治理", self.skill)
+        self.assertIn("工程治理与 GPT 认知咨询", self.skill)
+        self.assertIn("设计判断与实施归 ZCode", self.skill)
+        self.assertIn("治理与 GPT 认知是两条独立能力链", self.skill)
+        self.assertIn("认知咨询也不要求治理合同", self.skill)
 
     def test_03_remote_channel_is_retired(self):
         self.assertIn("**设计判断不外置**", self.skill)
@@ -1306,8 +1308,9 @@ class AestheticContractTests(unittest.TestCase):
         self.assertIn("跳过是正常结果", self.handoff)
         self.assertIn("不需要额外指定咨询通道", self.handoff)
         self.assertIn("局部细节", self.handoff)
-        # 咨询只复用已有生命周期，不新增调度状态机或审批门。
-        self.assertIn("DesignWise 不调度也不等待", self.skill)
+        # 规定场景必须真实调用；三条件只约束规定触发之外的补充审美咨询，不新增审批门。
+        self.assertIn("规定场景必须经正式入口调用", self.skill)
+        self.assertIn("不适用三条件减免", self.skill)
         self.assertNotIn("审美调度状态机", self.skill)
 
     def test_11_cognitive_and_visual_consult_are_separated(self):
@@ -1595,8 +1598,9 @@ class CopilotIntegrationContractTests(unittest.TestCase):
     def test_11_the_four_collaboration_cases_are_decidable(self):
         # B 简单任务：局部调色 → 就地，不入管。
         self.assertIn("一只按钮按既定规范调色、验收标准不变 → 就地做，不入管", self.text)
-        # A/治理：同一改动改变验收标准 → 入管，方案明确则不默认发起认知咨询。
-        self.assertIn("需要协调复验 → 入管；方案明确则**不默认发起认知咨询**", self.text)
+        # A/治理：同一改动改变验收标准 → 入管；认知咨询按 gpt-cognition-loop 规定场景独立判断。
+        self.assertIn("需要协调复验 → 入管；方案明确且不触发 `gpt-cognition-loop.md` 规定场景时，不发起认知咨询并记录理由", self.text)
+        self.assertIn("认知咨询不要求治理合同", self.text)
         # C 方向被验证否定：SG1 行的治理语境是 C，不是自动重开流程。
         sg1 = [row for row in self.sg_rows() if row[0].startswith("1 ")][0]
         self.assertIn("C", sg1[2])
@@ -1677,6 +1681,81 @@ class GptCognitionLoopContractTests(unittest.TestCase):
         self.assertIn("不另立 Gate", self.loop)
         for phrase in ("GPT 需求认知", "GPT 认知修正", "Prompt 共创", "GPT 视觉诊断与迭代"):
             self.assertIn(phrase, self.skill)
+
+
+    def test_08_mandatory_triggers_and_two_independent_capability_chains(self):
+        """C1/C2/C3/C7：规定触发与 Copilot 治理分离，规定场景不得被三条件减免。"""
+        in_loop = ("新产品设计、整机 UI/UX 重设计、全新视觉体系、尚无有效设计 Brief 或设计方向未确定的任务",
+                   "已有有效 Brief、方向确定且只是局部修正",
+                   "现场核实与认知修正", "保留原有认知记录",
+                   "存在真实的结构、信息架构、导航、交互或视觉方向分歧时",
+                   "两条独立能力链", "设计认知咨询不需要额外建立治理任务合同",
+                   "DesignWise 定义 GPT 认知触发时机、材料和输出契约")
+        for phrase in in_loop:
+            self.assertIn(phrase, self.loop)
+        self.assertIn("设计判断、技术决策和工程执行权", self.loop)
+        self.assertIn("规定触发优先", self.loop)
+        for phrase in ("工程治理与 GPT 认知咨询", "认知咨询也不要求治理合同",
+                       "进入治理本身不触发认知", "治理与 GPT 认知是两条独立能力链",
+                       "新产品设计、整机重设计、全新视觉体系、无有效 Brief/方向未定"):
+            self.assertIn(phrase, self.skill)
+        for phrase in ("认知咨询不要求治理合同", "两条独立能力链"):
+            self.assertIn(phrase, self.guide)
+
+    def test_09_prompt_and_real_pixel_diagnosis_triggers(self):
+        """C4/C5：首次正式生图前 Prompt 共创与用户要求/关键素材的视觉诊断必须参与。"""
+        for phrase in ("首次正式生成方向图、主视觉或重要图片素材前必须参与",
+                       "已共创的系列 Prompt 可以复用",
+                       "仅调整参数且不改变设计意图时允许跳过",
+                       "用户明确要求或关键素材评审时必须参与",
+                       "不得只让 ZCode 根据主观感觉反复生图",
+                       "确认图片确实传递给模型",
+                       "真实页面渲染截图", "P0/P1/P2", "可执行修改建议"):
+            self.assertIn(phrase, self.loop)
+        self.assertIn("首次正式生成必须", self.skill)
+        self.assertIn("用户明确要求或关键素材评审必做", self.skill)
+
+    def test_10_failure_degradation_is_explicit(self):
+        """C8：不可用、fallback、图片传递失败、身份不可核验与未完成诊断都有诚实降级。"""
+        for phrase in ("Copilot 不可用：记录真实调用失败",
+                       "GPT fallback：如实记录实际模型与 fallback 情况",
+                       "图片未成功传递：不得声称完成视觉诊断",
+                       "模型身份无法核验：不得声称正式主模型调用成功",
+                       "视觉诊断未完成：对应项目保持 `NOT VERIFIED`",
+                       "GPT 建议不合理：ZCode 可以拒绝",
+                       "不另建第二套调用台账"):
+            self.assertIn(phrase, self.loop)
+        self.assertIn("NOT VERIFIED", self.guide)
+        self.assertIn("fallback=false", self.guide)
+        self.assertIn("保持 `NOT VERIFIED`", self.skill)
+
+    def test_11_iteration_keeps_versions_hashes_records_and_dispositions(self):
+        """C9：迭代保留前后版本、Prompt/图片哈希、官方咨询记录与 ZCode 处置，不另建台账。"""
+        for phrase in ("保留前后版本、Prompt 哈希、图片哈希、GPT 咨询记录与 ZCode 处置结果",
+                       "页面展示问题 | 修改页面并重新渲染",
+                       "所有实际调用复用 Copilot 官方记录与 `design-cognition.json` 追溯机制",
+                       "不另建第二套调用台账",
+                       "designwise-design-cognition/v1",
+                       "scripts/cognition_record.py verify"):
+            self.assertIn(phrase, self.loop)
+        self.assertIn("design-cognition.json", self.skill)
+        self.assertIn("scripts/cognition_record.py", self.skill)
+
+    def test_12_current_docs_have_no_conflicting_old_wording(self):
+        """C10：SKILL、现行 references、README 与验收清单不存在旧冲突表述。"""
+        forbidden = ("Copilot 只做治理", "Copilot 只做轻量治理",
+                     "不默认发起认知咨询", "DesignWise 不调度也不等待",
+                     "DesignWise 不调度", "审美咨询完全可选",
+                     "设计任务不需要 GPT 参与", "按三条件自行判断")
+        for rel in doc_paths():
+            text = read(rel)
+            for phrase in forbidden:
+                self.assertNotIn(phrase, text, "%s 残留旧冲突表述《%s》" % (rel, phrase))
+        entries = json.loads(read("test-prompts.json"))
+        for entry in entries:
+            blob = entry["expected"] + " " + entry["tests"]
+            for phrase in forbidden:
+                self.assertNotIn(phrase, blob, "id=%s 残留旧冲突表述《%s》" % (entry["id"], phrase))
 
 
 class VersionContractTests(unittest.TestCase):
