@@ -85,6 +85,13 @@
 - [ ] 动效只用 transform/alpha，减少动态有降级。
 - [ ] `coverage.json` 中 `native` 项已实现，旧资源已清理。
 
+## 7.1 SG5 Intent-to-Code 映射与防换皮（4.1 起）
+
+- 实现前读取冻结的 `handoff/native-contract.json`；每条核心 Intent 在 `implementation.mappings` 写实现位置、`change_type`、`changed_scopes`、机制与 `preservation`。ZCode 自主决定 Android 架构、Compose/View 方案、自定义控件与性能策略，不强制 Material Design 3；平台调整需保留 Intent，偏离契约记录 `deviations`（allowed_variation / contract_revision / defect）与理由，不得静默改设计。
+- 复用旧布局（`change_type: reused`）必须写 `reuse_justification` 并证明仍满足 Intent；仅把旧 Night Atlas / token 名称映射到新色板、只换颜色/圆角/字体不能满足 `required_change: structure|behavior|structure_and_behavior` 的核心 Intent，检查器报 `native-contract-token-only-change` / `native-contract-required-change-scope-missing`。
+- **不得以布局文件修改行数、组件数量或代码量作为机械门槛**：按实际页面结构、状态/交互行为与设计义务判断。构建成功、测试全绿、全局换 token 都不能证明设计重建完成；`fragment_stats.xml` / `fragment_profile.xml` 等旧页面 0 改动不能被报告成新设计完成。
+- 完成后按 `verification.md` §5.5 进入 SG6 七维真机验收：静态截图不能证明交互/动效/触感；证据绑定最终候选（`coverage.json build.id`）；真机已验但不达标记 `FAIL` 并回 `polish-loop.md` §8 修复复验。
+
 ## 8. 不要过度套用
 
 - 不是每个页面都要自绘；系统控件能正确表达时优先系统控件。

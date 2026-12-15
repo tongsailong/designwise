@@ -275,3 +275,4 @@ node scripts/check-ui.mjs --url file:///.../index.html --width 390 --height 844 
 - **不是所有产品都要"一个主数字"**：真正的监控大盘、对比型工具，网格可能是任务本身；写清依据即可。
 - **不是视觉评分**：本文的结构判据不替代六维评审，也不产生"结构分"；它只解释"为什么像网页/为什么不像"。
 - **不覆盖项目设计系统**：项目已有 token/组件/导航时，从其体系长出来；本文只判断结构是否服务任务。
+- **4.1 Native-first**：结构判断面向真实设备上的原生实现；HTML 原型的构图/结构只是表达与模拟，SG2 应把结构决策提炼进 `handoff/native-contract.json`（页面/组件映射、组件意图、状态矩阵），SG3-B 检查平台可行性与原生表达，SG4 冻结。自定义组件/品牌测量器有产品理由时允许，不强制 Material 3；反对的是无理由的网页卡片堆与机械照搬 HTML。SG6 的 Visual Craft、Component Craft、Accessibility、Device Adaptation 需在最终候选真机证据上判断，结构事实清单不替代原生评审。

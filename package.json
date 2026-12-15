@@ -1,6 +1,6 @@
 {
   "name": "designwise",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "private": true,
   "description": "DesignWise App UI skill runtime. No npm dependencies: scripts use Node.js built-ins, a local Chrome/Chromium, and Python with Pillow.",
   "engines": {

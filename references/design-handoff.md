@@ -2,8 +2,8 @@
 
 > **读这份文档的时机**：设计已在 HTML 原型的真实渲染中稳定，准备交给原生实现（自己或别的工程/agent）时。
 > **一句话立场**：**交付的是规格，不是截图。** 实现端不该靠「看截图猜数值」还原设计——间距猜错 4dp、色值差一号、状态漏一半，就是返工。
-> **与流程的关系**：`app-visual-workflow.md` 阶段 2–3 产出原型、评审与基准图，本文是**阶段 4（原生交接）**的交付包规格；阶段 5 按本包实现，阶段 6 用本包与基准图验收。HTML 是**视觉基准**，不是 App 源码。
-> **四类等价契约（当前重点）**：组件等价与禁用替代 / 绘制层级与命中 / 滚动与可达 / 业务规则出处。缺任何一类，实现端就要靠猜。
+> **与流程的关系**：`app-visual-workflow.md` 阶段 2–3 产出原型、评审与基准图，本文是**阶段 4（原生交接）**的交付包规格；阶段 5 按本包实现，阶段 6 用本包与基准图验收。**4.1 Native-first**：HTML 是设计探索、视觉表达与交互模拟媒介，不再是原生最终验收的唯一基线；原生设计真源是选定方向 + **`handoff/native-contract.json`（`designwise-native-contract/v1`）**——SG2 起草、SG3-B 评审、SG4 冻结、SG5 记录 Intent-to-Code 映射/偏差、SG6 绑定最终候选真机证据。原生技术架构与组件选型由 ZCode 自主决定，交付包提供设计意图、规格与验收依据，不强制 Material Design 3 或特定控件库。
+> **四类等价契约（当前重点）**：组件等价与禁用替代 / 绘制层级与命中 / 滚动与可达 / 业务规则出处。缺任何一类，实现端就要靠猜；四类契约的机器可检查索引落在 `native-contract.json` 的 `shared_rules` 与 `intents`，七件套负责人读展开，不重复搬运同一事实。
 
 ---
 
@@ -31,12 +31,13 @@ handoff/
 ├── copy-data.md            # ④ 真实文案与数据口径
 ├── assets.md               # ⑤ 素材清单与引用关系
 ├── adaptation-a11y.md      # ⑥ 适配、字体缩放、对比度、触控、无障碍
+├── native-contract.json    # 4.1 唯一渐进式 Native Design Contract（SG4 冻结版为正式交接依据）
 └── baselines/              # 附加：关键页面/状态基准图（PNG，真实渲染）
 ```
 
-> **计数口径**：「七件套」= `README.md` + ①–⑥ 六个文档；`baselines/` 是附加证据目录，不占七件套名额。
+> **计数口径**：「七件套」= `README.md` + ①–⑥ 六个文档；`native-contract.json` 是 4.1 新增的机器可检查设计契约索引，`baselines/` 是附加证据目录，不占七件套名额。
 
-`README.md` 必须含：产物性质（设计交付包，非产品代码）、目标平台与最低版本、七件套勾选状态、以及「HTML 原型是基准，不是实现代码」的红线提示。
+`README.md` 必须含：产物性质（设计交付包，非产品代码）、目标平台与最低版本、七件套勾选状态、`native-contract.json` 的状态/版本指针，以及「HTML 原型是探索/表达/模拟媒介，不是实现代码，也不是原生验收唯一基线」的红线提示。
 
 ---
 
@@ -115,6 +116,35 @@ handoff/
 - 命名与 `P*`/`S*` 一一对应；`README.md` 给对照表
 - `baselines/motion/` 存关键动效录屏或首/中/末帧，命名 `M*`
 - 用途：实现端拿真机截图与基准**并排比对**（对意图负责，不对像素负责）
+
+---
+
+## 2.4 Native Design Contract（`handoff/native-contract.json`，4.1 起正式交接依据）
+
+**Schema**：`designwise-native-contract/v1`。同一份契约贯穿 SG2–SG6，不另建第二次账本。
+
+| 阶段 | 契约动作 | 必含内容 |
+|---|---|---|
+| SG2 | 建立/逐步完善（`status: draft`） | `shared_rules` 十类规范域草稿、`intents[]`（稳定 ID、core、scope、task、invariants、observable_pass、required_change、forbidden_substitutions、evidence_requirements、requires_motion_demo）、`metadata.device_baseline`/`target_versions`；可从局部域开始 |
+| SG3 | 双维评审写入 `reviews` | `sg3_a`（视觉/产品）与 `sg3_b`（原生体验/平台可行性）各自 status+evidence，互不替代；SG3-B 不过不得进 SG4 |
+| SG4 | 冻结（`status: frozen`） | 十类规范域完整；核心 Intent 完整；N/A 有具体理由；两维评审均 pass；`requires_motion_demo:true` 时 `baselines/motion/` 有实际文件；不要求 APK |
+| SG5 | 写入 `implementation` | `candidate`（绑定最终候选）；核心 Intent 的 `mappings`（位置/change_type/changed_scopes/mechanism/preservation/reuse_justification/deviations）；`deviations`（理由与处置）；识别 token-only 换皮 |
+| SG6 | 写入 `acceptance` | 每条 Intent 记录四条并行状态轴（规格/HTML/原生/真机）与 `result`（PASS/FAIL/NOT_VERIFIED/NOT_TESTED/BLOCKED/N/A）；七维覆盖或具体 N/A；原生证据绑定设备/状态/candidate |
+
+**十类规范域**（`shared_rules` 或 Intent `overrides`/`na` 明确覆盖）：
+
+1. `page_component_mapping` — 页面/组件映射、自定义组件语义、禁止廉价替代；
+2. `state_matrix` — 默认/加载/空/错误/数据不足/权限/锁定等状态；
+3. `interaction_behavior` — 按压/滑动/手势/提交/禁用等行为与反馈；
+4. `navigation_back` — 导航结构、系统返回、栈/滚动/输入状态保留；
+5. `motion_spec` — 转场/展开/收起/滚动/重复/中断/减少动态与时长/缓动来源；
+6. `haptic_spec` — 触觉触发点、类型、克制原则；或不适用+具体理由；
+7. `typography_a11y` — 字号/行高/缩放档、对比度、触控可达、无障碍语义；
+8. `platform_adaptation` — 系统栏/insets/键盘/深色/小屏/密度/系统版本；
+9. `custom_component_intent` — 自绘/品牌组件设计意图、绘制层级、命中优先级与尺寸规则；
+10. `acceptance_evidence` — 验收义务与证据要求（原生证据类型与候选绑定）。
+
+**N/A 与阻断**：N/A 写成 `{"status":"not_applicable","reason":"..."}`，原因必须具体可核（「不适用/无/N/A」无效）；SG4 冻结前缺失十域任一、无理由 N/A、核心 Intent 缺可观察通过条件、评审未过、动效演示缺失等均由 `check-deliverables.py` 以 `native-contract-*` 直接阻断交接 PASS。结构校验不等于设计质量通过；语义由 SG3-B/SG6 评审承担。
 
 ---
 
@@ -238,10 +268,11 @@ Canvas / 自绘 / 叠加层必须写清：
 
 ### 3.4 设计目标 vs 实现自由
 
-- **HTML 与交付包是设计目标，不是配色参考**：核心信息层级、布局关系、视觉语言、交互意图要落地；实现端可为平台适配改控件形态、insets、单位与滚动实现。
+- **HTML 与交付包是设计目标，不是配色参考**：核心信息层级、布局关系、视觉语言、交互意图要落地；实现端可为平台适配改控件形态、insets、单位与滚动实现。**4.1 起最终设计真源是选定方向 + 冻结 Native Design Contract；HTML 仅作探索/表达/模拟，冲突时以产品意图与契约为准；HTML 发现更好表达应回写并版本化契约，不得实现端默默照截图或改契约。**
 - **允许结构重写**：旧实现与新设计冲突时，页面结构、组件层级、信息架构与交互方式都可以改；**最小 diff 不是验收标准**。
-- **保留旧结构要有理由**：用户任务、可读性、平台惯例、成熟体验可以构成保留理由；「代码可复用」「测试锁住了」「改动更少」不行。
+- **保留旧结构要有理由**：用户任务、可读性、平台惯例、成熟体验可以构成保留理由；「代码可复用」「测试锁住了」「改动更少」不行。映射中 `change_type: reused` 必须写 `reuse_justification`。
 - **设计一致性 ≠ 像素一致**：对设计意图负责，不对像素负责；但「只换了 token」不能算实现。
+- **原生实现自主权**：ZCode 自主选择 Android 架构、原生/自定义控件、渲染与工程方案；只要保留 Intent、可观察通过条件与设计语言，平台适配调整不要求机械复刻 HTML。DesignWise 不强制 Material Design 3，也不以代码行数/组件数量作为设计质量标准。
 
 ### 3.5 允许偏差 vs 缺陷
 
@@ -269,7 +300,9 @@ Canvas / 自绘 / 叠加层必须写清：
 - [ ] **业务规则出处**逐条可点开；文档与代码冲突已列待决
 - [ ] 旧资源清理清单已给结论
 - [ ] `baselines/` 每个关键页面/状态都有基准图，且来自真实渲染
-- [ ] 明确标注「HTML 原型是基准，非实现代码」
+- [ ] **`native-contract.json`** 存在且 schema 合法；SG4 `status=frozen`；十类规范域完整；N/A 均有具体理由；核心 Intent 含 task/invariants/observable_pass/evidence_requirements；`requires_motion_demo` 显式判定；SG3-A 与 SG3-B 分别记录且均 pass
+- [ ] 需参考演示的动效已在 `baselines/motion/` 放入真实文件（否则契约说明平台默认规则并显式 `requires_motion_demo:false`）
+- [ ] 明确标注「HTML 原型是探索/表达/模拟媒介，非实现代码与原生验收唯一基线」
 - [ ] `asset-manifest.json` 无 `status=temp` 残留
 
 ---
@@ -289,6 +322,9 @@ Canvas / 自绘 / 叠加层必须写清：
 | 绘制层级/命中顺序没写 | 遮挡、点不到、装饰吃掉点击（D1 类） |
 | 弹层没声明滚动容器与关闭路径 | 大字号下裁切、关不掉（D4 类） |
 | 规则只写"按产品逻辑" | 实现端自己发明，或抄文档忽略代码（D8 类） |
+| `native-contract.json` 缺失/未冻结/十域不全/无理由 N/A/SG3-B 未过 | SG4 不得交接；七件套存在不能替代可检查契约 |
+| 核心结构/行为 Intent 只记录 token、颜色、圆角改动 | 换皮不是设计重建；与旧布局继承同样会被校验识别 |
+| 七维验收缺动态/触觉证据或 HTML 截图充作原生证据 | 静态截图不能证明交互/动效/触感，HTML 不证明原生运行 |
 
 ---
 
@@ -317,7 +353,9 @@ Canvas / 自绘 / 叠加层必须写清：
 | 5 | 关键状态 | 空/加载/错误/数据不足都实现 | `states-interactions.md` |
 | 6 | 真实数据 + 可读性 | 数值真实；对比度/触控/字体缩放大达标 | `copy-data.md` + `adaptation-a11y.md` |
 
-**判定原则**：不要求像素级一致；对已落档的设计意图（`direction-approved.md` + `handoff/`）负责。
+**判定原则**：不要求像素级一致；对已落档的设计意图（`direction-approved.md` + `handoff/` + `native-contract.json`）负责。
+
+**Intent-to-Code 核对（SG5 起）**：逐条核心 Intent 对照 `native-contract.json` 的 `implementation.mappings`：实现位置是否指向真实代码路径、`changed_scopes` 是否覆盖所需结构/行为、机制是否保留可观察通过条件、偏差是否有理由与处置。只换 token/颜色/圆角/字体、构建成功、旧布局小改都不能记为结构/行为 Intent 完成。**验收核对（SG6）**：按 `verification.md` 的 Native Craft Acceptance 七维与六类结果执行；`acceptance.records` 的证据必须绑定 `coverage.json build.id`、真实设备与非空文件，HTML 渲染/静态分析不算原生证据。
 
 ### 6.2 三方真实对照（旧版 App ↔ HTML 目标原型 ↔ 新版真机 App）
 

@@ -31,6 +31,9 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+import native_contract  # noqa: E402  4.1 Native Design Contract 结构/阶段校验
 
 STAGE_ARTIFACTS = {
     0: ["design-brief.md"],
@@ -1692,6 +1695,7 @@ def main() -> int:
     check_coverage(root, task, rep, args.stage)
     check_manifest(root, task, rep)
     check_prototype_notes(root, task, rep, args.stage)
+    native_contract.check_native_contract(root, task, args.stage, rep)
     check_report(task, args.stage, rep)
     check_duplicate_baselines(task, rep)
 

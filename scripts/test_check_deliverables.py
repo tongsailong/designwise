@@ -57,6 +57,113 @@ class CheckDeliverablesTest(unittest.TestCase):
             (self.task / "concepts" / "prompts" / f"{tag}.md").write_text(
                 f"# {tag}\n", encoding="utf-8")
             self.concepts[tag] = data
+        ev = self.task / "evidence"
+        ev.mkdir(exist_ok=True)
+        (ev / "native-device.png").write_bytes(PNG_1PX)
+        (ev / "native-recording.mp4").write_bytes(b"fake mp4 recording")
+        (ev / "native-observation.json").write_text(
+            json.dumps({"allPass": True, "observations": [
+                {"action": "back", "expect": "P1", "ok": True}]}, ensure_ascii=False),
+            encoding="utf-8")
+        self.write_native_contract()
+
+    def write_native_contract(self, mutate=None):
+        """4.1 合法最小契约夹具；负向用例通过 mutate 或替换文件验证阻断。"""
+        import copy
+        rules = {
+            "page_component_mapping": {"P1": "原生页面结构映射设计意图"},
+            "state_matrix": {"P1": {"default": "正常读数", "error": "读取失败可恢复"}},
+            "interaction_behavior": {"P1": {"tap": "目标区域可点并给反馈"}},
+            "navigation_back": {"P1": {"back": "系统返回退出且有明确状态保留"}},
+            "motion_spec": {"P1": {"enter": "平台默认转场，时长由系统控制"}},
+            "haptic_spec": {"status": "not_applicable", "reason": "P1 无触觉反馈义务，避免无意义震动"},
+            "typography_a11y": {"P1": {"scale": "1.6 不截断", "contrast": "满足正文对比度"}},
+            "platform_adaptation": {"P1": {"insets": "系统栏与应用内容安全区"}},
+            "custom_component_intent": {"P1": {"ruler": "刻度尺为品牌核心读数组件"}},
+            "acceptance_evidence": {"P1": "每条 Intent 绑定最终候选真机证据"},
+        }
+        ev = [
+            {"type": "device_screenshot", "path": "evidence/native-device.png",
+             "state": "P1 1.0 default", "device": "MI 6 Android 9",
+             "candidate": "test-build-0001"},
+            {"type": "screen_recording", "path": "evidence/native-recording.mp4",
+             "state": "P1 enter/back", "device": "MI 6 Android 9",
+             "candidate": "test-build-0001"},
+            {"type": "runtime_observation", "path": "evidence/native-observation.json",
+             "state": "P1 back returns", "device": "MI 6 Android 9",
+             "candidate": "test-build-0001"},
+        ]
+        data = {
+            "schema": "designwise-native-contract/v1",
+            "contract_version": "1.0.0",
+            "status": "frozen",
+            "platform": "android",
+            "direction_ref": "direction-approved.md",
+            "scope": ["P1"],
+            "metadata": {
+                "device_baseline": ["MI 6 1080x1920 Android 9"],
+                "target_versions": ["Android 9+ API 28"],
+            },
+            "references": {"docs": ["handoff/README.md"]},
+            "shared_rules": rules,
+            "intents": [{
+                "id": "I-P1-STRUCT",
+                "core": True,
+                "scope": ["P1"],
+                "type": "page",
+                "coverage_domains": ["page_component_mapping", "state_matrix",
+                                     "typography_a11y", "platform_adaptation",
+                                     "custom_component_intent"],
+                "task": "今日页以原生结构呈现核心读数与操作",
+                "invariants": ["首眼可见核心读数且不被系统栏遮挡"],
+                "observable_pass": ["默认态可见核心读数", "1.6 字号不截断"],
+                "required_change": "structure",
+                "forbidden_substitutions": ["不得用通用表格堆叠代替读数主角"],
+                "evidence_requirements": [
+                    {"claim": "默认态页面结构成立", "required_types": ["device_screenshot"]},
+                ],
+                "overrides": {},
+                "na": {},
+                "requires_motion_demo": False,
+            }],
+            "reviews": {
+                "sg3_a": {"status": "pass", "evidence": "prototype-notes.md#SG3-A"},
+                "sg3_b": {"status": "pass", "evidence": "prototype-notes.md#SG3-B"},
+            },
+            "implementation": {
+                "candidate": "test-build-0001",
+                "mappings": [{
+                    "intent_id": "I-P1-STRUCT",
+                    "implementation_location": "app/src/main/res/layout/fragment_home.xml",
+                    "change_type": "new",
+                    "changed_scopes": ["layout", "component", "platform_adaptation"],
+                    "mechanism": "重建首页结构并映射核心读数组件",
+                    "preservation": "preserved",
+                }],
+                "deviations": [],
+            },
+            "acceptance": {
+                "records": [{
+                    "id": "A-P1-STRUCT",
+                    "intent_id": "I-P1-STRUCT",
+                    "dimensions": ["Visual Craft", "Native Feel", "Interaction Craft",
+                                   "Motion Craft", "Component Craft", "Accessibility",
+                                   "Device Adaptation"],
+                    "design_spec_defined": "defined",
+                    "html_prototype_verified": "verified",
+                    "native_implementation_completed": "done",
+                    "device_verified": "verified",
+                    "result": "PASS",
+                    "evidence": ev,
+                }],
+                "dimension_na": {},
+            },
+        }
+        if mutate:
+            mutate(data)
+        (self.task / "handoff").mkdir(exist_ok=True)
+        (self.task / "handoff" / "native-contract.json").write_text(
+            json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -256,7 +363,7 @@ class CheckDeliverablesTest(unittest.TestCase):
 
     def test_stage5_inherited_handoff_warns_not_errors(self):
         """从阶段 5 承接既有 handoff：缺本目录方向记录要提示，但不当作伪造通过。"""
-        (self.task / "handoff").mkdir()
+        (self.task / "handoff").mkdir(exist_ok=True)
         (self.task / "handoff" / "README.md").write_text("# handoff\n", encoding="utf-8")
         proc, data = self.run_check("--skip-artifacts", stage="5")
         self.assertEqual(proc.returncode, 0, data)

@@ -212,6 +212,8 @@
 
 **验收口径**：动效项只能是 PASS / FAIL / NOT TESTED / N/A，并附证据路径；没有录屏或连续帧的动效不得写 PASS。
 
+**4.1 Native Design Contract 检查口径**：动效与触感规格必须进入 `handoff/native-contract.json` 的 `shared_rules.motion_spec` / `haptic_spec`（或 Intent overrides/N/A+理由），每段关键动效写清触发、起止、时长/缓动来源（平台默认或自定义）、中断/重复、减少动态降级与证据要求；`requires_motion_demo` 必须显式判定，需要参考演示时 `handoff/baselines/motion/` 不能为空。SG6 中覆盖 Motion Craft / `motion_spec` 的 PASS 需要 `screen_recording` 或 `motion_keyframes`；触觉需要 `haptic_observation`（N/A 须具体理由）。静态截图、HTML 动效录屏或点击 JSON 不能替代原生真机动态证据；动效修复按 `polish-loop.md` §8 区分设计缺陷与原生实现缺陷并绑定新候选复验。
+
 ---
 
 ## 10. 反模式

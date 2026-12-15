@@ -71,6 +71,8 @@
 
 **禁止在 SG0 预加载 SG1–SG6 的全部专业规范**；SG0 只需产品事实/语境/品牌、状态地图、GPT 认知、屏幕原型/可行性/体验基调与资产计划；方向阶段才加载 `directions.md`/`materials.md`/`app-paradigms.md`/`image-generation.md`；原型/评审/落地再按阶段加载。**场景 A 中不得再出现已退役的 `direction-strategy.md`、`concept-*` 管线。**
 
+**4.1 Native-first 契约路由**：SG2 建立/完善 `handoff/native-contract.json`（`designwise-native-contract/v1`）时读 `design-handoff.md` §2.4 + `app-visual-workflow.md` §3.5；SG3 双维评审读 `app-visual-workflow.md` §4.4 + `critique-guide.md`；SG4 冻结/阻断读 `design-handoff.md` + `app-visual-workflow.md` §5.6；SG5 Intent-to-Code 映射与偏差读 `app-visual-workflow.md` §6.3 + `android-implementation.md`；SG6 七维验收与 Polish Loop 读 `verification.md` §5.5/§8 + `polish-loop.md` §8。原生架构与控件选型由 ZCode 决定，不强制 Material Design 3；契约缺失/未冻结/换皮/证据缺口由 `scripts/check-deliverables.py` 的 `native-contract-*` 阻断。
+
 ### 场景 B · 图片生成 / Prompt 优化 / 素材研究
 
 - **加载**：`materials.md`、`gpt-cognition-loop.md`、`image-generation.md`、`model-capabilities.md`、`art-direction.md`；槽位/登记加 `image-assets.md`；身份/混淆加 `visual-identity.md`/`cross-product-differentiation.md`；图标加 `app-icon.md`；商店图加 `appstore.md`；参考截图/测量加 `app-paradigms.md`/`directions.md`（§参考方法）与 `design-research.md`。
@@ -93,7 +95,7 @@
 
 - **加载**：`native-platform.md`、`design-handoff.md`、`android-implementation.md`（Android 必读）、`verification.md`；动效/状态加 `motion-design.md`/`experience-states.md`；素材加 `image-assets.md`；工具链问题加 `zcode-host.md`/`runtime-adapters.md`。
 - **输入**：`handoff/`、`baselines/`、`asset-manifest.json`、`verification-report.md`、旧版基线与真机信息。
-- **跳过**：不加载无关艺术方向/品牌/生图规范；不重新做方向与初稿；落地不是换皮、组件等价与真机验收不能省；缺规格先补不靠猜。
+- **跳过**：不加载无关艺术方向/品牌/生图规范；不重新做方向与初稿；落地不是换皮、组件等价与真机验收不能省；缺规格先补不靠猜。**4.1 起已有 handoff 需核对 `native-contract.json`（缺契约或未冻结先按 `design-handoff.md` §2.4 补齐），实现阶段写 `implementation` 映射，真机阶段写七维 `acceptance` 并绑定候选。**
 
 ### 场景 F · App Store 截图 / 派生宣传图
 
@@ -133,7 +135,7 @@
 
 ### 6.6 只做原生实现 / 验收
 
-按场景 E；需 `handoff/`、`baselines/`、`asset-manifest.json`；缺规格先补不靠猜；真机装包只走宿主授权入口，无真机 → `PARTIAL`/`BLOCKED`；落地不是换皮，三方对照与验收矩阵见 `verification.md`/`app-visual-workflow.md` 阶段 6；Android 见 `android-implementation.md`。
+按场景 E；需 `handoff/`、`baselines/`、`asset-manifest.json`；缺规格先补不靠猜；真机装包只走宿主授权入口，无真机 → `PARTIAL`/`BLOCKED`；落地不是换皮，三方对照与验收矩阵见 `verification.md`/`app-visual-workflow.md` 阶段 6；Android 见 `android-implementation.md`。**4.1 起还须 `handoff/native-contract.json`：SG5 映射/偏差、SG6 七维验收证据与最终候选绑定；缺少强制契约内容阻断交接，只有静态截图不能声明动效/触感/交互通过。**
 
 ## 7. 谁做什么（详细权威在 `SKILL.md` §1 与 `copilot-integration.md`）
 

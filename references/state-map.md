@@ -221,6 +221,7 @@
 - **旧证据不自动继承**：旧版本证据即使文件仍在，也不自动适用于新 `build`；复用必须写明依据，不靠文件时间推断。阶段 6 的 `verification-report.md` 必须引用本版 `build.id`；顶层 `review.candidate` 必须等于 `build.id` 且 `review.record` 文件存在；单条 `evidence.build` 如标注也必须一致。
 - **检查器的核验边界**：`evidence`/`reason`/`verified_version` 允许引用验证报告章节，检查器只做非空与字段约束；反证是否成立、风险是否获准仍由人工核验，字段非空不等于事实已核实。
 - **动效与转场不新增 id**：写入 `prototype-notes.md` 的动效矩阵与 `handoff/states-interactions.md`；`coverage.json` 的 id 集合仍是 `P*`/`S*`/`X*`。
+- **4.1 Native Design Contract 与 coverage 分工**：`coverage.json` 仍是页面/状态覆盖、布局档、缺陷台账与最终候选身份的唯一事实源；`handoff/native-contract.json` 负责设计义务、组件/交互/动效/触感规格、Intent-to-Code 映射与偏差、七维验收。两者不重复记账，通过候选身份 `coverage.build.id = implementation.candidate = 每条原生证据 candidate` 交叉绑定；`coverage.conclusion=pass` 必须与契约核心 Intent 的验收结果一致（核心义务 FAIL/未验证时阻断）。证据文件与类型（原生截图/录屏/关键帧/运行观察/触觉观察）以 `verification.md` §5.5 和 `check-deliverables.py` 为准；HTML 截图、静态分析不能作为 contract 原生验收证据。
 
 ---
 
@@ -246,3 +247,4 @@
 5. 多列 / 同行 label+value / 固定高度结构，是否在最大缩放档渲染过？
 6. 弹层的关闭路径在最大档可达吗？
 7. 报告里的页数、截图数、测试数，能在文件里数出来吗？
+8. `handoff/native-contract.json` 是否在阶段 2 起存在、阶段 4 冻结、阶段 5 有 Intent-to-Code 映射与偏差、阶段 6 有七维验收与绑定最终候选的原生证据？`coverage.build.id` 与契约候选是否一致？
