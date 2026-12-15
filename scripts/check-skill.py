@@ -60,6 +60,8 @@ REQUIRED_FILES = [
     # 产品视觉身份与跨产品差异化（多产品场景 / 对外素材）
     "references/visual-identity.md",
     "references/cross-product-differentiation.md",
+    # GPT 全流程设计认知闭环（需求入口 → 现场修正 → 方向/Prompt 共创 → 像素诊断 → 迭代）
+    "references/gpt-cognition-loop.md",
 ]
 
 REQUIRED_DIRS = ["references", "assets", "scripts", "demos"]
@@ -86,6 +88,7 @@ REQUIRED_SCRIPTS = [
     "scripts/contact_sheet.py",
     "scripts/chroma_key.py",
     "scripts/asset_manifest.py",
+    "scripts/cognition_record.py",
     "scripts/check-visual-identity.py",
     "scripts/check-skill.py",
     "scripts/sync_runtime.py",

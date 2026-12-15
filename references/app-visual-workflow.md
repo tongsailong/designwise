@@ -19,9 +19,11 @@
 **治理接口不在本表**：SG 只是设计工作的事实状态。需要跨交接跟踪验收承诺时，按
 `references/copilot-integration.md` 建立 Copilot 合同与证据关联；阶段、门与产物不因治理状态改变，也不新增阶段。
 
+**GPT 设计认知闭环**：需求入口起按 `gpt-cognition-loop.md` 调用正式 Copilot 做需求认知、现场证据修正、方向共创、Prompt 共创、生图后真实像素视觉诊断与分类迭代；每步产出与 ZCode `ADOPTED/MODIFIED/REJECTED` 处置写入 `design-cognition.json`（校验：`scripts/cognition_record.py verify`）。它是阶段内认知步骤，不新增阶段/Gate，不改变 `direction-approved.md` 的决策权，也不重复 Copilot 的调用身份与图片证据台账。
+
 | 阶段 | 最小产物 | Gate 一句话 |
 |---|---|---|
-| 0 | `design-brief.md` + `coverage.json`(初版) | 理解有出处、范围已闭合、目标可判定 |
+| 0 | `design-brief.md` + `coverage.json`(初版) + `design-cognition.json`（需求认知与现场修正） | 理解有出处、范围已闭合、目标可判定 |
 | 1 | `concept-prompts.md` + `concepts/` + `concept-index.json` + `direction-divergence.json`（多方向时）+ `direction-approved.md` | 方向数有依据、图是真的、多方向时差异有实测、**八个决定的默认答案测试有结论**、决策有理由 |
 | 2 | `prototype/index.html` + 截图 + 覆盖矩阵 | 能点、能看、覆盖有去向、大档不崩 |
 | 3 | `prototype-notes.md`(评审/打磨) + 素材 | 致命项清零、改动有前后图 |
@@ -36,6 +38,8 @@
 ### 1.1 执行顺序
 
 **阶段 0 的执行顺序、通过条件与失败模式只在 `SKILL.md` §2 阶段 0 维护**，本节不复述；下面只给 `design-brief.md` 的模板。开工时按 `workflow.md` §1 的自问顺序推进。
+
+**GPT 需求认知与现场修正（`gpt-cognition-loop.md` §2–§3）**：进入阶段 0 先用正式 Copilot 咨询需求认知，输出问题与业务目的、目标用户/场景、痛点与体验诉求、期望视觉感受与使用效果、约束、设计空间、待验证事项、成功标准，并区分已确认事实 / GPT 推断 / 待验证假设 / 必须遵守约束 / 尚待用户决策；不能只复述原话，要主动指出隐含问题与设计机会。随后 ZCode 读真实项目结构、页面组件、规范/资产、业务规则与运行约束，把证实/推翻/新增证据写回 brief 与 `design-cognition.json`；有实质推翻时用 `--prior-consult` + `--feedback` 回传修正。不可用或跳过时写清 `unavailable`/`skipped` 与理由，不伪造。
 
 ### 1.2 `design-brief.md` 模板
 
@@ -139,8 +143,8 @@
 ### 2.1 执行顺序
 
 1. **数方向**：按 `SKILL.md` 阶段 1 的场景规则（新产品概念默认三个独立结构假设；已有产品按实质分歧，或先候选后融合）。写清依据。
-2. **写方向卡**（七栏，含核心交互）。写不出"差异点"或"form 来自产品的哪里"的方向不出图。另写一段**结构选择**：屏幕原型 / 首眼对象 / 主动作及位置 / 拒绝的网页默认（`native-composition.md` §4）；新产品至少一个方向在导航模型或屏幕骨架上有实质差异。
-3. **写 prompt**：任务块 + 原则转译块逐字相同，方向块不同。带真实产品资料，不只风格词。
+2. **写方向卡**（七栏，含核心交互）。写不出"差异点"或"form 来自产品的哪里"的方向不出图。另写一段**结构选择**：屏幕原型 / 首眼对象 / 主动作及位置 / 拒绝的网页默认（`native-composition.md` §4）；新产品至少一个方向在导航模型或屏幕骨架上有实质差异。存在真实结构分歧或视觉体系未定时，先按 `gpt-cognition-loop.md` §3.3 做**方向共创咨询**，记录候选真实差异、层级/构图/视觉重心/交互方向、失败风险与推荐，处置写入 `design-cognition.json`。
+3. **写 prompt**：任务块 + 原则转译块逐字相同，方向块不同。带真实产品资料，不只风格词。正式生成前按 `gpt-cognition-loop.md` §3.4 做 **Prompt 共创**：初始 Prompt 先落盘 → GPT 给九项结构与完整优化版 Prompt → ZCode 逐条 `ADOPTED/MODIFIED/REJECTED` → 最终 Prompt 落盘；真实生成必须绑定最终 Prompt 的路径与 sha256。
 4. **真实生成**：`python3 scripts/zcode_image.py --health` → 逐张串行 → 同比例同尺寸同模型。App 默认竖版 `1024x1536`。
 5. **逐张自检**：可解码、尺寸正确、结构差异可辨、共用块逐字一致、无编造数据。
 6. **差异实测**（多方向）：`scripts/direction_divergence.py`（默认调用即可）；**同一图片被当成两个方向（sha256 重复）是输入不成立，退出 1，必须重新出图**；`reskin` / `same-skeleton` 是待复核信号，结合方向卡与交互逻辑判断，**确认结构同构且没有独立方向价值**才换骨架（完整判据见 §2.4）；相似度阈值只作线索，任何模式都不据此否决。
@@ -334,7 +338,7 @@ python3 scripts/direction_divergence.py --image concepts/A.png --image concepts/
 4. 每条缺陷：位置（`P*`/`S*` + 屏名 + 元素）、现象、判据、严重度、改法；**客观缺陷与主观偏好分开写**。
 5. 严重度：致命 / 重要 / 打磨。**致命清零**才可交接。构图/重心/视线路径若妨碍理解或主任务，按重要缺陷处理，不只算打磨。
 6. 打磨环：一轮三处，**顺序固定为 构图与主角 → 层级与节奏 → 色彩/字体/材质关系 → 工艺细节**，改后重出受影响屏截图（见 `polish-loop.md`）。
-7. 素材按需：复用优先 → 需要才生成 → 登记 `asset-manifest.json`。
+7. 素材按需：复用优先 → 需要才生成 → 登记 `asset-manifest.json`。生图后按 `gpt-cognition-loop.md` §3.6 用真实像素做 GPT 视觉诊断（判断页面使用效果时附真实渲染截图），逐条记录缺陷/证据/影响/优先级/改法、`visual_understanding_check` 与处置；迭代先分类问题再改 Prompt、局部编辑或重渲染页面，并保留前后版本链。
 8. 可选独立复核：只读复核子代理查截图与记录，findings 写入笔记。
 9. **原生质感**：按 `native-platform.md` §9 十问查导航/密度/触控反馈/表面层级/反网页套路；按 `visual-depth.md` §8 查图层、光源、材质与跨页一致性；视觉 DNA 必须已落盘（`visual-depth.md` §6.1），否则记证据不足。
 10. **动效与状态**：按 `motion-design.md` §9 看录屏/连续帧，检查方向、时长、缓动、中断、重复触发、减少动态；按 `experience-states.md` 查转场、失败回滚与完成态。静态截图不能证明动效，动效也不能替代静态评审。

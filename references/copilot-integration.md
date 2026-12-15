@@ -140,7 +140,7 @@ C 重大事件追加、E 收口前综合判断；D 已退役）。**本 skill �
 ## 4. 认知（Copilot 认知通道 · 宿主能力适配）
 
 三个判断互相独立：**是否进入 Copilot**、**是否咨询认知通道**、**设计是否验收通过**。
-任一为真都不自动带出另一个。
+任一为真都不自动带出另一个。全流程的 GPT 设计认知调用时机、材料、输出与处置见 `gpt-cognition-loop.md`；本节仍是宿主入口、模型身份、图片能力与失败分流的唯一维护点。
 
 ### 4.0 宿主适配（唯一维护点）
 
@@ -153,11 +153,11 @@ DesignWise 只依赖四项能力，**不依赖具体命令名或默认模型**�
 
 **每次使用前现场确认**（不沿用历史值）：宿主 skill 目录里实际存在的入口脚本、`--help` 的子命令与图片参数、`doctor` 的默认/兜底模型。确认结果写进本次评审记录或任务笔记，**不写进规则**。
 
-**当前宿主样例**（2026-12-13，Copilot v11.9.1，仅作时点快照，不构成契约）：入口 `~/.zcode/skills/copilot/scripts/copilot_sol.py consult|review`；`doctor` 显示默认 `gpt-6.3-astra`、兜底 `gpt-6.2-sol`；两者都支持 `--image`（最多 6 张）、`--image-note`、`--image-auto`；纯文字视觉咨询需 `--allow-text-visual --reason` 且记录 `visual_review.satisfied=false`；正式评审用 `review --candidate <candidate.json> --criteria <条件>`。**不要把这里的命令或模型名复制成质量要求；宿主升级后以现场 `--help` / `doctor` 为准。**
+**当前宿主样例**（2026-12-15，Copilot v11.13.0，仅作时点快照，不构成契约）：入口 `~/.zcode/skills/copilot/scripts/copilot_sol.py consult|review`；`doctor` 显示 provider `codex`、默认 `gpt-6.3-astra`、兜底 `gpt-6.2-sol`、reasoning effort `high`、`zero_tool=true`；`consult` 支持 `--materials`、`--question`、`--context`、`--candidate`、`--out`、`--image`（最多 6 张 PNG/JPEG/WebP）、`--image-note`（逐图必填）、`--image-auto`、`--visual`（缺真实图拒绝）、`--allow-text-visual --reason`（记录 `visual_review.satisfied=false`）、`--prior-consult` 与 `--feedback`（证据性质 `EXECUTED/REPORTED/INFERENCE/ASSUMPTION/NOT_VERIFIED`）、`--problem-type`、`--partial-event`；正式评审用 `review --candidate <candidate.json> --criteria <条件>`。**不要把这里的命令或模型名复制成质量要求；宿主升级后以现场 `--help` / `doctor` 为准。**
 
 **身份核验**：有效主模型调用必须 `requested_model == actual_model == 宿主当前主模型` 且 `fallback == false`；兜底模型只在可明确归因的模型级/传输级故障时单次接管，结果标 fallback，不算主模型履约。身份依据是上游运行期回显，不是配置名或模型自述。**字段名以宿主实际回显为准**：本节 `fallback` 与 §4.2 的 `fallback_used` 指同一事实（是否发生兜底），读到哪个都按此判断，不因字段名不同另立标准。
 
-**能力缺失**：入口不存在、图片传不进去或身份无法核验 → 记录「未完成外部视觉咨询 / 未完成真实主模型评审」，继续本地评审与交付；**不得用纯文字意见冒充看图结论，不得伪造调用记录**。
+**能力缺失**：入口不存在、图片传不进去或身份无法核验 → 记录「未完成外部视觉咨询 / 未完成真实主模型评审」，继续本地评审与交付；**不得用纯文字意见冒充看图结论，不得伪造调用记录**。全流程认知记录引用宿主官方 consult 记录的 `request_key`、身份/fallback 与 `images_sha256` / `image_delivery.payload_attached.verified` 事实，不另建第二套审计台账或身份核验机制。
 
 **值得问**：重要设计决定仍有实质分歧；证据之间冲突；高代价取舍且咨询可能改变选择。
 **不值得问**：局部可逆调整；方案已定只需复验；问题只是「好不好看」；只想让外部模型背书。

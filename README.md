@@ -10,7 +10,7 @@
 [![Agent](https://img.shields.io/badge/Agent-Agnostic-blueviolet)](https://skills.sh)
 [![skills.sh](https://img.shields.io/badge/skills.sh-Compatible-green)](https://skills.sh)
 
-只做一件事：把一个 App UI 需求，从**全页面产品理解**一路做到**真机双验收**——先建页面-状态地图与真实出处，再按场景与实质分歧生成真实概念方向（新产品概念默认三个独立结构假设，已有产品 1..N）并实测差异，由 ZCode 基于真实像素决定采用 / 融合 / 拒绝，HTML 高保真原型经覆盖闭合、原生平台语法、动效与真实截图的专业设计评审，最后把设计意图（结构、视觉、动效、状态，不是只把配色）交接并落到原生 App，用旧版 / HTML / 新版三方真机对照与四态矩阵验收。
+只做一件事：把一个 App UI 需求，从**全页面产品理解**一路做到**真机双验收**——先建页面-状态地图与真实出处，再按场景与实质分歧生成真实概念方向（新产品概念默认三个独立结构假设，已有产品 1..N）并实测差异，由 ZCode 基于真实像素决定采用 / 融合 / 拒绝，HTML 高保真原型经覆盖闭合、原生平台语法、动效与真实截图的专业设计评审，最后把设计意图（结构、视觉、动效、状态，不是只把配色）交接并落到原生 App，用旧版 / HTML / 新版三方真机对照与四态矩阵验收。全流程可由正式 Copilot 从需求入口参与需求认知、方向/Prompt 共创、真实图片视觉诊断与迭代；ZCode 记录采纳/修改/拒绝与前后版本链（`design-cognition.json`，由 `scripts/cognition_record.py verify` 校验），设计决策仍在 ZCode。
 
 ```bash
 npx skills add tongsailong/designwise

@@ -1616,5 +1616,68 @@ class CopilotIntegrationContractTests(unittest.TestCase):
         self.assertIn("不是豁免开关", self.text)
 
 
+class GptCognitionLoopContractTests(unittest.TestCase):
+    """GPT 全流程设计认知闭环：正式 Copilot 单通道、ZCode 决策、真实像素与可追溯记录。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.loop = read("references/gpt-cognition-loop.md")
+        cls.skill = read("SKILL.md")
+        cls.guide = read("references/copilot-integration.md")
+
+    def test_01_single_official_channel_and_no_duplicate_ledger(self):
+        self.assertIn("唯一通道", self.loop)
+        self.assertIn("不新建第二套 GPT 调用", self.loop)
+        self.assertIn("不复制第二套审计台账", self.loop)
+        self.assertIn("不替代素材清单", self.loop)
+        self.assertIn("gpt-cognition-loop.md", self.guide)
+        self.assertIn("payload_attached.verified", self.guide)
+        self.assertIn("不重新实现 Copilot 身份核验或审计台账", self.loop)
+
+    def test_02_consult_review_boundary_and_honest_degradation(self):
+        for phrase in ("CONSULT 与 REVIEW 分开", "不得把每次 CONSULT 自动升级为 REVIEW",
+                       "失败如实降级", "不得伪造调用", "不重复调用"):
+            self.assertIn(phrase, self.loop)
+        self.assertIn("未完成真实主模型认知", self.loop)
+
+    def test_03_requirement_cognition_fields_and_categories(self):
+        for phrase in ("问题与业务目的", "目标用户与场景", "痛点与体验诉求",
+                       "必须遵守的约束", "设计空间", "待验证假设", "成功标准",
+                       "已确认事实 / GPT 推断 / 待验证假设 / 必须遵守约束 / 尚待用户决策"):
+            self.assertIn(phrase, self.loop)
+        for phrase in ("现场核实与认知修正", "--prior-consult", "--feedback",
+                       "EXECUTED", "NOT_VERIFIED"):
+            self.assertIn(phrase, self.loop)
+
+    def test_04_direction_and_prompt_co_creation(self):
+        for phrase in ("真实差异", "失败风险", "推荐意见", "方向数量仍按",
+                       "Prompt 共创", "初始 Prompt", "完整优化版 Prompt",
+                       "必须保留的元素", "必须避免的问题", "主要修改理由及生成风险",
+                       "ADOPTED", "MODIFIED", "REJECTED"):
+            self.assertIn(phrase, self.loop)
+        self.assertIn("最终 Prompt", self.loop)
+
+    def test_05_real_pixel_diagnosis_and_iteration_link(self):
+        for phrase in ("--image", "--image-note", "--visual", "真实图片像素",
+                       "visual_review.satisfied=false", "P0/P1/P2",
+                       "visual_understanding_check", "方向 / 构图 / 主体 / 风格 / 局部瑕疵 / 使用效果",
+                       "parent image sha256", "不人为设定固定迭代次数"):
+            self.assertIn(phrase, self.loop)
+
+    def test_06_record_contract_and_readonly_validator(self):
+        self.assertIn("designwise-design-cognition/v1", self.loop)
+        self.assertIn("design-cognition.json", self.loop)
+        self.assertIn("scripts/cognition_record.py verify", self.loop)
+        self.assertIn("只做上述结构与文件/哈希绑定校验", self.loop)
+        self.assertIn("design-cognition.json", self.skill)
+        self.assertIn("scripts/cognition_record.py", self.skill)
+
+    def test_07_loop_wired_into_stages_without_new_gates(self):
+        self.assertIn("不新增阶段", self.loop)
+        self.assertIn("不另立 Gate", self.loop)
+        for phrase in ("GPT 需求认知", "GPT 认知修正", "Prompt 共创", "GPT 视觉诊断与迭代"):
+            self.assertIn(phrase, self.skill)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
