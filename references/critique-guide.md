@@ -436,6 +436,32 @@
 
 **记录**（`prototype-notes.md`）：评审轮次、截图路径、缺陷表、严重度、改动前后图、复验范围、未复验项与原因。**不用分数趋势或"更漂亮了"代替证据。**
 
+### SG3-A / SG3-B 双维评审（4.1 起）
+
+- **SG3-A 视觉/产品设计评审**：看当前 HTML 原型真实截图/模拟，继续使用六维 + App 三项 + 原生质感与动效附加检查。它证明 HTML 原型的视觉与产品设计质量。
+- **SG3-B 原生体验与平台可行性评审**：看 `handoff/native-contract.json` 与原型模拟，检查页面/组件映射、状态矩阵、交互行为、导航返回、动效规格、触觉适用性、字体缩放/无障碍、系统栏/insets/键盘适配、自定义组件意图、禁止廉价替代与验收义务是否具体可落地。
+- **不得互相替代**：SG3-A 高分/通过不代表原生体验通过；SG3-B 也不替视觉质量背书。两维分别给 `status + evidence` 写入 `reviews.sg3_a`/`reviews.sg3_b`。SG3-B 发现缺少规格或「可用 XML + Material 实现」却未说明状态/行为/动效/触感者，按契约缺口记录并阻止 SG4 冻结。
+
+---
+
+## Native Craft Acceptance 七维（阶段 6 · 4.1 起）
+
+SG6 对最终候选真机实现按七维审查；这是**审查视角**，不是新的七张评分表，不计算平均分。缺陷只登记一次并进入既有 defect ledger；同一义务可关联多个维度。
+
+| 维度 | 主要判据 | 不能由什么代替 |
+|---|---|---|
+| **Visual Craft** | 视觉、字体、材质、空间层级、真实像素质量 | 不能只看 HTML 截图或源码 |
+| **Native Feel** | 原生组件、导航和系统行为（返回/系统栏/键盘） | 静态截图不能证明系统交互 |
+| **Interaction Craft** | 按压、滑动、手势与即时反馈 | 单张静态图或简单点击 JSON 不能证明完整手势反馈 |
+| **Motion Craft** | 转场、展开、收起、滚动、减少动态 | 静态截图不能证明动效；需录屏/关键帧 |
+| **Component Craft** | 组件细节、比例、状态完整性 | 文件存在或控件 API 数量不能证明质量 |
+| **Accessibility** | 字体缩放、对比度、操作可达性 | 未经真机大字号/对比度观察不能声称通过 |
+| **Device Adaptation** | 小屏、密度、系统环境、insets | 单一设备/单档截图不能外推所有环境 |
+
+- 每条 Intent 必须分别记录：`design_spec_defined`、`html_prototype_verified`、`native_implementation_completed`、`device_verified`、`result`（PASS / FAIL / NOT_VERIFIED / NOT_TESTED / BLOCKED / N/A）。**允许 `device_verified=verified` 且 `result=FAIL`**：真机看过但不达标，保留失败证据与修复方向。
+- **HTML 原型已验证不能推出原生实现完成或真机通过**；`NOT_VERIFIED`/`NOT_TESTED` 必须说明缺口，不得用「基本没问题」代替。
+- 证据需为原生类型（`device_screenshot` / `screen_recording` / `motion_keyframes` / `runtime_observation` / `haptic_observation`），绑定最终候选 `coverage.json build.id`、设备与状态；`html_screenshot`/`static_analysis` 不作为原生验收证据。详细校验见 `verification.md` §5.5。
+
 ---
 
 ## 三方落地对照（阶段 5–6）

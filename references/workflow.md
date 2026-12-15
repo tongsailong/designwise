@@ -1,7 +1,7 @@
 # Workflow：从接到任务到交付（App UI 单一主干）
 
 > 本文是 `SKILL.md` 0–6 阶段表的展开，不是第二套流程；冲突以 `SKILL.md` 为准。
-> 继承自 huashu-design `references/workflow.md`（MIT，上游作者 alchaincyf），按 DesignWise 4.0 App UI 单一范围与 SG0–SG6 适配。
+> 继承自 huashu-design `references/workflow.md`（MIT，上游作者 alchaincyf），按 DesignWise 4.1 Native-first App UI 单一范围与 SG0–SG6 适配。
 
 对齐发生在两个地方：开工前的一轮提问，和 SG1 三方向的选择。用户看着真实初稿选定方向之后，方向就对齐完了——接下来一口气做到交付，不在每一步停下等确认。只有用户明确跳过三方向的任务，才需要下面的「早对齐」。
 
@@ -9,11 +9,11 @@
 
 1. **SG0 理解需求**：涉及具体产品、技术、事件时，先核实存在性、发布状态、版本、规格，写进 `product-facts.md`——在问问题之前。再读 `design-context.md` 做设计情境调查，走 `brand-asset-protocol.md` 核验品牌资产并写入 `brand-spec.md`；形成 `design-brief.md`、页面-状态地图与 `coverage.json` 初始骨架。问题一轮问完（最多 3 个＋一次问全参考材料），推得出来的自己定并标假设。
 2. **SG1 探索方向**：按 `directions.md` 六候选→三方向→三份完整 HTML 初稿（`design-demos/dir-1..3.html` + 真实截图）→各一轮打磨→摆出来交给用户选；用户选定或明确豁免记入 `direction-approved.md`。真实图片素材按 `materials.md` 取（T0/T1/T2），能用真实图片网关时先出探针图/主视觉。GPT 认知咨询只能按节点触发提供意见，不能替代用户选择。
-3. **SG2 选定方向做成完整 App 原型**：先答 form 五问（见下），按 `app-prototype.md` 做完整多屏可交互原型、真实图片素材与 `asset-manifest.json`、体验状态与覆盖闭合。默认 4–6 个平铺且各自可交互的主屏幕（展示板 `assets/showboard.jsx`，设备框用 `assets/ios_frame.jsx`/`android_frame.jsx`），覆盖矩阵决定其余页面/弹层/状态的可达方式。
-4. **SG3 专业评审与打磨**：按 `app-visual-workflow.md` 与 `polish-loop.md` 逐屏出原尺寸截图、写诊断、一轮三处（致命项全修）改后复验；`polish.py shot` / `design_lint.py check` / `check-ui.mjs` 真实点击与可达性、离线自包含 `offline.py`。至少两轮，直到逐屏看不出值得改的三处。真实像素诊断按 `gpt-cognition-loop.md` 走。
-5. **SG4 设计验收与交接**：按 `critique-guide.md` 六维与 App 附加检查验收，`design_lint.py ledger add` 记外观账，产出交接七件套与四类等价契约（`design-handoff.md`）。
-6. **SG5 原生实现**：按 `android-implementation.md` / `native-composition.md` / `native-platform.md` 将已验收的原型翻译为真实 Android 原生实现，保留业务规则并留可追溯映射。
-7. **SG6 真机验收与持续迭代**：真实构建、授权入口安装、真机运行与四态双验收；发现偏差按根因归类修复并回流，最后 `learn.py harvest` 沉淀偏好与经验（`evolution.md`）。
+3. **SG2 选定方向做成完整 App 原型与 Native Design Contract 草稿**：先答 form 五问（见下），按 `app-prototype.md` 做完整多屏可交互原型、真实图片素材与 `asset-manifest.json`、体验状态与覆盖闭合。默认 4–6 个平铺且各自可交互的主屏幕（展示板 `assets/showboard.jsx`，设备框用 `assets/ios_frame.jsx`/`android_frame.jsx`），覆盖矩阵决定其余页面/弹层/状态的可达方式。**HTML 只作探索/表达/模拟媒介；同步建立/完善 `handoff/native-contract.json`（SG2 draft）**，提炼组件/状态/交互/导航/动效/触觉/字体无障碍/平台适配/自定义组件意图，不机械翻译 HTML。
+4. **SG3-A/B 双维专业评审与打磨**：按 `app-visual-workflow.md` 与 `polish-loop.md` 逐屏出原尺寸截图、写诊断、一轮三处（致命项全修）改后复验；`polish.py shot` / `design_lint.py check` / `check-ui.mjs` 真实点击与可达性、离线自包含 `offline.py`。至少两轮，直到逐屏看不出值得改的三处。真实像素诊断按 `gpt-cognition-loop.md` 走。**SG3-A 看 HTML 视觉/产品设计，SG3-B 独立看原生体验与平台可行性并写入契约 `reviews`；A 通过不能替代 B。**
+5. **SG4 设计验收与冻结原生交接**：按 `critique-guide.md` 六维与 App 附加检查验收，`design_lint.py ledger add` 记外观账，产出交接七件套与四类等价契约（`design-handoff.md`）。**4.1 起正式交接依据是冻结的 `native-contract.json`**：`status=frozen`、十域完整、SG3-A/B 均 pass、核心 Intent 可检查、N/A 有具体理由；缺失强制内容阻止交接 PASS（不要求先有 APK）。
+6. **SG5 原生实现与 Intent-to-Code 映射**：ZCode 自主选择 Android 架构与原生/自定义控件，按 `android-implementation.md` / `native-composition.md` / `native-platform.md` 实现设计意图；在契约 `implementation` 记录核心 Intent 映射、偏差理由与保留结论；识别只改 token/颜色/圆角/字体的换皮——不得以布局改动行数或组件数量作为机械门槛。
+7. **SG6 真机验收与持续迭代**：真实构建、授权入口安装、真机运行，完成覆盖四态双验收与 **Native Craft Acceptance 七维**（`acceptance` 四条事实轴 + 六类义务结果，允许真机已验证但 FAIL；HTML/静态截图不能替代动态与触觉证据，所有证据绑定最终候选）；缺陷按 `polish-loop.md` 归因设计缺陷/原生实现缺陷并复验；最后 `learn.py harvest` 沉淀偏好与经验（`evolution.md`）。
 
 **检查点原则**：必须停的地方只有 `SKILL.md` 写明的几处（SG1 三方向摆出来等用户选、门禁要求的确认、缺授权/缺决策）。停的时候说清「我做了 X，下一步打算 Y」，然后真的等。「继续」授权的是进入下一步，不是跳过该步的 gate。其余时候往前做，把你替用户定的事写成假设，交付时列出来。
 

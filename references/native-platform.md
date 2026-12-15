@@ -183,3 +183,12 @@
 10. 是否存在只在 hover 下才出现的操作？
 
 **不合格信号**：说不出导航模型；所有区块同等权重；一屏三个主按钮；状态栏是手写的；大字体下靠裁切；“高级感”只来自渐变与阴影。
+
+---
+
+## 10. Native-first 与 Native Design Contract（4.1 起）
+
+- 平台语法是设计输入与验收依据，不是 SG5 的补救清单：SG2 起草契约时就应把 `platform_adaptation` / `navigation_back` / `interaction_behavior` / `typography_a11y` 写进 `handoff/native-contract.json` 的 `shared_rules` 或 Intent `overrides`；SG3-B 检查原生可行性与禁用替代；SG4 冻结前完成。
+- **不强制 Material Design 3**：Android 可用 Material、自定义 View、Canvas 或混合方案，由 ZCode 按产品定位、视觉语言与平台能力决定；但系统返回、insets、触控区、字体缩放、深色/减少动态、系统栏行为必须满足平台底线。不得为了「原生」把设计语言降级成默认控件堆叠，也不得为了「还原 HTML」忽略平台交互习惯。
+- 交接时在契约与 `states-interactions.md` 写清原生组件语义、自定义组件意图、禁止替代、系统返回/栈行为、键盘/insets 规则；SG5 映射需说明实现机制与偏差。
+- SG6 的 Native Feel、Interaction Craft、Device Adaptation 等维度必须有真机运行观察/录屏/多环境截图；静态截图与 HTML 模拟不能作为原生平台行为通过证据。

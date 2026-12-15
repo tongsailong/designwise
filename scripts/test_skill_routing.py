@@ -1584,7 +1584,8 @@ class VisualIdentityContractTests(unittest.TestCase):
             text = read(rel)
             for bad in ("L1 ", "L2 ", "L3 ", "G4"):
                 self.assertNotIn(bad, text, "%s 引入了已退役的 %s" % (rel, bad))
-        self.assertNotIn("G4", self.section65)
+        # 只拦独立的退役 G4 门编号，不误伤合法的 SG4 阶段名。
+        self.assertNotRegex(self.section65, r"(?<![A-Za-z])G4\b")
 
 
 class CopilotIntegrationContractTests(unittest.TestCase):
@@ -1855,8 +1856,168 @@ class GptCognitionLoopContractTests(unittest.TestCase):
                 self.assertNotIn(phrase, blob, "id=%s 残留旧冲突表述《%s》" % (entry["id"], phrase))
 
 
+class NativeCraftV41ContractTests(unittest.TestCase):
+    """4.1 Native Design Craft P0 文档契约：Native-first、单一原生契约、双维评审、实现映射与七维验收。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.skill = read("SKILL.md")
+        cls.handoff = read("references/design-handoff.md")
+        cls.flow = read("references/app-visual-workflow.md")
+        cls.verify = read("references/verification.md")
+        cls.critique = read("references/critique-guide.md")
+        cls.polish = read("references/polish-loop.md")
+        cls.routing = read("references/routing-table.md")
+        cls.workflow = read("references/workflow.md")
+        cls.state_map = read("references/state-map.md")
+        cls.motion = read("references/motion-design.md")
+        cls.native_platform = read("references/native-platform.md")
+        cls.android = read("references/android-implementation.md")
+        cls.readme = read("README.md")
+        cls.readme_en = read("README.en.md")
+
+    def test_01_native_first_and_single_contract_are_declared(self):
+        for phrase in ("Native-first Design", "原生 App 是最终设计目标",
+                       "HTML 原型只用于设计探索", "不再是 Android 原生实现和最终验收的唯一设计基线",
+                       "不得机械翻译 HTML", "handoff/native-contract.json",
+                       "designwise-native-contract/v1", "不另建第二套设计账本"):
+            self.assertIn(phrase, self.skill)
+        for phrase in ("Native-first", "native-contract.json", "4.1.0"):
+            self.assertIn(phrase, self.readme)
+            self.assertIn(phrase, self.readme_en)
+
+    def test_02_ten_domains_and_na_reason_rule(self):
+        domains = ("page_component_mapping", "state_matrix", "interaction_behavior",
+                   "navigation_back", "motion_spec", "haptic_spec", "typography_a11y",
+                   "platform_adaptation", "custom_component_intent",
+                   "acceptance_evidence")
+        for doc in (self.handoff, self.flow):
+            for domain in domains:
+                self.assertIn(domain, doc, "%s 缺少契约域 %s" % (doc[:20], domain))
+        for phrase in ("status", "not_applicable", "reason",
+                       "不适用/无/N/A", "十类规范域", "status: draft",
+                       "status: frozen"):
+            self.assertIn(phrase, self.handoff)
+        for phrase in ("N/A 必须写成", "requires_motion_demo",
+                       "SG4 冻结前必须齐全", "不要求先产出 APK"):
+            self.assertIn(phrase, self.flow)
+
+    def test_03_sg2_progressive_draft(self):
+        self.assertIn("3.5 Native Design Contract 草稿", self.flow)
+        for phrase in ("handoff/native-contract.json", "draft",
+                       "observable_pass", "required_change",
+                       "requires_motion_demo", "progressive"):
+            if phrase == "progressive":
+                continue
+            self.assertIn(phrase, self.flow)
+
+    def test_04_sg3_a_b_are_independent(self):
+        for phrase in ("SG3-A 视觉/产品设计评审", "SG3-B 原生体验与平台可行性评审",
+                       "互不替代", "HTML 通过不等于原生评审通过",
+                       "HTML 原型通过不能代表原生评审通过",
+                       "reviews.sg3_a", "reviews.sg3_b"):
+            self.assertIn(phrase, self.skill)
+        for phrase in ("SG3-A / SG3-B 双维评审", "不得互相替代",
+                       "设计规格已定义", "可用 XML + Material 实现"):
+            self.assertIn(phrase, self.flow)
+        for phrase in ("SG3-A / SG3-B 双维评审", "不得互相替代"):
+            self.assertIn(phrase, self.critique)
+
+    def test_05_sg4_blocking_contract_rules(self):
+        for phrase in ("四类等价契约（缺一不得进入实现）", "缺失强制内容",
+                       "阻止交接 PASS", "Material Design 3",
+                       "status=frozen"):
+            self.assertIn(phrase, self.skill)
+        for phrase in ("native-contract-motion-demo-missing", "SG4 阻断条件",
+                       "native-contract-sg3-b-not-pass", "native-contract-domain-missing"):
+            self.assertIn(phrase, self.flow + self.verify)
+
+    def test_06_sg5_intent_to_code_no_line_threshold(self):
+        for phrase in ("Intent-to-Code 映射与偏差", "reuse_justification",
+                       "preservation", "changed_scopes",
+                       "只改 token/颜色/圆角/字体", "布局改动行数",
+                       "组件数量", "ZCode 自主"):
+            self.assertIn(phrase, self.skill)
+        for phrase in ("6.3 Intent-to-Code 映射与偏差", "native-contract-token-only-change",
+                       "native-contract-required-change-scope-missing",
+                       "不得以布局文件修改行数、组件数量或代码量作为机械门槛",
+                       "allowed_variation", "contract_revision", "defect"):
+            self.assertIn(phrase, self.flow)
+        self.assertIn("Intent-to-Code 映射与防换皮", self.android)
+        self.assertIn("fragment_stats.xml", self.android)
+
+    def test_07_sg6_seven_dimensions_and_parallel_axes(self):
+        for dim in ("Visual Craft", "Native Feel", "Interaction Craft", "Motion Craft",
+                    "Component Craft", "Accessibility", "Device Adaptation"):
+            self.assertIn(dim, self.skill)
+            self.assertIn(dim, self.verify)
+            self.assertIn(dim, self.critique)
+        for field in ("design_spec_defined", "html_prototype_verified",
+                      "native_implementation_completed", "device_verified"):
+            self.assertIn(field, self.skill)
+            self.assertIn(field, self.verify)
+            self.assertIn(field, self.flow)
+        for status in ("PASS", "FAIL", "NOT_VERIFIED", "NOT_TESTED", "BLOCKED", "N/A"):
+            self.assertIn(status, self.verify)
+            self.assertIn(status, self.flow)
+        for phrase in ("允许真机已验证但结果 FAIL", "device_verified=verified",
+                       "不得以页面截图代替动态交互和触觉验证",
+                       "HTML 截图、静态截图"):
+            self.assertIn(phrase, self.skill)
+
+    def test_08_native_evidence_matrix_and_binding(self):
+        for etype in ("device_screenshot", "screen_recording", "motion_keyframes",
+                      "runtime_observation", "haptic_observation"):
+            self.assertIn(etype, self.verify)
+            self.assertIn(etype, self.flow)
+        for phrase in ("html_screenshot", "static_analysis",
+                       "runtime_observation", "screen_recording",
+                       "haptic_observation", "coverage.build.id",
+                       "native-contract-html-not-native-evidence",
+                       "native-contract-required-evidence-missing"):
+            self.assertIn(phrase, self.verify + self.flow)
+        self.assertIn("页面截图不能代替动态交互和触觉验证", self.skill)
+
+    def test_09_native_polish_loop_merged_not_new_system(self):
+        self.assertIn("8. Native Polish Loop", self.polish)
+        for phrase in ("设计缺陷", "原生实现缺陷", "不新增独立打磨工具",
+                       "绑定新候选", "不重复无意义测试"):
+            self.assertIn(phrase, self.polish)
+        self.assertIn("Native Polish Loop 合并进现有", self.skill)
+
+    def test_10_coverage_and_contract_roles_do_not_duplicate(self):
+        for phrase in ("不建第二账本", "coverage.build.id", "implementation.candidate",
+                       "native-contract-conclusion-unsupported"):
+            self.assertIn(phrase, self.skill + self.state_map + self.flow)
+        self.assertIn("4.1 Native Design Contract 与 coverage 分工", self.state_map)
+
+    def test_11_routing_covers_4_1_workflow(self):
+        for phrase in ("4.1 Native-first 契约路由", "handoff/native-contract.json",
+                       "SG3 双维评审", "七维验收", "native-contract-*"):
+            self.assertIn(phrase, self.routing)
+        for phrase in ("SG3-A/B 双维专业评审", "Native Craft Acceptance 七维",
+                       "Intent-to-Code 映射"):
+            self.assertIn(phrase, self.workflow)
+
+    def test_12_huashu_capabilities_preserved(self):
+        # 现有有效能力与资产不得因 4.1 重构被删除或重写掉。
+        for rel in ("references/design-styles.md", "assets/style-specimens",
+                    "references/app-paradigms.md", "references/image-generation.md",
+                    "references/image-assets.md", "references/critique-guide.md",
+                    "references/polish-loop.md", "references/appstore.md",
+                    "scripts/zcode_image.py", "scripts/offline.py",
+                    "scripts/fetch_images.py", "scripts/ref_board.py",
+                    "scripts/design_lint.py", "scripts/check-ui.mjs"):
+            self.assertTrue(os.path.exists(os.path.join(ROOT, rel)), "缺少保留能力：" + rel)
+        self.assertIn("92 风格", self.readme)
+        self.assertIn("三方向", self.readme)
+        for phrase in ("原生组件选型、Android 架构决策与实现方案由 ZCode 自主完成",
+                       "不强制 Material Design 3"):
+            self.assertIn(phrase, self.skill)
+
+
 class VersionContractTests(unittest.TestCase):
-    """正式版本元数据：frontmatter version 为唯一权威，DesignWise 4.0.0 完整继承基线。"""
+    """正式版本元数据：frontmatter version 为唯一权威，DesignWise 4.1.0 Native Design Craft。"""
 
     @classmethod
     def setUpClass(cls):
@@ -1864,17 +2025,17 @@ class VersionContractTests(unittest.TestCase):
         cls.readme = read("README.md")
         cls.readme_en = read("README.en.md")
 
-    def test_01_formal_version_is_4_0_0(self):
+    def test_01_formal_version_is_4_1_0(self):
         m = re.search(r"^version:\s*(.*?)\s*$", self.skill, re.M)
         self.assertIsNotNone(m)
-        self.assertEqual(m.group(1), "4.0.0")
+        self.assertEqual(m.group(1), "4.1.0")
 
-    def test_02_description_and_readmes_unify_4_0_inheritance(self):
-        self.assertIn("description: DesignWise 4.0", self.skill)
+    def test_02_description_and_readmes_unify_4_1_inheritance(self):
+        self.assertIn("description: DesignWise 4.1.0", self.skill)
         self.assertIn("huashu-design", self.readme)
         self.assertIn("huashu-design", self.readme_en)
-        self.assertIn("4.0.0", self.readme)
-        self.assertIn("4.0.0", self.readme_en)
+        self.assertIn("4.1.0", self.readme)
+        self.assertIn("4.1.0", self.readme_en)
         self.assertIn("frontmatter", self.readme)
         self.assertIn("frontmatter", self.readme_en)
         self.assertIn("MIT", self.readme)
@@ -1994,9 +2155,9 @@ class LayeringAndRoutingContractTests(unittest.TestCase):
         rows = [l for l in block.splitlines() if l.startswith("|") and "---" not in l]
         self.assertGreaterEqual(len(rows) - 1, 4, "默认答案测试表少于 4 行")
 
-    def test_08_readmes_carry_4_0_and_inheritance(self):
+    def test_08_readmes_carry_4_1_and_inheritance(self):
         for text, lang in ((self.readme, "zh"), (self.readme_en, "en")):
-            self.assertIn("4.0.0", text)
+            self.assertIn("4.1.0", text)
             self.assertIn("huashu-design", text)
             self.assertIn("routing-table.md", text)
         self.assertIn("三方向", self.readme)

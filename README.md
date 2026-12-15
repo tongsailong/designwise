@@ -12,9 +12,9 @@
 
 **完整继承 [huashu-design](https://github.com/alchaincyf/huashu-design) 3.5.0 的设计体系，保留并强化 DesignWise 的 App UI 生产与 Android 原生落地闭环。**
 
-把一句 App UI 需求做成可验收的原生产品：产品事实与设计语境 → 设计研究与三方向（六候选、三份完整 HTML 初稿、用户选择）→ 高保真可交互 App 原型 → 逐屏真实截图评审与打磨 → 设计验收与原生交接 → Android 原生实现 → 真机四态双验收、持续迭代与经验回流。全部能力在**一条流程、一个设计核心、一套账本与经验系统**内完成。
+把一句 App UI 需求做成可验收的原生产品：产品事实与设计语境 → 设计研究与三方向（六候选、三份完整 HTML 初稿、用户选择）→ 高保真可交互 App 原型与渐进 Native Design Contract → SG3-A 视觉/产品评审 + SG3-B 原生体验/平台可行性评审与打磨 → 冻结原生设计契约与交接 → ZCode 自主 Android 原生实现与 Intent-to-Code 映射 → SG6 七维 Native Craft Acceptance 真机验收、持续迭代与经验回流。**4.1 起 Native-first**：原生 App 是最终设计目标，HTML 只用于探索/视觉表达/交互模拟；同一份 `handoff/native-contract.json` 贯穿 SG2–SG6。全部能力在**一条流程、一个设计核心、一套账本与经验系统**内完成。
 
-> **正式版本**：DesignWise 4.0.0（以 [`SKILL.md`](SKILL.md) frontmatter 的 `version` 为唯一权威）。继承基线：上游 huashu-design **3.5.0**（`43dc901889c24750a5661fd8defdd98695c57155`）；MIT 许可与署名保留见 [`LICENSE`](LICENSE)、[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 与[上游项目与致谢](#上游项目与致谢)。**本分支独立维护**：不跟随上游发布、不做运行时同步、不依赖其他 skill。
+> **正式版本**：DesignWise 4.1.0（以 [`SKILL.md`](SKILL.md) frontmatter 的 `version` 为唯一权威）。继承基线：上游 huashu-design **3.5.0**（`43dc901889c24750a5661fd8defdd98695c57155`）；MIT 许可与署名保留见 [`LICENSE`](LICENSE)、[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 与[上游项目与致谢](#上游项目与致谢)。**本分支独立维护**：不跟随上游发布、不做运行时同步、不依赖其他 skill。
 
 ```bash
 npx skills add tongsailong/designwise
@@ -40,11 +40,11 @@ npx skills add tongsailong/designwise
 |---|---|---|
 | **0 产品事实与设计语境** | 核实产品事实与技术/发布状态；设计语境调查、品牌资产五步、Form 五问、页面-状态地图与出处、艺术论证链、素材计划与能力分档、范围冻结 | 事实先于提问且写进 `product-facts.md`；品牌资产取全进 `brand-spec.md`；`P*`/`S*`/`X*` 有稳定 id 与 `file:line` 或 `ASSUMPTION`；目标可判定、原生可行性前置；数量与截图不证明理解 |
 | **1 设计研究与三方向** | 真实参照/竞品截图与测量、六候选（最佳设计师×2 / 现实参照×2 / 秒数轮盘×2）→ 挑最强最不同三张 → 三份完整 HTML 初稿与真实截图 → 每方向一轮打磨 → 摆出来停下等用户选 | 三方向门 100% 触发（合法豁免记原话/依据）；方向差异实测与参照对照；用户原话写入 `direction-approved.md`（唯一实施基线）；GPT / ZCode 不代选 |
-| **2 高保真 App 原型与覆盖** | 只做已选方向；Form 先于屏幕；4–6 核心屏平铺可交互展示板（`hero`/`flow`/`closeup`）、独立状态机、平台设备框、真实图片素材、真实交互 | 真实渲染与控制台 0 error；覆盖矩阵每项有去向；缩放 `1.0/1.3/1.6/2.0`；减少动态；`check-ui.mjs` 点击/可达断言真实状态变化；渲染成功不算通过 |
-| **3 设计评审与打磨** | 当前版本逐屏原图 + 录屏；App 十问、六维、App 三项、原生质感与动效/深度/体验附加检查；每轮只改最伤三处，至少 2 轮；机械体检；外观账 | 致命项清零；重要项已改或有依据；复验覆盖受影响项；`polish.py shot`、`design_lint.py check`、`check-ui.mjs`、`offline.py`（如需）通过；打分/机械全绿不替代缺陷清单与看图 |
-| **4 设计验收与原生交接** | 交规格不是截图：七件套 + baselines；四类等价契约；语义 token；允许偏差 vs 缺陷；旧资源清理；动效与体验交接 | 设计验收通过才交接；组件等价+禁用替代、绘制层级/命中优先级、滚动与可达、业务规则出处四类契约缺一不得进入实现 |
-| **5 原生实现** | 按交接落地结构、视觉、动效与触感；组件替换 diff、落地映射、首批三方对照（旧版 App ↔ HTML 目标 ↔ 新版真机） | 构建/安装/可启动/关键流程真实证据；dp/sp 不照抄 CSS px；禁止把 HTML 嵌入 App；token 换肤不算落地 |
-| **6 真机验收与持续迭代** | 真机四态矩阵与工程/设计双验收；缺陷按根因分流（设计/实现/交接/设备）修复复验并回流；产品交付时收偏好与经验 | 每项只能 PASS/FAIL/NOT TESTED/N/A 且须本轮真实证据；范围内有 NOT TESTED 只能 PARTIAL；工程与设计双达标才 PASS；未测须写缺什么条件 |
+| **2 高保真 App 原型与覆盖** | 只做已选方向；Form 先于屏幕；4–6 核心屏平铺可交互展示板（`hero`/`flow`/`closeup`）、独立状态机、平台设备框、真实图片素材、真实交互；同步建立渐进式 `handoff/native-contract.json`（draft） | 真实渲染与控制台 0 error；覆盖矩阵每项有去向；缩放 `1.0/1.3/1.6/2.0`；减少动态；`check-ui.mjs` 点击/可达断言真实状态变化；契约覆盖组件/状态/交互/导航/动效/触感/无障碍/平台适配；渲染成功不算通过 |
+| **3 设计评审与打磨** | 当前版本逐屏原图 + 录屏；SG3-A 视觉/产品评审与 SG3-B 原生体验/平台可行性评审独立进行；App 十问、六维、App 三项、原生质感与动效/深度/体验附加检查；每轮只改最伤三处，至少 2 轮；机械体检；外观账 | 致命项清零；重要项已改或有依据；复验覆盖受影响项；SG3-A/B 结论分别写入契约 `reviews`、互不替代；`polish.py shot`、`design_lint.py check`、`check-ui.mjs`、`offline.py`（如需）通过；打分/机械全绿不替代缺陷清单与看图 |
+| **4 设计验收与原生交接** | 交规格不是截图：七件套 + baselines；冻结 `native-contract.json` 作为正式交接依据；十类规范域、N/A 需具体理由；四类等价契约；语义 token；允许偏差 vs 缺陷；旧资源清理；动效与体验交接 | 设计验收通过才交接；契约 `status=frozen`、十域完整、SG3-A/B 均 pass、需演示动效有物化基线，缺强制内容阻断交接；四类契约缺一不得进入实现 |
+| **5 原生实现** | ZCode 自主决定 Android 架构/控件并落地结构、视觉、动效与触感；Intent-to-Code 映射与偏差；组件替换 diff、落地映射、首批三方对照（旧版 App ↔ HTML 目标 ↔ 新版真机） | 构建/安装/可启动/关键流程真实证据；dp/sp 不照抄 CSS px；禁止把 HTML 嵌入 App；核心结构/行为 Intent 只改 token/颜色/圆角/字体即报换皮；不靠修改行数/组件数量判断 |
+| **6 真机验收与持续迭代** | Native Craft Acceptance 七维（Visual Craft/Native Feel/Interaction Craft/Motion Craft/Component Craft/Accessibility/Device Adaptation）；每条 Intent 记录规格/HTML/原生/真机四轴与 PASS/FAIL/NOT_VERIFIED/NOT_TESTED/BLOCKED/N/A；真机四态矩阵与工程/设计双验收；Polish Loop 归因设计/实现缺陷并复验；产品交付收偏好与经验 | 每项覆盖矩阵只能 PASS/FAIL/NOT TESTED/N/A 且须本轮真实证据；范围内有 NOT TESTED 只能 PARTIAL；工程与设计双达标才 PASS；原生证据绑定最终候选与真实设备，HTML/静态截图不能替代动态交互与触感；允许真机已验证但结果 FAIL |
 
 ### 不可省略的规则
 
@@ -54,8 +54,8 @@ npx skills add tongsailong/designwise
 4. **素材诚实且分级。** 按 [`references/materials.md`](references/materials.md)：T1 真实图片网关 `scripts/zcode_image.py`（默认 `gpt-image-2.6-sunburst` high/high，`--health` 零成本、首次正式生成前 Prompt 共创、失败不静默降级）→ T0 开放许可真图 `fetch_images.py` / 程序化材质 / 数据即图像 / 字即图 → T2 宿主可选且已授权扩展。内容必需的图先取齐再设计，不得用 emoji、手画 SVG、灰块或文字描述冒充。方向初稿/探针图不是 UI 真相与正式素材。
 5. **HTML 原型必须真实。** 默认单页 inline React（本地 vendor，`file://` 可双击开），4–6 个核心屏平铺展示板、每屏独立状态机、真实可点击；iOS 用 `assets/ios_frame.jsx`，Android 用 `assets/android_frame.jsx`，禁止手写 Dynamic Island / 状态栏。页面/弹层/全局状态要么可达，要么在 `coverage.json` 标 `deferred-native` + 理由 + 原生验证义务；`1.0/1.3/1.6/2.0` 缩放矩阵中高风险结构必须在最大档渲染。**HTML 是原型也是设计目标，不是配色参考，但不得嵌入 App。**
 6. **机械通过不等于设计通过。** 阶段 3 基于当前版本真实截图与录屏按六维 + App 三项附加检查 + 原生质感与动效附加检查评审；客观缺陷与主观偏好分开，致命/重要/打磨分级，致命项清零；打磨一轮只改最伤三处，顺序构图与主角 → 层级与节奏 → 关系与语言 → 工艺细节，至少 2 轮，认真逐屏看不出值得改的三处才停。
-7. **交接是规格。** 七件套 + baselines 与四类等价契约；语义 token、动效/触感、体验状态转场必须可执行；最小改动与旧代码可复用不是设计理由；平台差异属允许偏差，视觉意图/层级/状态/业务数据错误属缺陷。
-8. **验收双轨且真实。** 工程验收与设计验收分别给结论，两项都达标才 PASS；每项必须本轮真实证据、只能四态；不得用代码修改量、视觉变化百分比、页面数或测试数替代设计成功。
+7. **交接是规格，原生契约是唯一设计真源。** 七件套 + baselines 与四类等价契约；4.1 起冻结 `handoff/native-contract.json` 为 SG4 正式交接依据（缺失、未冻结、无理由 N/A、SG3-B 未过即阻断）；语义 token、动效/触感、体验状态转场必须可执行；最小改动与旧代码可复用不是设计理由；平台差异属允许偏差，视觉意图/层级/状态/业务数据错误属缺陷。
+8. **验收双轨且真实。** 工程验收与设计验收分别给结论，两项都达标才 PASS；SG6 另按 Native Craft 七维与并行状态轴记录原生义务，所有原生证据绑定最终候选；每项覆盖矩阵须本轮真实证据、只能四态；不得用代码修改量、视觉变化百分比、页面数或测试数替代设计成功。
 9. **按平台语法设计，不把网页做小。** 屏幕原型、首眼对象与主动作先定，再谈视觉；列表优先于卡片墙、一屏一个主角与一个主动作、无重复入口、等权块 ≤3、空态不是落地页；Material / HIG 是底线不是照搬。
 10. **动效与状态是设计对象。** 触发、起止、时长、缓动、中断、重复与减少动态降级写清；统一 motion token；加载/空/错误/离线/权限/锁定/完成/转场都必须被设计。
 
@@ -65,7 +65,7 @@ npx skills add tongsailong/designwise
 
 ## 设计体系继承
 
-DesignWise 4.0 **完整继承 huashu-design 3.5.0 的设计体系**，不是只复制一份 `SKILL.md`：
+DesignWise 4.1 **完整继承 huashu-design 3.5.0 的设计体系**，不是只复制一份 `SKILL.md`：
 
 - **工作室角色与专业原则**：艺术总监 / 品牌研究员 / 视觉设计 / 动效 / 前端 / 文案的协同视角，事实先于假设，专业设计判断与诚实边界。
 - **设计研究与素材**：产品事实核实、设计语境调查、品牌资产五步协议、T0/T1/T2 素材分档、真实参考与风格样张。

@@ -233,6 +233,34 @@ node scripts/check-ui.mjs --url "file://$PWD/prototype/index.html" --shot protot
 - **体验**：返回保留筛选/滚动/输入；失败可重试/回滚；完成态有下一步；庆祝只对真实成果。
 - 设备缺失或无法录屏 → `NOT TESTED` + 缺什么条件，**不得写 PASS**。
 
+### 5.5 Native Craft Acceptance 七维（4.1 起，SG6 必备）
+
+DesignWise 4.1 在覆盖验证矩阵之外，按 **`handoff/native-contract.json` 的 `acceptance`** 对原生实现做七维验收；七维是审查视角，不设平均分，同一义务可关联多维度但缺陷只登记一次（归 `coverage.json` defect ledger）。每条 Intent 的义务结果使用 **`PASS / FAIL / NOT_VERIFIED / NOT_TESTED / BLOCKED / N/A`**；覆盖矩阵的每项仍按 §8 四态记录，两套口径分别服务覆盖项与契约义务。
+
+| 维度 | 必须回答的问题 | 主要原生证据 |
+|---|---|---|
+| **Visual Craft** | 视觉层级、字体、材质、空间关系、真实像素是否成立 | 真机 `device_screenshot` |
+| **Native Feel** | 原生组件、导航、系统返回、系统栏/键盘/insets 行为是否自然 | `runtime_observation` / `screen_recording` |
+| **Interaction Craft** | 按压、滑动、手势与即时反馈是否真实可用 | `runtime_observation` / `screen_recording` / `motion_keyframes` |
+| **Motion Craft** | 转场、展开、收起、滚动、减少动态是否正确 | `screen_recording` / `motion_keyframes` |
+| **Component Craft** | 组件细节、比例、状态与禁用替代是否正确 | `device_screenshot` / `screen_recording` |
+| **Accessibility** | 字体缩放、对比度、操作可达性是否达标 | 大字号/对比度/可达性真机观察 |
+| **Device Adaptation** | 小屏、密度、系统环境与 insets 是否成立 | 对应设备/档位截图与观察 |
+
+**并行状态轴（每条 Intent 分开记，不得合并成一句「已验证」）**：
+- `design_spec_defined`：设计规格是否已定义；
+- `html_prototype_verified`：HTML 原型/模拟是否验证（不推出原生已实现或真机通过）；
+- `native_implementation_completed`：原生实现是否已完成；
+- `device_verified`：是否在真机/真实运行环境验证（`verified` / `not_verified` / `not_tested` / `not_applicable`）；
+- `result`：`PASS` / `FAIL` / `NOT_VERIFIED` / `NOT_TESTED` / `BLOCKED` / `N/A`。**允许 `device_verified=verified` 且 `result=FAIL`**（真机已看但质量不达标，保留失败证据与原因）；`FAIL` 必须来自真机已验证，未测不能记 `FAIL`，应记 `NOT_TESTED` / `NOT_VERIFIED` 并写缺口。
+
+**证据绑定与类型限制（`check-deliverables.py` 机器校验）**：
+- 只接受原生证据：`device_screenshot`、`screen_recording`、`motion_keyframes`、`runtime_observation`、`haptic_observation`；`html_render` / `html_screenshot` / `static_analysis` 一律拒绝。
+- 每条证据需有任务目录内真实存在且非空的 `path`、`state`（状态/场景/字体档）、`device`（设备/系统）、`candidate`（必须等于 `coverage.json build.id`）；`runtime_observation` 必须是可解析 JSON 且含 `allPass:true` / `pass:true` / `ok:true`。
+- **静态截图不能替代动态交互和触觉验证**：Motion Craft / `motion_spec` 需要录屏或关键帧；`haptic_spec` 需要 `haptic_observation`；Interaction / Native Feel / 交互导航域需要运行观察、录屏或关键帧；结构/状态/排版/适配/组件域需要真机截图或动态原生证据；每条 Intent 自己的 `evidence_requirements` 也必须满足。
+- `PASS` 必须同时满足：设计规格已定义、原生实现已完成、真机已验证，并有绑定最终候选的原生证据；`NOT_VERIFIED` / `NOT_TESTED` / `BLOCKED` / `N/A` 必须写 reason；`coverage.conclusion=pass` 时任一核心 Intent 非 PASS 即阻断。
+- **语义完整性仍由真实评审判断**：结构校验通过、文件存在、截图好看、点击 JSON 成功都不等于原生体验 PASS；未做真机、未录屏、未验证触感如实保持 `NOT_VERIFIED` / `NOT_TESTED`。
+
 ---
 
 ## 6. 验证=设计师的第二双眼
@@ -334,3 +362,6 @@ AI 生成的界面经常：看起来对但交互有 bug；静态截图好但滚�
 | 原生工具链/真机不可用 | 设计交付照常，原生实现与真机验收标 `PARTIAL` / `BLOCKED`，写明缺什么 |
 | 未测试项留在范围内 | 写 `NOT TESTED` 与缺什么条件；整体不得写 `PASS`，只能 `PARTIAL` |
 | 只凭源码/静态图宣称通过 | 按红线条 1 判缺陷；补真实渲染/真机/录屏证据，不能用推断补位 |
+| `native-contract.json` 缺失/未冻结/缺核心 Intent/无理由 N/A | 阶段 2 起缺失或阶段 4 未冻结直接阻断交接；补契约并重跑 `check-deliverables.py`，不得用七件套占位 |
+| 真机已验证但原生体验不达标 | 如实记 `device_verified=verified` + `result=FAIL` + 失败证据/原因，不改成 PASS；按 `polish-loop.md` 归因修复并绑定新候选复验 |
+| 只有静态截图、HTML 截图或点击 JSON 想证明动效/触感/交互 | 机器拒绝（`native-contract-required-evidence-missing` / `native-contract-html-not-native-evidence`）；补录屏、关键帧、运行观察或触觉观察 |
