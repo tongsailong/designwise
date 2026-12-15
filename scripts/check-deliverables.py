@@ -1747,7 +1747,7 @@ def main() -> int:
     ap.add_argument("--root", default=".", help="仓库根（解析记录里的相对路径用），默认当前目录")
     ap.add_argument("--stage", type=int, default=6, help="已完成的最高阶段（0-6），默认 6")
     ap.add_argument("--min-concepts", type=int, default=1,
-                    help="要求的最少方向数（V3 按分歧决定 1..N，通常 1–3），默认 1")
+                    help="要求的最少方向数（DesignWise 3.0 按分歧决定 1..N，通常 1–3），默认 1")
     ap.add_argument("--json", action="store_true", help="输出机器可读结果")
     ap.add_argument("--skip-artifacts", action="store_true",
                     help="跳过阶段产物存在性检查（局部迭代或只需校验已存在记录时）")

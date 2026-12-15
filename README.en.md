@@ -12,6 +12,8 @@
 
 One job, end to end: take an App UI requirement from **whole-app product understanding** to **dual engineering/design acceptance on a real device** — first build a page-state map with real provenance, then generate concept directions by scenario (a **new product concept** defaults to three independent structural hypotheses; an **existing product** uses actual structural divergence, 1..N — a visual-system rebuild with unchanged information architecture defaults to one) and measure it, let ZCode decide adopt / fuse / reject from real pixels, take the HTML high-fidelity prototype through coverage closure, native platform grammar, motion and a professional design review on real screenshots and recordings, and finally hand the design intent (structure, visuals, motion and states — not just colours) to a native app, verified with an old ↔ HTML ↔ new three-way comparison and a four-state device matrix. Along the flow, the official Copilot may join from requirement entry for requirement cognition, direction/Prompt co-creation, real-pixel visual diagnosis and iteration; ZCode records adopted/modified/rejected advice and before/after version links in `design-cognition.json` (checked by `scripts/cognition_record.py verify`), while design decisions stay with ZCode.
 
+> **Current release**: DesignWise 3.0 — the version number is authoritative only in the [`SKILL.md`](SKILL.md) frontmatter `version` field. V3 and DesignWise 3.0 denote the same product generation, and V3 is no longer a codename independent of the formal release; requirement cognition, site-evidence correction, direction co-creation, Prompt co-creation, real-pixel visual diagnosis and iteration are official DesignWise 3.0 capabilities.
+
 ```bash
 npx skills add tongsailong/designwise
 ```
@@ -138,7 +140,7 @@ npx skills add tongsailong/designwise
 Self-check after installing (this skill is more than `SKILL.md`):
 
 ```bash
-python3 scripts/check-skill.py            # structure + reference integrity (exit 0 required)
+python3 scripts/check-skill.py            # structure + references + version format (exit 0 required)
 python3 scripts/check-skill.py --strict   # additionally reports orphan files
 ```
 

@@ -12,6 +12,8 @@
 
 只做一件事：把一个 App UI 需求，从**全页面产品理解**一路做到**真机双验收**——先建页面-状态地图与真实出处，再按场景与实质分歧生成真实概念方向（新产品概念默认三个独立结构假设，已有产品 1..N）并实测差异，由 ZCode 基于真实像素决定采用 / 融合 / 拒绝，HTML 高保真原型经覆盖闭合、原生平台语法、动效与真实截图的专业设计评审，最后把设计意图（结构、视觉、动效、状态，不是只把配色）交接并落到原生 App，用旧版 / HTML / 新版三方真机对照与四态矩阵验收。全流程可由正式 Copilot 从需求入口参与需求认知、方向/Prompt 共创、真实图片视觉诊断与迭代；ZCode 记录采纳/修改/拒绝与前后版本链（`design-cognition.json`，由 `scripts/cognition_record.py verify` 校验），设计决策仍在 ZCode。
 
+> **正式版本**：DesignWise 3.0（版本号以 [`SKILL.md`](SKILL.md) frontmatter 的 `version` 为唯一权威）。V3 与 DesignWise 3.0 属于同一代产品体系，V3 不再作为独立于正式版本的工作流代号；GPT 需求认知、现场证据修正、方向共创、Prompt 共创、真实像素视觉诊断与迭代是 DesignWise 3.0 的正式能力。
+
 ```bash
 npx skills add tongsailong/designwise
 ```
@@ -138,7 +140,7 @@ npx skills add tongsailong/designwise
 装完先自检（本 skill 不只是 `SKILL.md` 一个文件）：
 
 ```bash
-python3 scripts/check-skill.py            # 结构 + 引用完整性（exit 0 才算过）
+python3 scripts/check-skill.py            # 结构 + 引用 + 版本格式（exit 0 才算过）
 python3 scripts/check-skill.py --strict   # 额外检查未被引用的孤儿文件
 ```
 

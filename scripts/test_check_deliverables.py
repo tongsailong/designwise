@@ -434,7 +434,7 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, data)
         self.assertNotIn("missing-artifact", self.codes(data))
 
-    # --- 自适应方向数（V3：1..N 个，按实质分歧决定） ---
+    # --- 自适应方向数（DesignWise 3.0：1..N 个，按实质分歧决定） ---
     def test_candidate_table_tolerates_inline_code_markers(self):
         """表格里用 `path` 包起来是自然写法，不能因此判成"没有候选图"。"""
         self.write_concept_index()
