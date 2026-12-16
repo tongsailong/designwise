@@ -69,9 +69,25 @@
 | **SG5 原生实现** | `design-handoff.md`、`native-platform.md`、`app-prototype.md`、`android-implementation.md`（Android）、`motion-design.md`、`visual-depth.md`、`experience-states.md`、`image-assets.md`、`verification.md`、`zcode-host.md`/`runtime-adapters.md`（宿主/适配需要时） |
 | **SG6 真机验收与持续迭代** | `verification.md`（真机矩阵）、`native-platform.md`、`motion-design.md`、`experience-states.md`、`critique-guide.md`、`visual-diagnosis.md`、`android-implementation.md`（Android）、`evolution.md`（经验回流）、`runtime-adapters.md`/`zcode-host.md`（宿主/工具链问题） |
 
+**5.0 竞品/产品/视觉纠偏路由**：竞品真实使用机制拆解读 `design-research.md` §2.2（与 `design-research.md` §1/§2 像素实测一起，按需加载）；痛点/爽点/痒点转译与产品独有表达读 `product-understanding.md` §3.1/§4.1；GPT 全链路视觉判断/原生偏差与主动纠偏读 `gpt-cognition-loop.md` §2/§3.8（按需、不设固定多轮）；证据目标绑定/媒体事实/工程交叉核验读 `verification.md` §5.5/§5.7 与 `design-handoff.md` §2.4。局部任务不强制全部加载。
+
+**典型任务加载范围（5.0 省成本约定，不改变阶段适用性）**：
+
+| 任务 | 入口 | 必读（在已有 Brief/技能上下文之外） | 明确不加载 |
+|---|---|---|---|
+| 单按钮/单组件/样式微调 | 场景 D / 阶段 3 | `native-composition.md` 相关节或 `typography.md`（字号/排印时）+ 受影响 `experience-states.md` | 方向/生图/竞品研究/全套交接/全套真机矩阵 |
+| 单个弹层/对话框 | 场景 D / 阶段 3 | `experience-states.md`、`native-platform.md`（输入/键盘/返回时）、`motion-design.md`（需动效时） | 三方向门（非新视觉体系）、完整 SG0、无关原型/真机 |
+| 单页重设计（不换视觉体系） | 阶段 0 该页 → 2 → 3 | `product-understanding.md`、`state-map.md` 该页、`app-prototype.md`/`native-composition.md`、`verification.md` 受影响项 | 全量地图/六候选（除非换视觉母题或用户要求探索）、其他页未受影响证据 |
+| 整机/新体系重设计 | 场景 A 全流程 | 按场景 A 各阶段按需加载 | 不预加载后续阶段全部规范 |
+| 竞品/参考学习（只研究） | SG1 场景 B/研究局部 | `design-research.md` §1–§2.2、`directions.md` 参考方法、`gpt-cognition-loop.md` §3.3/§3.8（需要判断时） | 不在范围内的生产实现/真机验收；无授权不装不登录参考 App |
+| 诊断/评审（只看问题） | 场景 C 或只评审 | `gpt-cognition-loop.md` §3.6/§3.8、`visual-diagnosis.md`、`critique-guide.md` 相关节、证据类型见 `verification.md` §5.6 | 不重新走完整 SG0–SG6；不重走已定方向；不改文件（评审只读） |
+| 原生实现/保真修复（已有 handoff/实现） | 场景 E / 阶段 5–6 | `design-handoff.md`、`android-implementation.md`（Android）、`native-platform.md`、`verification.md` §5.5/§5.7/§8 | 不重做方向/初稿/无关素材；不把 token 改动冒充结构修复 |
+
+加载集合按触发裁剪；**不得借轻量化删除三方向门（合法豁免除外）、真实证据、致命项清零或禁止伪造结论**。同一 Reference 已掌握且未变不重复读；同一证据/问题无新依据不复用 GPT 调用。
+
 **禁止在 SG0 预加载 SG1–SG6 的全部专业规范**；SG0 只需产品事实/语境/品牌、状态地图、GPT 认知、屏幕原型/可行性/体验基调与资产计划；方向阶段才加载 `directions.md`/`materials.md`/`app-paradigms.md`/`image-generation.md`；原型/评审/落地再按阶段加载。**场景 A 中不得再出现已退役的 `direction-strategy.md`、`concept-*` 管线。**
 
-**4.1 Native-first 契约路由**：SG2 建立/完善 `handoff/native-contract.json`（`designwise-native-contract/v1`）时读 `design-handoff.md` §2.4 + `app-visual-workflow.md` §3.5；SG3 双维评审读 `app-visual-workflow.md` §4.4 + `critique-guide.md`；SG4 冻结/阻断读 `design-handoff.md` + `app-visual-workflow.md` §5.6；SG5 Intent-to-Code 映射与偏差读 `app-visual-workflow.md` §6.3 + `android-implementation.md`；SG6 七维验收与 Polish Loop 读 `verification.md` §5.5/§8 + `polish-loop.md` §8。原生架构与控件选型由 ZCode 决定，不强制 Material Design 3；契约缺失/未冻结/换皮/证据缺口由 `scripts/check-deliverables.py` 的 `native-contract-*` 阻断。
+**4.1 Native-first 契约路由（5.0 延续）**：SG2 建立/完善 `handoff/native-contract.json`（`designwise-native-contract/v2`；v1 仅显式 `--legacy-v1` 历史只读）时读 `design-handoff.md` §2.4 + `app-visual-workflow.md` §3.5；SG3 双维评审读 `app-visual-workflow.md` §4.4 + `critique-guide.md`；SG4 冻结/阻断读 `design-handoff.md` + `app-visual-workflow.md` §5.6；SG5 Intent-to-Code 映射与真实源码交叉核验读 `app-visual-workflow.md` §6.3/§6.4 + `android-implementation.md` + `verification.md` §5.7；SG6 七维验收、目标绑定证据、结构化运行/关键帧/触觉与 Polish Loop 读 `verification.md` §5.5/§5.7/§8 + `polish-loop.md` §8。原生架构与控件选型由 ZCode 决定，不强制 Material Design 3；契约缺失/未冻结/换皮/证据目标错配/工程声明不符由 `scripts/check-deliverables.py` 经 `evidence_facts.py`/`impl_crosscheck.py` 的 `native-contract-*` 阻断。
 
 **4.2 P1 原生设计工艺路由**：SG1 方向与 SG2/3 构图视觉读 `native-composition.md` §0.5/§3.8/§6、`visual-depth.md` §3.4/§4.4/§8.2、`critique-guide.md`（P1-5）；关键任务前/中/后与触控/滚动/弹层/输入/恢复读 `native-platform.md` §4.5、`experience-states.md` §5.1、`design-handoff.md` §3.6；动效九项策略与触觉确认/静默/系统设置/无硬件读 `motion-design.md` §5.1/§8.1；真机同条件比较、证据边界与六类根因回读 `verification.md` §5.6、`critique-guide.md`（P1-8）、`polish-loop.md` §8、`state-map.md` §7.1；GPT 像素最小咨询契约读 `gpt-cognition-loop.md` §3.6。全部并入既有 SG0–SG6 与 references，不新增独立流程/工具/契约；默认/安静反馈/朴素列表合法，不机械审美。
 
@@ -89,7 +105,7 @@
 
 ### 场景 D · 局部 UI 修改
 
-- **加载**：`SKILL.md`（已在上下文）+ 目标页面/项目规则 + 相关 Reference（单组件状态→`app-prototype.md`/`experience-states.md`；间距/圆角→`native-composition.md`/`native-platform.md`；字号/排印→`typography.md`；动效→`motion-design.md`；素材→`image-assets.md`；修完复验→`polish-loop.md`）。
+- **加载**：`SKILL.md`（已在上下文）+ 目标页面/项目规则 + 相关 Reference（单组件状态/单弹层→`app-prototype.md`/`experience-states.md`/`native-platform.md`；间距/圆角→`native-composition.md`/`native-platform.md`；字号/排印→`typography.md`；动效/触觉→`motion-design.md`；素材→`image-assets.md`；修完复验→`polish-loop.md`/`verification.md` 受影响项；单页重设计加 `product-understanding.md` 与 `state-map.md` 该页；不按整机加载）。
 - **复用**：复用原 Brief、设计系统/token、方向批准记录、既有截图与真实产物；只读目标页面与受影响区域证据。
 - **执行边界**：不启动完整 SG0–SG6；只验受影响项与必要回归；不重采全套证据、不重出方向、不重复 GPT 咨询（除新规定触发或重要证据变化）。
 
@@ -97,7 +113,7 @@
 
 - **加载**：`native-platform.md`、`design-handoff.md`、`android-implementation.md`（Android 必读）、`verification.md`；动效/状态加 `motion-design.md`/`experience-states.md`；素材加 `image-assets.md`；工具链问题加 `zcode-host.md`/`runtime-adapters.md`。
 - **输入**：`handoff/`、`baselines/`、`asset-manifest.json`、`verification-report.md`、旧版基线与真机信息。
-- **跳过**：不加载无关艺术方向/品牌/生图规范；不重新做方向与初稿；落地不是换皮、组件等价与真机验收不能省；缺规格先补不靠猜。**4.1 起已有 handoff 需核对 `native-contract.json`（缺契约或未冻结先按 `design-handoff.md` §2.4 补齐），实现阶段写 `implementation` 映射，真机阶段写七维 `acceptance` 并绑定候选。4.2 P1 实现按关键任务前/中/后与动效/触觉策略落地，真机按同条件比较与证据能力边界评审（`verification.md` §5.6）。**
+- **跳过**：不加载无关艺术方向/品牌/生图规范；不重新做方向与初稿；落地不是换皮、组件等价与真机验收不能省；缺规格先补不靠猜。**4.1/5.0 已有 handoff 需核对 `native-contract.json`（schema v2；缺契约或未冻结先按 `design-handoff.md` §2.4 补齐，v1 仅历史只读），实现阶段写 `implementation` 含真实 `project_root`/`baseline_ref`/`code_refs[]`，真机阶段写七维 `acceptance` 与 `targets[]` 并绑定最终候选；用 `impl_crosscheck`/`evidence_facts` 核验源码变化与结构化证据（`verification.md` §5.7）。4.2 P1 实现按关键任务前/中/后与动效/触觉策略落地，真机按同条件比较与证据能力边界评审（`verification.md` §5.6）；5.0 按需做 GPT 视觉纠偏（`gpt-cognition-loop.md` §3.8）。**
 
 ### 场景 F · App Store 截图 / 派生宣传图
 

@@ -20,7 +20,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-CONTRACT_SCHEMA = "designwise-native-contract/v1"
+import evidence_facts as ef
+import impl_crosscheck as ic
+
+CONTRACT_SCHEMA = "designwise-native-contract/v2"
+LEGACY_CONTRACT_SCHEMA = "designwise-native-contract/v1"
 CONTRACT_REL = "handoff/native-contract.json"
 
 REQUIRED_DOMAINS = (
@@ -108,6 +112,248 @@ def _reason_ok(v) -> bool:
     if isinstance(v, dict):
         v = v.get("reason")
     return isinstance(v, str) and v.strip().lower() not in NON_REASON
+
+
+LOCATOR_FIELDS = ("time_range", "segment", "clip", "locator", "assertion",
+                  "time_segment", "frame_range", "keyframes", "region")
+
+
+def _has_locator_fields(obj) -> bool:
+    return isinstance(obj, dict) and any(k in obj for k in LOCATOR_FIELDS)
+
+
+def _locator_field_names(obj: dict) -> list[str]:
+    return [k for k in LOCATOR_FIELDS if k in obj]
+
+
+def _valid_region(region, width, height) -> tuple[bool, str]:
+    if isinstance(region, (list, tuple)) and len(region) == 4:
+        rx, ry, rw, rh = region
+    elif isinstance(region, dict):
+        rx = region.get("x")
+        ry = region.get("y")
+        rw = region.get("w", region.get("width"))
+        rh = region.get("h", region.get("height"))
+    else:
+        return False, "region 必须是 {x,y,w,h} 或 [x,y,w,h]"
+    vals = (rx, ry, rw, rh)
+    if any(isinstance(v, bool) or not isinstance(v, int) for v in vals):
+        return False, "region 必须包含整数坐标与尺寸"
+    x, y, rw, rh = vals
+    if x < 0 or y < 0 or rw <= 0 or rh <= 0:
+        return False, "region 坐标/尺寸必须非负且宽高大于 0"
+    if not isinstance(width, int) or not isinstance(height, int) or width <= 0 or height <= 0:
+        return False, "无法确定媒体画面尺寸，不能校验 region"
+    if x + rw > width or y + rh > height:
+        return False, f"region 越出图片尺寸 {width}x{height}"
+    return True, ""
+
+
+def _valid_frame_range(fr, frame_count: int | None) -> tuple[bool, str]:
+    if isinstance(frame_count, bool) or not isinstance(frame_count, int) or frame_count <= 0:
+        return False, "无法确定录屏实际帧数，不能校验 frame_range"
+    if isinstance(fr, int) and not isinstance(fr, bool):
+        if 0 <= fr < frame_count:
+            return True, ""
+        return False, f"frame_range 帧索引 {fr} 越出实际帧数 {frame_count}"
+    if isinstance(fr, list):
+        if not fr:
+            return False, "frame_range 列表不能为空"
+        vals = fr
+    elif isinstance(fr, dict):
+        a = fr.get("start", fr.get("from", fr.get("start_frame")))
+        b = fr.get("end", fr.get("to", fr.get("end_frame")))
+        if (isinstance(a, bool) or not isinstance(a, int)
+                or isinstance(b, bool) or not isinstance(b, int)):
+            return False, "frame_range 对象的起止帧必须是整数"
+        if a < 0 or b < a:
+            return False, "frame_range 必须满足 0 <= start <= end"
+        if b >= frame_count:
+            return False, f"frame_range 越界（{a}..{b}，实际帧数 {frame_count}）"
+        return True, ""
+    else:
+        return False, "frame_range 必须是整数、起止对象或非空整数列表"
+    for x in vals:
+        if isinstance(x, bool) or not isinstance(x, int) or x < 0:
+            return False, "frame_range 元素必须是非负整数"
+        if x >= frame_count:
+            return False, f"frame_range 元素 {x} 越出实际帧数 {frame_count}"
+    return True, ""
+
+
+def _valid_keyframes_locator(kf, frame_count: int | None) -> tuple[bool, str]:
+    if isinstance(frame_count, bool) or not isinstance(frame_count, int) or frame_count <= 0:
+        return False, "无法确定录屏实际帧数，不能校验 keyframes 定位"
+    if isinstance(kf, int) and not isinstance(kf, bool):
+        return ((True, "") if 0 <= kf < frame_count
+                else (False, f"keyframes 帧索引 {kf} 越出实际帧数 {frame_count}"))
+    if not isinstance(kf, list) or not kf:
+        return False, "keyframes 定位必须是非空整数帧索引列表"
+    for x in kf:
+        if isinstance(x, bool) or not isinstance(x, int) or x < 0 or x >= frame_count:
+            return False, f"keyframes 元素 {x!r} 无效或越出实际帧数 {frame_count}"
+    return True, ""
+
+
+def _valid_range_obj(tr, media: dict) -> tuple[bool, str]:
+    if not ef._valid_time_range(tr):
+        return False, "time_range 必须是 start_ms < end_ms 的非负数字区间"
+    start = float(tr.get("start_ms", tr.get("start")))
+    end = float(tr.get("end_ms", tr.get("end")))
+    dur = media.get("duration_ms")
+    if isinstance(dur, (int, float)) and dur > 0 and end > float(dur) + 1.0:
+        return False, f"time_range 超出录屏时长（{end:.0f}ms > {float(dur):.0f}ms）"
+    probe_fn = media.get("probe_time_range")
+    if callable(probe_fn):
+        ok, why = probe_fn(tr)
+        if not ok:
+            return False, f"time_range 定位无效：{why}"
+    return True, ""
+
+
+def _locator_obj_status(obj: Any, etype: str, media: dict) -> tuple[str, str]:
+    """返回 (status, reason)，status ∈ none/valid/invalid。"""
+    if not isinstance(obj, dict):
+        return "invalid", "定位对象必须是对象"
+    present = _locator_field_names(obj)
+    if not present:
+        return "none", ""
+    if etype == "device_screenshot":
+        bad = [k for k in present if k != "region"]
+        if bad:
+            return "invalid", f"截图不能使用 {bad} 定位（类型不匹配）"
+        ok, why = _valid_region(obj.get("region"), media.get("width"), media.get("height"))
+        return ("valid", "") if ok else ("invalid", why)
+    if etype == "screen_recording":
+        bad = [k for k in present if k not in
+               ("time_range", "segment", "clip", "frame_range", "keyframes")]
+        if bad:
+            return "invalid", f"录屏不能使用 {bad} 定位（类型不匹配）"
+        for key in present:
+            val = obj.get(key)
+            if key == "time_range":
+                ok, why = _valid_range_obj(val, media)
+                if not ok:
+                    return "invalid", why
+            elif key == "frame_range":
+                ok, why = _valid_frame_range(val, media.get("frame_count"))
+                if not ok:
+                    return "invalid", why
+            elif key == "keyframes":
+                ok, why = _valid_keyframes_locator(val, media.get("frame_count"))
+                if not ok:
+                    return "invalid", why
+            elif key in ("segment", "clip"):
+                if not isinstance(val, dict) or not val:
+                    return "invalid", f"{key} 定位必须是含 time_range/frame_range 的对象"
+                subkeys = set(val.keys())
+                allowed = {"time_range", "frame_range", "start_ms", "end_ms", "start", "end",
+                           "start_frame", "end_frame", "from", "to"}
+                unknown = subkeys - allowed
+                if unknown:
+                    return "invalid", f"{key} 含不支持的定位字段：{sorted(unknown)}"
+                had = False
+                if "time_range" in val:
+                    had = True
+                    ok, why = _valid_range_obj(val.get("time_range"), media)
+                    if not ok:
+                        return "invalid", why
+                elif any(k in val for k in ("start_ms", "end_ms", "start", "end")):
+                    had = True
+                    tr = {"start_ms": val.get("start_ms", val.get("start")),
+                          "end_ms": val.get("end_ms", val.get("end"))}
+                    ok, why = _valid_range_obj(tr, media)
+                    if not ok:
+                        return "invalid", why
+                if "frame_range" in val:
+                    had = True
+                    ok, why = _valid_frame_range(val.get("frame_range"), media.get("frame_count"))
+                    if not ok:
+                        return "invalid", why
+                elif any(k in val for k in ("start_frame", "end_frame", "from", "to")):
+                    had = True
+                    fr = {"start_frame": val.get("start_frame", val.get("from")),
+                          "end_frame": val.get("end_frame", val.get("to"))}
+                    ok, why = _valid_frame_range(fr, media.get("frame_count"))
+                    if not ok:
+                        return "invalid", why
+                if not had:
+                    return "invalid", f"{key} 缺少可解析的时间/帧定位"
+        return "valid", ""
+    return "invalid", f"{etype} 不支持定位字段 {present}"
+
+
+def _validate_evidence_locators(
+    etag: str, etype: str, ev: dict, targets: list, declared_pairs: set,
+    media: dict, err_,
+) -> bool:
+    """按媒体类型校验证据定位；返回是否具备合法复用定位（不发出缺失错误）。"""
+    if etype not in ("device_screenshot", "screen_recording"):
+        return False
+    invalid = False
+    ev_status = "none"
+    if _has_locator_fields(ev):
+        ev_status, why = _locator_obj_status(ev, etype, media)
+        if ev_status == "invalid":
+            err_("native-contract-evidence-locator-invalid",
+                 f"{etag} 定位字段无效或与 {etype} 类型不匹配：{why}")
+            invalid = True
+    target_statuses: list[tuple[str, str, list[str]]] = []
+    for ti, t in enumerate(targets if isinstance(targets, list) else []):
+        if not isinstance(t, dict):
+            continue
+        st, why = _locator_obj_status(t, etype, media)
+        if st == "invalid":
+            err_("native-contract-evidence-locator-invalid",
+                 f"{etag}.targets[{ti}] 定位无效或与 {etype} 类型不匹配：{why}")
+            invalid = True
+        fields = {k: t.get(k) for k in _locator_field_names(t)} if st != "none" else {}
+        target_statuses.append((st, why, [json.dumps(fields, ensure_ascii=False,
+                                                    sort_keys=True, separators=(",", ":"))]))
+    multi = len(declared_pairs) > 1
+    if multi:
+        if len(target_statuses) < len(declared_pairs):
+            err_("native-contract-evidence-reuse-unlocated",
+                 f"{etag} 单条证据声明多个目标，但目标缺少有效的逐目标定位；"
+                 "不能用同一条未定位证据无条件支持多个义务")
+            return False
+        missing = [ti for ti, (st, _w, _sig) in enumerate(target_statuses) if st != "valid"]
+        if missing:
+            err_("native-contract-evidence-reuse-unlocated",
+                 f"{etag} 单条证据声明多个目标，但 targets{missing} 缺少目标对应的 "
+                 "region（截图）或 time_range/frame_range/keyframes（录屏）定位；"
+                 "不能用同一条未定位证据无条件支持多个义务")
+            return False
+        sigs: list[str] = []
+        for ti, t in enumerate(targets if isinstance(targets, list) else []):
+            if not isinstance(t, dict):
+                continue
+            fields = {k: t.get(k) for k in _locator_field_names(t) if k in t}
+            if fields:
+                sigs.append(json.dumps(fields, ensure_ascii=False, sort_keys=True,
+                                     separators=(",", ":")))
+        if len(sigs) != len(set(sigs)):
+            err_("native-contract-evidence-reuse-unlocated",
+                 f"{etag} 多个目标共用同一媒体定位，未区分各自证据范围/区域/帧")
+            return False
+        return not invalid
+    if invalid:
+        return False
+    if ev_status == "valid":
+        return True
+    return any(st == "valid" for st, _w, _s in target_statuses)
+
+
+def _effective_haptic_policies(shared: dict, intent: dict) -> list[dict]:
+    ov = intent.get("overrides") if isinstance(intent, dict) else None
+    if isinstance(ov, dict) and isinstance(ov.get("haptic_spec"), dict):
+        pol = ov["haptic_spec"].get("policies")
+        if isinstance(pol, list):
+            return [p for p in pol if isinstance(p, dict)]
+    hs = shared.get("haptic_spec") if isinstance(shared, dict) else None
+    if isinstance(hs, dict) and isinstance(hs.get("policies"), list):
+        return [p for p in hs["policies"] if isinstance(p, dict)]
+    return []
 
 
 def _is_na_obj(v) -> bool:
@@ -202,12 +448,6 @@ def _intent_effective_domains(intent: dict, shared_rules: dict) -> dict[str, str
     return out
 
 
-def _evidence_name(raw: str) -> str:
-    if raw in ("not_applicable", "n/a", "N/A"):
-        return "not_applicable"
-    return raw
-
-
 def _validate_motion_policies(val, err_, prefix: str) -> None:
     """4.2 P1-7：仅当显式提供 motion_spec.policies[] 时校验字段/冲突。"""
     if not isinstance(val, dict) or "policies" not in val:
@@ -298,9 +538,20 @@ def _validate_haptic_policies(val, err_, prefix: str) -> None:
                  f"{tag}({pid or '?'}) 缺少 verification（触觉观察/验证方式）")
 
 
-def check_native_contract(root: Path, task: Path, stage: int, rep) -> None:
+def check_native_contract(
+    root: Path,
+    task: Path,
+    stage: int,
+    rep,
+    *,
+    legacy_v1: bool = False,
+    impl_root: str | None = None,
+    impl_base_ref: str | None = None,
+) -> None:
     """校验 Native Design Contract 并把结构问题写入 rep（error）或 warning。
 
+    v2（5.0）是当前验收契约；v1 仅按 `legacy_v1=True` 历史只读策略解释，
+    默认直接拒绝，避免旧弱证据被静默升级成新验收事实。
     rep 只需提供 error/warn/mark 方法（check-deliverables.Report 兼容）。
     """
     if stage < 2:
@@ -324,9 +575,25 @@ def check_native_contract(root: Path, task: Path, stage: int, rep) -> None:
 
     where = str(path)
     schema = data.get("schema")
-    if schema != CONTRACT_SCHEMA:
+    legacy = False
+    if schema == LEGACY_CONTRACT_SCHEMA:
+        if not legacy_v1:
+            rep.error(
+                "native-contract-legacy-v1", where,
+                f"schema 为历史 {LEGACY_CONTRACT_SCHEMA}；5.0 当前验收只接受 {CONTRACT_SCHEMA}"
+                "（目标绑定/结构化动态证据/工程交叉核验）。历史记录只读请显式使用 legacy-v1 策略，"
+                "不得把旧弱证据自动升级为新验收结果",
+            )
+            return
+        legacy = True
+        rep.warn(
+            "native-contract-legacy-read-only", where,
+            f"按历史只读策略解释 {LEGACY_CONTRACT_SCHEMA}；不得据此声明 5.0 新验收 PASS",
+        )
+    elif schema != CONTRACT_SCHEMA:
         rep.error("native-contract-schema", where,
                   f"schema 必须是 {CONTRACT_SCHEMA}，当前为 {schema!r}")
+        return
 
     def err_(code: str, msg: str) -> None:
         rep.error(code, where, msg)
@@ -496,6 +763,74 @@ def check_native_contract(root: Path, task: Path, stage: int, rep) -> None:
                     elif bad:
                         err_("native-contract-field-missing",
                              f"{it_tag} evidence_requirements[{j}] 含未知证据类型：{', '.join(bad)}")
+                scopes_set = {str(x).strip() for x in (intent.get("scope") or [])
+                              if isinstance(x, str) and x.strip()}
+                obs_set = {str(x).strip() for x in (intent.get("observable_pass") or [])
+                           if isinstance(x, str) and x.strip()}
+                req_targets = req.get("targets")
+                if req_targets is not None:
+                    if not isinstance(req_targets, list) or not req_targets:
+                        err_("native-contract-required-evidence-target-invalid",
+                             f"{it_tag} evidence_requirements[{j}].targets 必须是非空目标对数组")
+                    else:
+                        for rt in req_targets:
+                            if not isinstance(rt, dict):
+                                err_("native-contract-required-evidence-target-invalid",
+                                     f"{it_tag} evidence_requirements[{j}].targets 元素必须是对象")
+                                continue
+                            rsc = _s(rt.get("scope"))
+                            rob = _s(rt.get("observable"))
+                            if rsc not in scopes_set or rob not in obs_set:
+                                err_("native-contract-required-evidence-target-invalid",
+                                     f"{it_tag} evidence_requirements[{j}] 目标对 {rsc}::{rob} "
+                                     "不属于该 Intent 的 scope/observable_pass")
+                if req.get("scope") is not None and _s(req.get("scope")) not in scopes_set:
+                    err_("native-contract-required-evidence-target-invalid",
+                         f"{it_tag} evidence_requirements[{j}].scope 不属于该 Intent")
+                if req.get("observable") is not None and _s(req.get("observable")) not in obs_set:
+                    err_("native-contract-required-evidence-target-invalid",
+                         f"{it_tag} evidence_requirements[{j}].observable 不属于该 Intent")
+                if "operation_targets" in req:
+                    ops = req.get("operation_targets")
+                    if not _list_of_texts(ops):
+                        err_("native-contract-intent-field",
+                             f"{it_tag} evidence_requirements[{j}].operation_targets 必须是非空字符串数组")
+                if "expected_state" in req:
+                    es = req.get("expected_state")
+                    if not isinstance(es, dict) or not es or not all(_has_value(v) for v in es.values()):
+                        err_("native-contract-intent-field",
+                             f"{it_tag} evidence_requirements[{j}].expected_state 必须是非空状态对象")
+                if "state_change" in req and req.get("state_change") not in ef.STATE_CHANGE_MODES:
+                    err_("native-contract-intent-field",
+                         f"{it_tag} evidence_requirements[{j}].state_change 必须是 "
+                         + "/".join(ef.STATE_CHANGE_MODES))
+        # 可选显式目标对：允许只部分 scope/observable 组合适用的合法 Intent。
+        if "target_pairs" in intent:
+            raw_pairs = intent.get("target_pairs")
+            scopes_set = {str(x).strip() for x in (intent.get("scope") or [])
+                          if isinstance(x, str) and x.strip()}
+            obs_set = {str(x).strip() for x in (intent.get("observable_pass") or [])
+                       if isinstance(x, str) and x.strip()}
+            if not isinstance(raw_pairs, list) or not raw_pairs:
+                err_("native-contract-target-pairs-invalid",
+                     f"{it_tag} target_pairs 必须是非空 [{scope, observable}] 数组")
+            else:
+                seen_tp: set[tuple[str, str]] = set()
+                for tp_idx, tp in enumerate(raw_pairs):
+                    if not isinstance(tp, dict):
+                        err_("native-contract-target-pairs-invalid",
+                             f"{it_tag} target_pairs[{tp_idx}] 必须是对象")
+                        continue
+                    tsc, tob = _s(tp.get("scope")), _s(tp.get("observable"))
+                    if tsc not in scopes_set or tob not in obs_set:
+                        err_("native-contract-target-pairs-invalid",
+                             f"{it_tag} target_pairs[{tp_idx}]={tsc}::{tob} "
+                             "不在该 Intent 的 scope/observable_pass 中")
+                    elif (tsc, tob) in seen_tp:
+                        err_("native-contract-target-pairs-invalid",
+                             f"{it_tag} target_pairs[{tp_idx}] 重复：{tsc}::{tob}")
+                    else:
+                        seen_tp.add((tsc, tob))
         refs = intent.get("rule_refs")
         if refs is not None:
             if not isinstance(refs, list):
@@ -815,6 +1150,12 @@ def check_native_contract(root: Path, task: Path, stage: int, rep) -> None:
                      f"核心 Intent {cid} 要求行为变化，但 changed_scopes={sorted(changed_union)} "
                      "不含 interaction/motion/haptic/platform_adaptation/component；"
                      "不能把静态外观改动记为交互行为完成")
+        if not legacy:
+            # 5.0 P0-4：声明不是证据——对照真实工程现场与任务基线做只读源码交叉核验。
+            ic.crosscheck_implementation(
+                task, data, mappings, intent_map, core_ids, stage, rep,
+                impl_root=impl_root, impl_base_ref=impl_base_ref,
+            )
 
     # ---- SG6 验收 ----
     if stage >= 6:
@@ -834,6 +1175,8 @@ def check_native_contract(root: Path, task: Path, stage: int, rep) -> None:
         records_by_intent: dict[str, list[dict]] = {}
         seen_rec = set()
         dimension_seen = set()
+        path_uses: list[dict] = []
+
         for i, rec in enumerate(records):
             rtag = f"acceptance.records[{i}]"
             if not isinstance(rec, dict):
@@ -888,13 +1231,39 @@ def check_native_contract(root: Path, task: Path, stage: int, rep) -> None:
             if not isinstance(evs, list):
                 err_("native-contract-evidence-invalid", f"{rtag}({iid}) evidence 必须是数组")
                 evs = []
+            intent_obj = intent_map.get(iid, {})
+            allowed_scopes = {str(x).strip() for x in (intent_obj.get("scope") or [])}
+            allowed_obs = {str(x).strip() for x in (intent_obj.get("observable_pass") or [])}
             ev_types: set[str] = set()
+            obligations: list[tuple[str, str]] = []
+            raw_target_pairs = intent_obj.get("target_pairs")
+            if isinstance(raw_target_pairs, list) and raw_target_pairs:
+                for tp in raw_target_pairs:
+                    if not isinstance(tp, dict):
+                        continue
+                    sc_s, ob_s = str(tp.get("scope") or "").strip(), str(tp.get("observable") or "").strip()
+                    if (sc_s in allowed_scopes and ob_s in allowed_obs
+                            and (sc_s, ob_s) not in obligations):
+                        obligations.append((sc_s, ob_s))
+            else:
+                for sc in (intent_obj.get("scope") or []):
+                    for ob in (intent_obj.get("observable_pass") or []):
+                        sc_s, ob_s = str(sc).strip(), str(ob).strip()
+                        if sc_s and ob_s and (sc_s, ob_s) not in obligations:
+                            obligations.append((sc_s, ob_s))
+            covered_pairs: set[tuple[str, str]] = set()
+            types_by_pair: dict[tuple[str, str], set[str]] = {
+                pair: set() for pair in obligations
+            }
+            SINGLE_PAIR_TYPES = {"runtime_observation", "motion_keyframes", "haptic_observation"}
             for j, ev in enumerate(evs):
                 etag = f"{rtag}({iid}).evidence[{j}]"
                 if not isinstance(ev, dict):
                     err_("native-contract-evidence-invalid", f"{etag} 必须是对象")
                     continue
+                errors_before = len(rep.errors)
                 etype = ev.get("type")
+                etype_ok = False
                 if etype in REJECTED_EVIDENCE_TYPES:
                     err_("native-contract-html-not-native-evidence",
                          f"{etag} type={etype!r} 不能作为原生验收证据；"
@@ -904,7 +1273,7 @@ def check_native_contract(root: Path, task: Path, stage: int, rep) -> None:
                          f"{etag} type={etype!r}，只能是 "
                          f"{'/'.join(ACCEPTANCE_EVIDENCE_TYPES)}")
                 else:
-                    ev_types.add(etype)
+                    etype_ok = True
                 if not _text_ok(ev.get("state")):
                     err_("native-contract-evidence-invalid",
                          f"{etag} 缺少 state（状态/场景/字体档）")
@@ -919,23 +1288,201 @@ def check_native_contract(root: Path, task: Path, stage: int, rep) -> None:
                     err_("native-contract-evidence-candidate-mismatch",
                          f"{etag} candidate={ecand!r} 与 coverage.build.id="
                          f"{coverage_build_id!r} 不一致；旧候选证据不能支持当前候选")
+                targets = ev.get("targets")
+                target_sig: list[str] = []
+                declared_pairs: set[tuple[str, str]] = set()
+                if not legacy:
+                    if not isinstance(targets, list) or not targets:
+                        err_("native-contract-evidence-target-missing",
+                             f"{etag} 必须提供非空 targets（scope + observable），把证据绑定到冻结 Intent 的验收目标；"
+                             "只有类型匹配或文件名不能证明对应关系")
+                        targets = []
+                    else:
+                        for ti, t in enumerate(targets):
+                            if not isinstance(t, dict):
+                                err_("native-contract-evidence-target-mismatch",
+                                     f"{etag}.targets[{ti}] 必须是 {scope, observable} 对象")
+                                continue
+                            sc = _s(t.get("scope"))
+                            ob = _s(t.get("observable"))
+                            if not sc or not ob:
+                                err_("native-contract-evidence-target-mismatch",
+                                     f"{etag}.targets[{ti}] 必须同时写 scope 与 observable")
+                                continue
+                            target_sig.append(f"{sc}::{ob}")
+                            if sc not in allowed_scopes:
+                                err_("native-contract-evidence-target-mismatch",
+                                     f"{etag}.targets[{ti}] scope={sc!r} 不属于 Intent {iid} 的 scope "
+                                     f"{sorted(allowed_scopes)}；不能用其他页面的证据证明本 Intent")
+                            if ob not in allowed_obs:
+                                err_("native-contract-evidence-target-mismatch",
+                                     f"{etag}.targets[{ti}] observable 不在 Intent {iid} 的冻结 "
+                                     f"observable_pass 中：{ob!r}")
+                            if sc in allowed_scopes and ob in allowed_obs:
+                                if obligations and (sc, ob) not in obligations:
+                                    err_("native-contract-evidence-target-mismatch",
+                                         f"{etag}.targets[{ti}] 目标对 {sc}::{ob} 不在该 Intent "
+                                         "冻结的目标对集合中；部分组合适用的 Intent 不能认领未声明组合")
+                                else:
+                                    declared_pairs.add((sc, ob))
                 target = _resolve_evidence(task, ev.get("path"))
+                res_pair: tuple[str, str] | None = None
+                structured_passed: bool | None = None
+                locator_valid = False
+                target_usable = False
                 if target is None or not target.is_file() or target.stat().st_size == 0:
                     err_("native-contract-evidence-missing",
                          f"{etag} path 不存在、为空或越出任务目录：{ev.get('path')!r}")
-                elif etype == "runtime_observation":
-                    try:
-                        rd = json.loads(target.read_text(encoding="utf-8"))
-                    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-                        err_("native-contract-runtime-evidence-invalid",
-                             f"{etag} runtime_observation 必须是可解析的真实运行记录 JSON")
+                else:
+                    target_usable = True
+                    if etype == "device_screenshot" and not legacy:
+                        prob = ef.probe_image(target)
+                        if not prob.get("valid"):
+                            err_("native-contract-evidence-media-invalid",
+                                 f"{etag} 不是有效图片文件：{'; '.join(prob.get('problems', []))}")
+                        else:
+                            media = {"width": prob.get("width"), "height": prob.get("height")}
+                            locator_valid = _validate_evidence_locators(
+                                etag, etype, ev, targets if isinstance(targets, list) else [],
+                                declared_pairs, media, err_)
+                    elif etype == "screen_recording" and not legacy:
+                        if not _text_ok(ev.get("trigger")):
+                            err_("native-contract-evidence-invalid",
+                                 f"{etag} screen_recording 缺少 trigger（操作/触发动作）")
+                        tr = ev.get("time_range")
+                        if tr is not None and not ef._valid_time_range(tr):
+                            err_("native-contract-evidence-invalid",
+                                 f"{etag} time_range 必须是 {{start_ms < end_ms}} 的数字区间")
+                            tr = None
+                        prob = ef.probe_recording(target, time_range=tr)
+                        if not prob.get("valid"):
+                            err_("native-contract-evidence-media-invalid",
+                                 f"{etag} 不是有效可解码录屏：{'; '.join(prob.get('problems', []))}")
+                        else:
+                            if prob.get("visual_change") is not True:
+                                err_("native-contract-evidence-media-invalid",
+                                     f"{etag} 录屏解码后画面没有可观察变化（静态重复帧），"
+                                     "不能证明动态/交互/动效义务")
+                            def _probe_tr(t_tr, _target=target):
+                                r = ef.probe_recording(_target, time_range=t_tr)
+                                return bool(r.get("valid")), "; ".join(r.get("problems", []))
+                            media = {
+                                "width": prob.get("width"),
+                                "height": prob.get("height"),
+                                "duration_ms": prob.get("duration_ms"),
+                                "frame_count": prob.get("frame_count"),
+                                "probe_time_range": _probe_tr,
+                            }
+                            locator_valid = _validate_evidence_locators(
+                                etag, etype, ev, targets if isinstance(targets, list) else [],
+                                declared_pairs, media, err_)
+                    elif not legacy and etype not in ("device_screenshot", "screen_recording"):
+                        if _has_locator_fields(ev):
+                            err_("native-contract-evidence-locator-invalid",
+                                 f"{etag} {etype} 不支持媒体定位字段 "
+                                 f"{_locator_field_names(ev)}")
+                        if any(isinstance(t, dict) and _has_locator_fields(t)
+                               for t in (targets if isinstance(targets, list) else [])):
+                            err_("native-contract-evidence-locator-invalid",
+                                 f"{etag} {etype} 的目标不支持媒体定位字段")
+                    if not legacy:
+                        path_uses.append({
+                            "path": str(target.resolve()), "etag": etag,
+                            "intent_id": iid,
+                            "sig": tuple(sorted(set(target_sig))),
+                            "locator": locator_valid,
+                            "kind": etype,
+                        })
+                    if etype == "motion_keyframes" and not legacy:
+                        res = ef.validate_motion_keyframes(
+                            target, candidate=ecand, device=_s(ev.get("device")),
+                            targets=targets if isinstance(targets, list) else [],
+                            base_dir=task, require_pass=False,
+                        )
+                        for why in res["problems"]:
+                            err_("native-contract-motion-evidence-invalid", f"{etag}: {why}")
+                        if res.get("target_pair"):
+                            tp = res["target_pair"]
+                            res_pair = (_s(tp.get("scope")), _s(tp.get("observable")))
+                            structured_passed = bool(res.get("passed"))
+                    elif etype == "runtime_observation":
+                        if legacy:
+                            try:
+                                rd = json.loads(target.read_text(encoding="utf-8"))
+                            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                                err_("native-contract-runtime-evidence-invalid",
+                                     f"{etag} runtime_observation 必须是可解析的真实运行记录 JSON")
+                            else:
+                                facts = ef.validate_runtime_record_facts(rd)
+                                for why in facts["problems"]:
+                                    err_("native-contract-runtime-evidence-invalid",
+                                         f"{etag}: {why}")
+                                if facts["ok"] and result == "PASS" and not facts["passed"]:
+                                    err_("native-contract-runtime-evidence-invalid",
+                                         f"{etag} runtime_observation 不是成功运行记录，不能支撑 PASS")
+                        else:
+                            res = ef.validate_runtime_observation(
+                                target, candidate=ecand, device=_s(ev.get("device")),
+                                targets=targets if isinstance(targets, list) else [],
+                                task_dir=task, require_pass=False,
+                                requirements=(intent_obj.get("evidence_requirements")
+                                              if isinstance(intent_obj.get("evidence_requirements"), list)
+                                              else None),
+                            )
+                            for why in res["problems"]:
+                                err_("native-contract-runtime-evidence-invalid", f"{etag}: {why}")
+                            if res.get("target_pair"):
+                                tp = res["target_pair"]
+                                res_pair = (_s(tp.get("scope")), _s(tp.get("observable")))
+                                structured_passed = bool(res.get("passed"))
+                    elif etype == "haptic_observation" and not legacy:
+                        res = ef.validate_haptic_observation(
+                            target, candidate=ecand, device=_s(ev.get("device")),
+                            targets=targets if isinstance(targets, list) else [],
+                            require_pass=False,
+                            policies=_effective_haptic_policies(shared, intent_obj),
+                        )
+                        for why in res["problems"]:
+                            err_("native-contract-haptic-evidence-invalid", f"{etag}: {why}")
+                        if res.get("target_pair"):
+                            tp = res["target_pair"]
+                            res_pair = (_s(tp.get("scope")), _s(tp.get("observable")))
+                            structured_passed = bool(res.get("passed"))
+                if (not legacy and result == "PASS" and res_pair is not None
+                        and structured_passed is False):
+                    err_("native-contract-evidence-outcome-conflict",
+                         f"{etag} 结构有效但实际观察/动效/触觉结果为失败 "
+                         f"{res_pair[0]}::{res_pair[1]}；同记录内其他成功证据或可编辑布尔不能覆盖失败，"
+                         "也不能支撑 PASS")
+                ev_ok = len(rep.errors) == errors_before
+                proven_pairs: set[tuple[str, str]] = set()
+                if legacy:
+                    if etype_ok:
+                        ev_types.add(str(etype))
+                elif ev_ok and etype_ok and declared_pairs:
+                    if etype in SINGLE_PAIR_TYPES:
+                        if res_pair and res_pair in declared_pairs:
+                            extras = declared_pairs - {res_pair}
+                            if extras:
+                                err_("native-contract-evidence-target-mismatch",
+                                     f"{etag} 声明了多个 targets，但结构化证据只证明 "
+                                     f"{res_pair[0]}::{res_pair[1]}；额外目标不能用同一条记录认领")
+                                ev_ok = False
+                            elif structured_passed is True:
+                                proven_pairs = {res_pair}
                     else:
-                        overall = rd.get("allPass") if isinstance(rd, dict) else None
-                        if overall is None and isinstance(rd, dict):
-                            overall = rd.get("pass")
-                        if overall is not True and not (isinstance(rd, dict) and rd.get("ok") is True):
-                            err_("native-contract-runtime-evidence-invalid",
-                                 f"{etag} runtime_observation 没有 allPass/pass/ok=true")
+                        proven_pairs = set(declared_pairs)
+                    if ev_ok and proven_pairs:
+                        for pair in proven_pairs:
+                            covered_pairs.add(pair)
+                            types_by_pair.setdefault(pair, set()).add(str(etype))
+                        ev_types.add(str(etype))
+            if not legacy and result == "PASS":
+                missing_pairs = [pair for pair in obligations if pair not in covered_pairs]
+                if missing_pairs:
+                    err_("native-contract-observable-uncovered",
+                         f"{rtag}({iid}) PASS 但冻结目标对 (scope::observable) 未被实际证明的证据覆盖："
+                         + "、".join(f"{sc}::{ob}" for sc, ob in missing_pairs))
             # 结果与状态轴一致性
             if result == "PASS":
                 if rec.get("design_spec_defined") != "defined":
@@ -999,6 +1546,28 @@ def check_native_contract(root: Path, task: Path, stage: int, rep) -> None:
                          "的 PASS 需要至少一种动态原生证据（screen_recording / "
                          "motion_keyframes / runtime_observation / haptic_observation）；"
                          "静态截图只能证明单帧视觉，不能证明交互行为")
+                if not legacy and intent.get("required_change") in (
+                        "behavior", "structure_and_behavior"):
+                    missing_dyn_pairs = [
+                        pair for pair in obligations
+                        if not (types_by_pair.get(pair, set()) & DYNAMIC_NATIVE_EVIDENCE_TYPES)
+                    ]
+                    if missing_dyn_pairs:
+                        err_("native-contract-required-evidence-missing",
+                             f"{rtag}({iid}) 行为类 PASS 的这些冻结目标缺少绑定到自身的"
+                             "动态原生证据：" + "、".join(
+                                 f"{sc}::{ob}" for sc, ob in missing_dyn_pairs) +
+                             "；其他目标的动态证据不能替该目标证明行为")
+                if not legacy and (
+                    intent.get("required_change") in ("behavior", "structure_and_behavior")
+                    or (set(dims) & {"Interaction Craft", "Native Feel"})
+                ) and not any(
+                    "runtime_observation" in types_by_pair.get(pair, set())
+                    for pair in obligations
+                ):
+                    err_("native-contract-required-evidence-missing",
+                         f"{rtag}({iid}) 声明行为/交互/原生手感 PASS，但缺少绑定到冻结目标对的"
+                         "结构化 runtime_observation 断言证据；其他目标或可编辑布尔不能代替")
                 # Intent 声明的证据要求
                 reqs = intent.get("evidence_requirements")
                 if isinstance(reqs, list):
@@ -1013,6 +1582,44 @@ def check_native_contract(root: Path, task: Path, stage: int, rep) -> None:
                             err_("native-contract-required-evidence-missing",
                                  f"{rtag}({iid}) 缺少证据类型 {', '.join(missing)} "
                                  f"（声明：{req.get('claim')!r}）")
+                        if not legacy:
+                            req_pair_list: list[tuple[str, str]] = []
+                            rtargets = req.get("targets")
+                            if isinstance(rtargets, list) and rtargets:
+                                for rt in rtargets:
+                                    if not isinstance(rt, dict):
+                                        continue
+                                    pair = (_s(rt.get("scope")), _s(rt.get("observable")))
+                                    if pair in obligations and pair not in req_pair_list:
+                                        req_pair_list.append(pair)
+                                if not req_pair_list:
+                                    err_("native-contract-required-evidence-target-invalid",
+                                         f"{rtag}({iid}) 证据要求 targets 未绑定到该 Intent 的冻结目标对 "
+                                         f"（声明：{req.get('claim')!r}）")
+                            elif req.get("scope") is not None or req.get("observable") is not None:
+                                rsc = _s(req.get("scope"))
+                                rob = _s(req.get("observable"))
+                                req_pair_list = [
+                                    pair for pair in obligations
+                                    if (not rsc or pair[0] == rsc)
+                                    and (not rob or pair[1] == rob)
+                                ]
+                                if not req_pair_list:
+                                    err_("native-contract-required-evidence-target-invalid",
+                                         f"{rtag}({iid}) 证据要求 scope/observable 未匹配冻结目标对 "
+                                         f"（声明：{req.get('claim')!r}）")
+                            else:
+                                req_pair_list = list(obligations)
+                            for pair in req_pair_list:
+                                pair_missing = [
+                                    t for t in need
+                                    if t not in types_by_pair.get(pair, set())
+                                ]
+                                if pair_missing:
+                                    err_("native-contract-required-evidence-missing",
+                                         f"{rtag}({iid}) 证据要求（声明：{req.get('claim')!r}）"
+                                         f"缺少绑定到目标对 {pair[0]}::{pair[1]} 的证据类型 "
+                                         f"{', '.join(pair_missing)}；其他目标或交换类型不能替代")
                 # 七维隐含的证据能力要求（截图不能证明动态/触感/系统行为）
                 dim_set = set(dims)
                 if "Motion Craft" in dim_set and not (
@@ -1063,6 +1670,20 @@ def check_native_contract(root: Path, task: Path, stage: int, rep) -> None:
                         err_("native-contract-required-evidence-missing",
                              f"{rtag}({iid}) 覆盖 {d} 并声明 PASS，"
                              "但缺 device_screenshot/screen_recording/motion_keyframes")
+
+        if not legacy:
+            by_path: dict[str, list[dict]] = {}
+            for use in path_uses:
+                by_path.setdefault(use["path"], []).append(use)
+            for _path, uses in by_path.items():
+                sigs = {(u["intent_id"], u["sig"]) for u in uses}
+                if len(sigs) > 1:
+                    for u in uses:
+                        if not u["locator"]:
+                            err_("native-contract-evidence-reuse-unlocated",
+                                 f"{u['etag']} 同一证据文件被多个 Intent/目标复用，但未写 "
+                                 "time_range/segment/keyframes/assertion/locator 指明各自证据范围；"
+                                 "合法复用必须能定位操作、时间段或关键帧")
 
         # 每条 Intent 必须有验收记录（未测也要写 NOT_TESTED）
         for iid in intent_ids:

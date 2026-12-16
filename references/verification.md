@@ -254,12 +254,21 @@ DesignWise 4.1 在覆盖验证矩阵之外，按 **`handoff/native-contract.json
 - `device_verified`：是否在真机/真实运行环境验证（`verified` / `not_verified` / `not_tested` / `not_applicable`）；
 - `result`：`PASS` / `FAIL` / `NOT_VERIFIED` / `NOT_TESTED` / `BLOCKED` / `N/A`。**允许 `device_verified=verified` 且 `result=FAIL`**（真机已看但质量不达标，保留失败证据与原因）；`FAIL` 必须来自真机已验证，未测不能记 `FAIL`，应记 `NOT_TESTED` / `NOT_VERIFIED` 并写缺口。
 
-**证据绑定与类型限制（`check-deliverables.py` 机器校验）**：
+**证据绑定与类型限制（5.0 契约 v2，`check-deliverables.py` 机器校验）**：
+- 契约 schema 为 `designwise-native-contract/v2`；`designwise-native-contract/v1` 只在显式 `legacy_v1=True`/CLI `--legacy-v1` 下做历史只读解释，不作为新验收依据，也不得把弱旧证据自动升级为 v2 事实。
 - 只接受原生证据：`device_screenshot`、`screen_recording`、`motion_keyframes`、`runtime_observation`、`haptic_observation`；`html_render` / `html_screenshot` / `static_analysis` 一律拒绝。
-- 每条证据需有任务目录内真实存在且非空的 `path`、`state`（状态/场景/字体档）、`device`（设备/系统）、`candidate`（必须等于 `coverage.json build.id`）；`runtime_observation` 必须是可解析 JSON 且含 `allPass:true` / `pass:true` / `ok:true`。
-- **静态截图不能替代动态交互和触觉验证**：Motion Craft / `motion_spec` 需要录屏或关键帧；`haptic_spec` 需要 `haptic_observation`；Interaction / Native Feel / 交互导航域需要运行观察、录屏或关键帧；结构/状态/排版/适配/组件域需要真机截图或动态原生证据；每条 Intent 自己的 `evidence_requirements` 也必须满足。
-- `PASS` 必须同时满足：设计规格已定义、原生实现已完成、真机已验证，并有绑定最终候选的原生证据；`NOT_VERIFIED` / `NOT_TESTED` / `BLOCKED` / `N/A` 必须写 reason；`coverage.conclusion=pass` 时任一核心 Intent 非 PASS 即阻断。
-- **语义完整性仍由真实评审判断**：结构校验通过、文件存在、截图好看、点击 JSON 成功都不等于原生体验 PASS；未做真机、未录屏、未验证触感如实保持 `NOT_VERIFIED` / `NOT_TESTED`。
+- 每条证据必须绑定 `targets[]`（`{scope, observable}`），其中 `observable` 必须命中该 Intent 冻结的 `observable_pass`；PASS 的 Intent 必须按冻结目标对 `scope::observable` 全覆盖。`scope` 必须属于该 Intent 的 `scope`，否则拒绝（`native-contract-evidence-target-missing` / `-target-mismatch` / `-observable-uncovered`），不能用首页材料证明统计页义务，同一 observable 文本在不同 scope 下也不能互代。结构化单目标证据（`runtime_observation`/`motion_keyframes`/`haptic_observation`）只证明其记录内 `target_scope::observable`，声明多个目标会被拒绝；其余证据声明多个目标时须逐目标给出可解析定位。
+- 每条证据还需有任务目录内真实存在且非空的 `path`、`state`（状态/场景/字体档）、`device`（设备/系统）、`candidate`（必须等于 `coverage.json build.id`）。媒体先做内容头/容器预检，再经受信解码（Pillow/ffmpeg/ffprobe）实际读取：截图须可解码为像素，录屏须有视频轨、有效尺寸、可解码帧及所引用时间范围；缺解码能力返回 `capability_missing` 并保持未验证，不退回头部或文件哈希判通过。
+- **动态与触觉证据必须是目标绑定的真实观察**：
+  - `runtime_observation` 使用 `designwise-runtime-observation/v1` JSON：`candidate`、`device`、`scenario`（含 `target_scope` 独立 token）、`target_scope`、`observable`、`operation`（对象，含 `type` 与具体 `target`/`selector`）、`expected`、`observed`、`before`/`after`（默认要求实际变化，显式 `expect_state_change:false` 才可表达不变）、`assertions[]`（每项 `target` 属目标 scope、`expected`/`observed`/`passed`）；不能只有 `allPass/pass/ok=true`。布尔/数字或相同文本及带 `comparator` 的断言会机械比较，`passed` 与比较结果冲突即拒绝；自由文本主观断言保留人工/GPT。存在任一失败断言却写成功、整体失败与局部成功矛盾或同目标存在成功+失败证据冲突，均拒绝（`native-contract-evidence-outcome-conflict`）；真实未变化 + 明确 FAIL 可作结构有效 FAIL 保存但不能通过。
+  - `screen_recording` 必须写 `trigger`；作为过程证据时写 `time_range`（`start_ms < end_ms`），其区间与逐目标 `targets[].time_range` 必须落在实际时长内且端点可解码。
+  - `motion_keyframes` 使用 `designwise-motion-keyframes/v1`：`candidate`/`device`/`trigger`/`target_scope`/`observable`/`before_state`/`after_state`（必须不同）/`motion_observed:true`/可选 `motion_type`（transition/transient/rebound/pulse，默认 transition）/`frames[]`（至少 2 帧、有效图片且可信解码、sha256 匹配、`at_ms` 非递减、比较解码像素而非文件哈希）。默认 transition 要求 `before_state != after_state` 且首尾像素不同（同状态过渡须明确声明 transient/rebound/pulse）；transient/rebound/pulse 允许首尾相同但中间帧须有可观察变化；相同像素不同编码拒绝，越界 region、缺解码能力或缺失 `motion_observed` 都不得通过。`motion_observed:false` 是结构有效的“未观察到动效”事实：可作为 FAIL 证据保存，但 `passed=false`，不能支撑 PASS，PASS 记录中出现会触发结果冲突。
+  - `haptic_observation` 使用 `designwise-haptic-observation/v1`：真实设备（拒绝模拟器/AVD/simulator 字符串）、`scenario`/`trigger`/`target_scope`/`observable`/`expected`/`observed{perceived,method,system_setting}`/`passed`，可按冻结 `policies[]` 用 `policy_id` 指定策略；按策略 kind 与 `respects_system_setting` + 系统设置推导应触发/应抑制，并与记录 `expected`/`perceived`/`passed` 交叉核对（触发场景和期望值须可解析并与策略对应，未知期望/设置/不可观察方法拒绝）；应触发而未见、应抑制而触发分别形成有效 FAIL，结构/观察未知或模拟器不得通过；截图、录屏、代码调用日志不能证明触觉。
+- **合法复用需逐目标定位（按媒体类型）**：单目标证据无需区域/帧拆分；同一证据文件被多个 Intent/目标复用，或单条静态/录屏证据声明多个目标时，每个目标必须有与媒体类型匹配且彼此不同的可解析定位：截图用 `region`（`{x,y,w,h}` 或 `[x,y,w,h]`，整数、不可越出真实像素尺寸，不能用时间/文本 locator）；录屏用 `time_range`（`start_ms < end_ms` 且落在实际时长内、端点可解码）、`segment`/`clip`（含合法时间或帧区间）、`frame_range`（整数/起止对象/非空整数列表，落在实际帧数内）或 `keyframes`（非空整数帧索引列表，落在实际帧数内）。文本 locator、类型错配、空值、越界或未区分定位拒绝（`native-contract-evidence-locator-invalid` / `-evidence-reuse-unlocated`）。同一真实录屏按不同时间段/帧范围合法证明多个目标时允许，不机械要求每个义务独立文件。
+- **义务要求按冻结目标绑定**：每条 Intent 的 `evidence_requirements[]` 可带 `targets:[{scope,observable}]`（或 `scope`/`observable` 筛选）限定适用目标；工具按绑定目标逐个核销 `required_types`，缺任一项拒绝（`native-contract-required-evidence-missing`），非法/空/不属于该 Intent 的目标拒绝（`native-contract-required-evidence-target-invalid`），不能用其他目标已有的同类型证据或互换类型抵销。`operation_targets`/`expected_state`/`state_change` 进一步绑定运行观察必须操作的对象、结局状态与前后变化（默认 required，可选 `unchanged`/`not_required`），运行观察需满足对应约束。Intent 可显式声明 `target_pairs` 表示只有部分 `scope × observable_pass` 组合适用；未声明时按完整笛卡尔积要求覆盖，不能用多余目标替代义务。
+- **静态截图不能替代动态交互和触觉验证**：Motion Craft / `motion_spec` 需要录屏或关键帧；`haptic_spec` 需要 `haptic_observation`；Interaction / Native Feel / 交互导航域需要运行观察、录屏或关键帧（行为类 Intent 的 PASS 需至少一种动态原生证据）；结构/状态/排版/适配/组件域需要真机截图或动态原生证据；每条 Intent 自己的 `evidence_requirements` 也必须满足。
+- `PASS` 必须同时满足：设计规格已定义、原生实现已完成、真机已验证，并有绑定最终候选与目标的原生证据；`NOT_VERIFIED` / `NOT_TESTED` / `BLOCKED` / `N/A` 必须写 reason；`coverage.conclusion=pass` 时任一核心 Intent 非 PASS 即阻断。
+- **语义完整性仍由真实评审判断**：结构校验通过、文件存在、截图好看、点击 JSON 成功都不等于原生体验 PASS；不可机械化的视觉/体验事实交给真实图片评审与人工/GPT 判断，证据不足保持 `NOT_VERIFIED` / `NOT_TESTED`。
 
 ### 5.6 同条件视觉/交互验收与根因（4.2 P1-8）
 
@@ -283,8 +292,8 @@ DesignWise 4.1 在覆盖验证矩阵之外，按 **`handoff/native-contract.json
 | 原生 `device_screenshot`（最终候选） | 该帧真实渲染、视觉/布局/层级/字体/适配事实 | 手势、滚动惯性、转场、触感、输入延迟、其他状态 |
 | `screen_recording` 真实操作录屏 | 具体操作路径、状态变化、过程、可中断性 | 触感、精确输入延迟、未覆盖状态；仍需绑定候选与场景 |
 | `motion_keyframes` 关键帧 | 动画起止/中间状态、方向、连续性 | 完整交互语义、触感、性能；需注明采样与设备 |
-| `runtime_observation` 运行观察 JSON | 断言的运行观察/操作结果 | 视觉质量、未断言行为、触感；JSON 需可解析且 allPass/pass/ok=true |
-| `haptic_observation` | 有/无/类型触感、系统设置或无硬件行为（注明设备能力与设置） | 视觉/层级/动效质量；无触觉硬件时保持未验证 |
+| `runtime_observation` 运行观察 JSON | 目标/操作/期望/观察/前后状态与断言的可定位运行结果 | 视觉质量、未断言行为、触感；只有 success 布尔或目标不匹配不算证明 |
+| `haptic_observation` | 真实设备上有/无/类型触感、系统设置或无硬件行为（注明设备能力与设置） | 视觉/层级/动效质量；模拟器/截图/录屏/代码日志不能证明触觉；无触觉硬件时保持未验证 |
 | 平台/设备信息 | 系统版本、密度/字号、权限/设置、测量条件 | 其他机型/系统版本普适 |
 
 - **不把推断当事实**：单帧看到底部内容被栏遮住，不能断言永久遮挡/滚动 bug；必须有滚到底/连续滚动或可达性证据。截图看到统计顺序，不证明统计逻辑错；需真实数据/切换观察。看到 0% 轨迹发光点只能证明装饰位置，是否被误读需用户/行为证据或标为推断。
@@ -314,6 +323,25 @@ DesignWise 4.1 在覆盖验证矩阵之外，按 **`handoff/native-contract.json
 | `platform_device_adaptation` | 契约成立且实现按意图，但特定系统版本/ROM/字体/权限/硬件行为导致偏差 | 做平台适配或记录允许偏差；影响范围外的不得冒充通过 |
 
 **关键分流**：如果原生实现**忠实履行了冻结契约**，真机仍明显网页化/模板化/缺乏产品表达，不得在交接层再加字段或要求实现端“美化”；按 `visual_language` / `product_design` / `interaction_design` 回 **SG1–SG3 重新思考视觉语言或交互范式**，产出新设计再进入交接与复验。缺证只补证，不猜根因。
+
+### 5.7 统一证据事实与工程交叉核验（5.0）
+
+**统一证据事实**（`scripts/evidence_facts.py`，被 `native_contract.py` 与 `check-deliverables.py` 共用；不另建追踪报告）：
+- 媒体事实分层：头/容器只做格式预检；验收媒体验证经 Pillow/ffmpeg/ffprobe 实际解码，图片/录屏头部合法但不可读、录屏无视频轨/无可解码帧、关键帧仅改编码同像素均拒绝；缺解码器显式报告能力缺失而非通过。
+- 旧 `check-ui.mjs`/`coverage` 运行记录也走同一事实校验：必须显式给出布尔总体 `allPass` 或 `pass`（只有 `ok:true` 不推断总体成功），存在任一失败断言、无可定位目标、整体 `pass:false`/`not ok`、总体与局部字段矛盾均拒绝；`allPass:true` 但没有可定位断言不算证明。旧 v1 只读解释不能提升为新 v2 验收通过。
+- 新原生动态证据使用上面的结构化 JSON，不靠单一 success 布尔；`evidence_facts` 与契约校验共用同一目标/状态/断言判定。
+- 证据文件、候选、设备、页面/状态、目标、断言、时间范围与最终结论形成可追溯链：`原目标 → Intent → 页面/状态/交互 → observable_pass → 工程实现 → 真实证据 → 最终候选/设备 → 验收结论`；同一事实只保留一处底层校验，不新增平行报表。
+
+**Intent→工程交叉核验**（`scripts/impl_crosscheck.py`，SG5/SG6 实际源码检查）：
+- 工程侧必须给出 `implementation.project_root`（或 CLI `--impl-root`）与 `implementation.baseline_ref`（或 `--impl-base-ref`）；缺现场/基线时 fail closed（`native-contract-engineering-site-missing` / `-engineering-baseline-missing`），不能只凭执行者声明通过，也不能伪造成功。
+- 每条核心 Intent 的 mapping 需有 `code_refs[]`：`path`（相对 project_root，真实存在、非空、非文档/媒体文件）、`line`（有效行号，行区间不能只覆盖注释/空行）和/或 `symbol`/`anchor`（非注释源码中的完整 token，XML anchor 展开容器块，symbol 展开声明块）；多定位字段须相互重叠；`implementation_location` 须给出与 `code_refs` 对应的真实路径，共享/辅助实现变化须显式列入。支持 XML、Compose、自定义 View、共享组件、资源继承与动态布局，不强制每个页面文件都改。
+- 基线查询区分三态：存在且可读 / 确认不存在 / 未知或读取失败；Git 超时、OSError、非零返回均为未知，`native-contract-baseline-read-failed` 且不得计入 changed/new，`facts.verified` 与整体错误一致。
+- `change_type` 与 git 基线事实交叉：
+  - `new`：基线中确认不存在该文件，或已有文件中声明位置/实现单元在基线不存在（`unit_new`）；已存在同一单元声明 new 拒绝；
+  - `adjusted`：基线存在且声明位置相对基线发生语义变化（同文件其他位置变化、纯注释/内联样式/样式资源变化都不算声明位置修改）；
+  - `reused`：基线存在且声明位置未变，需 `reuse_justification`；结构/行为 Intent 要求变化时复用未变实现拒绝（`native-contract-change-not-observed-in-source`）。
+- 核心 Intent 的 `required_change` 为 `structure`/`behavior`/`structure_and_behavior` 时，至少有一条实际变化的非皮肤语义源码/资源引用；只改 `colors.xml`/`themes`/`dimens`/`styles`/字体/tokens 等皮肤路径、源码内颜色/字号等样式参数、注释或文档而宣称结构重建会报 `native-contract-skin-only-source-change`、`native-contract-code-ref-not-implementation` 或 `native-contract-required-change-not-observed`。**不以 diff 行数、组件数量或代码量判断设计完成**；页面未改但共享组件真实重建可合法通过，但须在 `implementation_location`/`code_refs`/`mechanism` 显式声明共享实现与页面关联。
+- 平台差异/允许偏差需有 `deviations` 依据；真实结果 `FAIL` 合法保留（`device_verified=verified` + `result=FAIL` + 证据），不因实现不达标伪造成 PASS。
 
 ---
 
@@ -422,3 +450,9 @@ AI 生成的界面经常：看起来对但交互有 bug；静态截图好但滚�
 | 同条件不一致却宣称“新版更好” | 对齐设计义务/页面状态/数据/字体/设备/最终候选；不可比部分标局部参考或重拍，不归因 |
 | 真机忠实履行契约仍明显网页化 | 记 `visual_language`/`product_design`/`interaction_design`，回 SG1–SG3 重思构图/交互范式，不在交接层加字段或让实现堆装饰 |
 | 单帧滚动截断被断言为永久遮挡 | 补滚到底/连续滚动可达性证据；自然截断不算缺陷，最后一项不可达或主操作被盖才是 |
+| 首页/统计页证据目标错配，或只写 `allPass:true`/无可定位断言 | 统一目标绑定与结构化运行观察校验拒绝；按真实页面/状态补带 `targets[]` 与断言/操作/前后状态的证据，不用成功布尔代替 |
+| 跨多个义务复用同一录屏/运行观察 | 提供 `time_range`/`segment`/`locator`/`assertion`/`keyframes` 定位；无定位拒绝，有定位且目标匹配允许 |
+| 契约声明结构/行为重建但实际只改颜色/圆角/字体 | 工程交叉核验查真实源码与基线，报 `native-contract-skin-only-source-change` / `required-change-not-observed`；按意图真实重构或记录合法复用/偏差 |
+| 工程现场或 git 基线不可用 | `implementation.project_root`/`baseline_ref` 与 `code_refs` 必须可核验；缺现场 fail closed，不伪造完成 |
+| 无效/空媒体或 contradictory runtime 记录 | 轻量容器/PNG/JPEG/WebP/MP4/WebM 校验与断言一致性拒绝；补真实最终候选媒体与真实观察 |
+| 旧 v1 契约用于新验收 | 只在显式 legacy 只读模式解释历史；新交付升级 v2（目标绑定、结构化证据、工程 code_refs），不把弱旧证据自动升级为验证事实 |

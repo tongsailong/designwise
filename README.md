@@ -12,9 +12,9 @@
 
 **完整继承 [huashu-design](https://github.com/alchaincyf/huashu-design) 3.5.0 的设计体系，保留并强化 DesignWise 的 App UI 生产与 Android 原生落地闭环。**
 
-把一句 App UI 需求做成可验收的原生产品：产品事实与设计语境 → 设计研究与三方向（六候选、三份完整 HTML 初稿、用户选择）→ 高保真可交互 App 原型与渐进 Native Design Contract → SG3-A 视觉/产品评审 + SG3-B 原生体验/平台可行性评审与打磨 → 冻结原生设计契约与交接 → ZCode 自主 Android 原生实现与 Intent-to-Code 映射 → SG6 七维 Native Craft Acceptance 真机验收、持续迭代与经验回流。**4.1 起 Native-first**：原生 App 是最终设计目标，HTML 只用于探索/视觉表达/交互模拟；同一份 `handoff/native-contract.json` 贯穿 SG2–SG6。**4.2 P1** 强化材料/排版/图标工艺与产品独有表达、原生交互设计、动效与触觉策略、同条件真机验证与六类根因归因，不新增流程或第二套契约。全部能力在**一条流程、一个设计核心、一套账本与经验系统**内完成。
+把一句 App UI 需求做成可验收的原生产品：产品事实与设计语境 → 设计研究与三方向（六候选、三份完整 HTML 初稿、用户选择）→ 高保真可交互 App 原型与渐进 Native Design Contract → SG3-A 视觉/产品评审 + SG3-B 原生体验/平台可行性评审与打磨 → 冻结原生设计契约与交接 → ZCode 自主 Android 原生实现与 Intent-to-Code 映射 → SG6 七维 Native Craft Acceptance 真机验收、持续迭代与经验回流。**5.0 起 Native-first**：原生 App 是最终设计目标，HTML 只用于探索/视觉表达/交互模拟；同一份 `handoff/native-contract.json`（schema v2，v1 仅显式 legacy 只读）贯穿 SG2–SG6。**5.0 定向重构**解耦 Copilot 正式校验（合法别名/授权 fallback 权威消费，拒绝未授权/伪造/错绑定）、统一证据事实与意图目标绑定、强化动态/真机证据真实性、Intent→工程真实源码与基线交叉核验、竞品真实使用机制学习、GPT 全链路视觉纠偏、痛点/爽点/痒点转译与产品独有表达、校验模块化及任务渐进加载；保留 4.1–4.2 的 Native-first、材料工艺、原生交互、动效触觉与同条件真机验收能力，不新增第二套流程或契约。
 
-> **正式版本**：DesignWise 4.2.0（以 [`SKILL.md`](SKILL.md) frontmatter 的 `version` 为唯一权威）。继承基线：上游 huashu-design **3.5.0**（`43dc901889c24750a5661fd8defdd98695c57155`）；MIT 许可与署名保留见 [`LICENSE`](LICENSE)、[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 与[上游项目与致谢](#上游项目与致谢)。**本分支独立维护**：不跟随上游发布、不做运行时同步、不依赖其他 skill。
+> **正式版本**：DesignWise 5.0.0（以 [`SKILL.md`](SKILL.md) frontmatter 的 `version` 为唯一权威）。继承基线：上游 huashu-design **3.5.0**（`43dc901889c24750a5661fd8defdd98695c57155`）；MIT 许可与署名保留见 [`LICENSE`](LICENSE)、[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 与[上游项目与致谢](#上游项目与致谢)。**本分支独立维护**：不跟随上游发布、不做运行时同步、不依赖其他 skill。
 
 ```bash
 npx skills add tongsailong/designwise
@@ -40,24 +40,26 @@ npx skills add tongsailong/designwise
 |---|---|---|
 | **0 产品事实与设计语境** | 核实产品事实与技术/发布状态；设计语境调查、品牌资产五步、Form 五问、页面-状态地图与出处、艺术论证链、素材计划与能力分档、范围冻结 | 事实先于提问且写进 `product-facts.md`；品牌资产取全进 `brand-spec.md`；`P*`/`S*`/`X*` 有稳定 id 与 `file:line` 或 `ASSUMPTION`；目标可判定、原生可行性前置；数量与截图不证明理解 |
 | **1 设计研究与三方向** | 真实参照/竞品截图与测量、六候选（最佳设计师×2 / 现实参照×2 / 秒数轮盘×2）→ 挑最强最不同三张 → 三份完整 HTML 初稿与真实截图 → 每方向一轮打磨 → 摆出来停下等用户选 | 三方向门 100% 触发（合法豁免记原话/依据）；方向差异实测与参照对照；用户原话写入 `direction-approved.md`（唯一实施基线）；GPT / ZCode 不代选 |
-| **2 高保真 App 原型与覆盖** | 只做已选方向；Form 先于屏幕；4–6 核心屏平铺可交互展示板（`hero`/`flow`/`closeup`）、独立状态机、平台设备框、真实图片素材、真实交互；同步建立渐进式 `handoff/native-contract.json`（draft） | 真实渲染与控制台 0 error；覆盖矩阵每项有去向；缩放 `1.0/1.3/1.6/2.0`；减少动态；`check-ui.mjs` 点击/可达断言真实状态变化；契约覆盖组件/状态/交互/导航/动效/触感/无障碍/平台适配；渲染成功不算通过 |
+| **2 高保真 App 原型与覆盖** | 只做已选方向；Form 先于屏幕；4–6 核心屏平铺可交互展示板（`hero`/`flow`/`closeup`）、独立状态机、平台设备框、真实图片素材、真实交互；同步建立渐进式 `handoff/native-contract.json`（schema v2，draft；Intent/observable_pass 后续由证据 targets 绑定） | 真实渲染与控制台 0 error；覆盖矩阵每项有去向；缩放 `1.0/1.3/1.6/2.0`；减少动态；`check-ui.mjs` 点击/可达断言真实状态变化；契约覆盖组件/状态/交互/导航/动效/触感/无障碍/平台适配；渲染成功不算通过 |
 | **3 设计评审与打磨** | 当前版本逐屏原图 + 录屏；SG3-A 视觉/产品评审与 SG3-B 原生体验/平台可行性评审独立进行；App 十问、六维、App 三项、原生质感与动效/深度/体验附加检查；每轮只改最伤三处，至少 2 轮；机械体检；外观账 | 致命项清零；重要项已改或有依据；复验覆盖受影响项；SG3-A/B 结论分别写入契约 `reviews`、互不替代；`polish.py shot`、`design_lint.py check`、`check-ui.mjs`、`offline.py`（如需）通过；打分/机械全绿不替代缺陷清单与看图 |
 | **4 设计验收与原生交接** | 交规格不是截图：七件套 + baselines；冻结 `native-contract.json` 作为正式交接依据；十类规范域、N/A 需具体理由；四类等价契约；语义 token；允许偏差 vs 缺陷；旧资源清理；动效与体验交接 | 设计验收通过才交接；契约 `status=frozen`、十域完整、SG3-A/B 均 pass、需演示动效有物化基线，缺强制内容阻断交接；四类契约缺一不得进入实现 |
-| **5 原生实现** | ZCode 自主决定 Android 架构/控件并落地结构、视觉、动效与触感；Intent-to-Code 映射与偏差；组件替换 diff、落地映射、首批三方对照（旧版 App ↔ HTML 目标 ↔ 新版真机） | 构建/安装/可启动/关键流程真实证据；dp/sp 不照抄 CSS px；禁止把 HTML 嵌入 App；核心结构/行为 Intent 只改 token/颜色/圆角/字体即报换皮；不靠修改行数/组件数量判断 |
-| **6 真机验收与持续迭代** | Native Craft Acceptance 七维（Visual Craft/Native Feel/Interaction Craft/Motion Craft/Component Craft/Accessibility/Device Adaptation）；每条 Intent 记录规格/HTML/原生/真机四轴与 PASS/FAIL/NOT_VERIFIED/NOT_TESTED/BLOCKED/N/A；真机四态矩阵与工程/设计双验收；Polish Loop 归因设计/实现缺陷并复验；产品交付收偏好与经验 | 每项覆盖矩阵只能 PASS/FAIL/NOT TESTED/N/A 且须本轮真实证据；范围内有 NOT TESTED 只能 PARTIAL；工程与设计双达标才 PASS；原生证据绑定最终候选与真实设备，HTML/静态截图不能替代动态交互与触感；允许真机已验证但结果 FAIL |
+| **5 原生实现** | ZCode 自主决定 Android 架构/控件并落地结构、视觉、动效与触感；Intent-to-Code 映射与偏差；`project_root`/`baseline_ref`/`code_refs[]` 真实源码与基线交叉核验；组件替换 diff、落地映射、首批三方对照（旧版 App ↔ HTML 目标 ↔ 新版真机） | 构建/安装/可启动/关键流程真实证据；dp/sp 不照抄 CSS px；禁止把 HTML 嵌入 App；核心结构/行为 Intent 只改 token/颜色/圆角/字体即报换皮；不靠修改行数/组件数量判断 |
+| **6 真机验收与持续迭代** | Native Craft Acceptance 七维（Visual Craft/Native Feel/Interaction Craft/Motion Craft/Component Craft/Accessibility/Device Adaptation）；每条 Intent 记录规格/HTML/原生/真机四轴与 PASS/FAIL/NOT_VERIFIED/NOT_TESTED/BLOCKED/N/A；真机四态矩阵与工程/设计双验收；Polish Loop 归因设计/实现缺陷并复验；产品交付收偏好与经验 | 每项覆盖矩阵只能 PASS/FAIL/NOT TESTED/N/A 且须本轮真实证据；范围内有 NOT TESTED 只能 PARTIAL；工程与设计双达标才 PASS；原生证据绑定最终候选/设备/目标，结构化运行观察/关键帧/触觉观察验证真实变化，HTML/静态截图/空 success 不能替代动态交互与触感；允许真机已验证但结果 FAIL |
 
 ### 不可省略的规则
 
 1. **三方向门是硬门。** 任何会产出新视觉设计的任务都按 [`references/directions.md`](references/directions.md) 执行：三套逻辑各出两个候选写成六张方向卡（不画缩略图页）→ 挑最强、彼此最不同、不撞外观账本的三张 → 三份完整 HTML 初稿（`design-demos/dir-1..3.html`）+ 真实截图 + 每方向一轮打磨 → **摆出来就停，等用户选择**，原话写入 `direction-approved.md`。指定风格或品牌也不豁免；唯一豁免仅限用户本次会话明说跳过、同项目已选定方向后的迭代、非设计机械操作，且须记录原话或依据。**有来源的候选借一层，不借一身**：只借机制，配色/字体/形状从本次题材重新生长。
-2. **用户选方向，ZCode 做设计判断与工程决策，GPT 只给建议。** GPT 认知经正式 Copilot 咨询在需求认知、现场证据修正、方向咨询、Prompt 共创、真实像素诊断与迭代等节点触发；方向咨询只作建议，不投票、不代选、不审批。ZCode 做方向记录、差异实测、逐方向合格性与工程执行，逐条记录 `ADOPTED/MODIFIED/REJECTED` 到 `design-cognition.json`（`scripts/cognition_record.py verify` 校验）。可选只读复核是补充证据，不是审批节点。
+2. **用户选方向，ZCode 做设计判断与工程决策，GPT 只给建议。** GPT 认知经正式 Copilot 咨询在需求认知、现场证据修正、方向咨询、Prompt 共创、真实像素诊断、原型/原生偏差与真机体验诊断及迭代等节点按需触发（全链路视觉纠偏见 `references/gpt-cognition-loop.md` §3.8）；合法别名与授权 fallback 由 Copilot 正式校验权威接受并透明披露；方向咨询只作建议，不投票、不代选、不审批。ZCode 做方向记录、差异实测、逐方向合格性与工程执行，逐条记录 `ADOPTED/MODIFIED/REJECTED` 到 `design-cognition.json`（`scripts/cognition_record.py verify` 校验）。可选只读复核是补充证据，不是审批节点。
 3. **方向差异要实测。** `design_lint.py compare`（App 可 `--ignore-layout` / `--brand`）量色板与骨架，`ref_card.py compare` 做参照并排对照；`same-skeleton`/`reskin` 是待复核信号，确认结构同构才换骨架重做。**不得用「看起来不一样」替代实测**，也不得靠堆概念图凑数。
 4. **素材诚实且分级。** 按 [`references/materials.md`](references/materials.md)：T1 真实图片网关 `scripts/zcode_image.py`（默认 `gpt-image-2.6-sunburst` high/high，`--health` 零成本、首次正式生成前 Prompt 共创、失败不静默降级）→ T0 开放许可真图 `fetch_images.py` / 程序化材质 / 数据即图像 / 字即图 → T2 宿主可选且已授权扩展。内容必需的图先取齐再设计，不得用 emoji、手画 SVG、灰块或文字描述冒充。方向初稿/探针图不是 UI 真相与正式素材。
 5. **HTML 原型必须真实。** 默认单页 inline React（本地 vendor，`file://` 可双击开），4–6 个核心屏平铺展示板、每屏独立状态机、真实可点击；iOS 用 `assets/ios_frame.jsx`，Android 用 `assets/android_frame.jsx`，禁止手写 Dynamic Island / 状态栏。页面/弹层/全局状态要么可达，要么在 `coverage.json` 标 `deferred-native` + 理由 + 原生验证义务；`1.0/1.3/1.6/2.0` 缩放矩阵中高风险结构必须在最大档渲染。**HTML 是原型也是设计目标，不是配色参考，但不得嵌入 App。**
 6. **机械通过不等于设计通过。** 阶段 3 基于当前版本真实截图与录屏按六维 + App 三项附加检查 + 原生质感与动效附加检查评审；客观缺陷与主观偏好分开，致命/重要/打磨分级，致命项清零；打磨一轮只改最伤三处，顺序构图与主角 → 层级与节奏 → 关系与语言 → 工艺细节，至少 2 轮，认真逐屏看不出值得改的三处才停。
-7. **交接是规格，原生契约是唯一设计真源。** 七件套 + baselines 与四类等价契约；4.1 起冻结 `handoff/native-contract.json` 为 SG4 正式交接依据（缺失、未冻结、无理由 N/A、SG3-B 未过即阻断）；语义 token、动效/触感、体验状态转场必须可执行；最小改动与旧代码可复用不是设计理由；平台差异属允许偏差，视觉意图/层级/状态/业务数据错误属缺陷。
-8. **验收双轨且真实。** 工程验收与设计验收分别给结论，两项都达标才 PASS；SG6 另按 Native Craft 七维与并行状态轴记录原生义务，所有原生证据绑定最终候选；每项覆盖矩阵须本轮真实证据、只能四态；不得用代码修改量、视觉变化百分比、页面数或测试数替代设计成功。
+7. **交接是规格，原生契约是唯一设计真源。** 七件套 + baselines 与四类等价契约；冻结 `handoff/native-contract.json`（v2）为 SG4 正式交接依据（缺失、未冻结、无理由 N/A、SG3-B 未过即阻断）；证据 `targets[]` 绑定 Intent 冻结的 `observable_pass` 并覆盖全部，结构化运行/关键帧/触觉事实拒绝空 success、目标错配、矛盾与静态冒充；SG5/SG6 的 `implementation.project_root`/`baseline_ref`/`code_refs[]` 经真实源码与 git 基线交叉核验（皮肤换皮/声明不符/无现场 fail closed）。
+8. **验收双轨且真实。** 工程验收与设计验收分别给结论，两项都达标才 PASS；SG6 另按 Native Craft 七维与并行状态轴记录原生义务，所有原生证据绑定最终候选与页面/状态/目标；每项覆盖矩阵须本轮真实证据、只能四态；同一证据合法复用需时间/关键帧/断言定位；不得用代码修改量、视觉变化百分比、页面数或测试数替代设计成功。
 9. **按平台语法设计，不把网页做小。** 屏幕原型、首眼对象与主动作先定，再谈视觉；列表优先于卡片墙、一屏一个主角与一个主动作、无重复入口、等权块 ≤3、空态不是落地页；Material / HIG 是底线不是照搬。
 10. **动效与状态是设计对象。** 触发、起止、时长、缓动、中断、重复与减少动态降级写清；统一 motion token；加载/空/错误/离线/权限/锁定/完成/转场都必须被设计。
+11. **竞品学习真实使用，视觉纠偏看真实证据。** 参考研究不止看颜色/圆角/卡片：按 `references/design-research.md` §2.2 拆任务路径、首屏、构图密度、字体数字单位图标、组件记忆点、导航反馈、动效与空错/情绪动机，区分观察/推断/未知并回答值得学/为何有效/是否适合/如何原创转译/如何验证；GPT 参与原型、原生偏差与真机诊断时给证据化问题、UX 影响、根因与不确定性、最高优先级修复、可观察修复信号与后续验证，不设固定多轮。
+12. **产品洞察落到设计，不套通用模板。** 痛点/爽点/痒点转译到真实层级/构图/组件/交互反馈/状态变化/验收判据（`references/product-understanding.md` §3.1/§4.1）；提炼产品独有表达与核心交互记忆点，计步器只作方法示例，不把任何产品的样式/组件/业务硬编码为通用模板；卡片/圆角/渐变/玻璃不是默认答案。
 
 **局部迭代**（文案、间距、单组件状态、Bug、适配、替换已登记素材）复用 brief 与方向记录，从阶段 3 或 5 继续，不重走三方向；**实质变化**（换视觉母题/信息架构/导航、跨多页面体系、品牌探索、新核心流程）按新任务重走 0–6。
 
