@@ -57,6 +57,25 @@ class CognitionRecordTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.task = Path(self.tmp.name)
+        self._old_copilot_dir = os.environ.get("DESIGNWISE_COPILOT_DIR")
+        self.copilot_dir = self.task / "_stub_copilot"
+        self.write(
+            self.copilot_dir / "scripts" / "sol_call.py",
+            "def consult_result_validity(record):\n"
+            "    if not isinstance(record, dict):\n"
+            "        return {'valid': False, 'reasons': ['not-object'], 'problems': ['not-object']}\n"
+            "    problems = record.get('_stub_problems')\n"
+            "    if record.get('response_valid') is False:\n"
+            "        problems = list(problems or []) + ['response-invalid']\n"
+            "    if record.get('identity_valid') is False:\n"
+            "        problems = list(problems or []) + ['identity-invalid']\n"
+            "    if problems:\n"
+            "        return {'valid': False, 'reasons': ['stub official reject'],\n"
+            "                'problems': list(problems), 'authorized_fallback_success': False}\n"
+            "    return {'valid': True, 'reasons': [], 'problems': [],\n"
+            "            'authorized_fallback_success': bool(record.get('fallback_used'))}\n",
+        )
+        os.environ["DESIGNWISE_COPILOT_DIR"] = str(self.copilot_dir)
         self.write(self.task / "assets/prompts/initial.md", "初始 prompt")
         self.write(self.task / "assets/prompts/gpt.md", "GPT 优化后 prompt")
         self.write(self.task / "assets/prompts/final.md", "最终 prompt")
@@ -243,6 +262,10 @@ class CognitionRecordTests(unittest.TestCase):
         }
 
     def tearDown(self):
+        if self._old_copilot_dir is None:
+            os.environ.pop("DESIGNWISE_COPILOT_DIR", None)
+        else:
+            os.environ["DESIGNWISE_COPILOT_DIR"] = self._old_copilot_dir
         self.tmp.cleanup()
 
     def validate(self, record=None):
@@ -251,14 +274,70 @@ class CognitionRecordTests(unittest.TestCase):
     def test_valid_record_passes(self):
         self.assertEqual(self.validate(), [])
 
-    def test_fallback_and_identity_mismatch_rejected(self):
-        bad = self.consult("fallback", fallback_used=True)
+    def test_legal_alias_and_authorized_fallback_are_consumed(self):
+        alias = self.consult(
+            "alias", requested_model="gpt-6.3-astra-medium",
+            actual_model="gpt-6.3-astra", fallback_used=False,
+        )
         rec = copy.deepcopy(self.record)
-        rec["requirement"]["consult_record"] = bad
-        self.assertTrue(any("fallback" in e for e in self.validate(rec)))
+        rec["requirement"]["consult_record"] = alias
+        self.assertEqual(self.validate(rec), [])
+        fallback = self.consult(
+            "authorized-fb", requested_model="gpt-6.3-astra-medium",
+            actual_model="gpt-6.3-astra", fallback_used=True, fallback_tier=1,
+        )
         rec = copy.deepcopy(self.record)
-        rec["requirement"]["consult_record"] = self.consult("mismatch", actual_model="gpt-6.2-sol")
-        self.assertTrue(any("identity mismatch" in e for e in self.validate(rec)))
+        rec["requirement"]["consult_record"] = fallback
+        self.assertEqual(self.validate(rec), [])
+        data = json.loads((self.task / fallback).read_text(encoding="utf-8"))
+        self.assertTrue(data["fallback_used"])
+        self.assertEqual(data["actual_model"], "gpt-6.3-astra")
+        # 生产校验返回透明披露：不隐藏实际模型/授权 fallback/记录与校验器身份。
+        errs, summary = cr.validate(self.task, rec)
+        self.assertEqual(errs, [])
+        req_disc = next(d for d in summary["consult_disclosures"]
+                        if d["label"] == "requirement")
+        self.assertEqual(req_disc["requested_model"], "gpt-6.3-astra-medium")
+        self.assertEqual(req_disc["actual_model"], "gpt-6.3-astra")
+        self.assertTrue(req_disc["fallback_used"])
+        self.assertEqual(req_disc["fallback_tier"], 1)
+        self.assertTrue(req_disc["authorized_fallback_success"])
+        self.assertEqual(req_disc["request_key"], "key-authorized-fb")
+        self.assertTrue(req_disc["verifier_sha256"])
+        self.assertTrue(req_disc["record_sha256"])
+        # 官方无效身份/无效响应在正式消费路径被拒绝，披露保持 verification_valid=false。
+        for name, over in (
+            ("bad-identity", {"identity_valid": False}),
+            ("bad-response", {"response_valid": False}),
+        ):
+            rel = self.consult(name, requested_model="gpt-6.3-astra-medium",
+                               actual_model="gpt-6.3-astra", **over)
+            rec2 = copy.deepcopy(self.record)
+            rec2["requirement"]["consult_record"] = rel
+            errs2, summary2 = cr.validate(self.task, rec2)
+            self.assertTrue(any("copilot official validation failed" in e for e in errs2), errs2)
+            disc = next(d for d in summary2["consult_disclosures"]
+                        if d["label"] == "requirement")
+            self.assertFalse(disc["verification_valid"], disc)
+
+    def test_official_invalid_result_rejected_even_with_editable_flags(self):
+        forged = self.consult(
+            "forged", identity_valid=True, response_valid=True,
+            _stub_problems=["model-identity-unauthorized:gpt-evil"],
+        )
+        rec = copy.deepcopy(self.record)
+        rec["requirement"]["consult_record"] = forged
+        errs = self.validate(rec)
+        self.assertTrue(any("copilot official validation failed" in e for e in errs))
+        self.assertTrue(any("model-identity-unauthorized" in e for e in errs))
+
+    def test_unavailable_copilot_verifier_fails_closed(self):
+        os.environ["DESIGNWISE_COPILOT_DIR"] = str(self.task / "_missing_copilot")
+        try:
+            errs = self.validate()
+        finally:
+            os.environ["DESIGNWISE_COPILOT_DIR"] = str(self.copilot_dir)
+        self.assertTrue(any("copilot official verification unavailable" in e for e in errs))
 
     def test_prompt_chain_and_final_binding(self):
         rec = copy.deepcopy(self.record)

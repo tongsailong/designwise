@@ -155,9 +155,9 @@ DesignWise 只依赖四项能力，**不依赖具体命令名或默认模型**�
 
 **当前宿主样例**（2026-12-15，Copilot v11.13.0，仅作时点快照，不构成契约）：入口 `~/.zcode/skills/copilot/scripts/copilot_sol.py consult|review`；`doctor` 显示 provider `codex`、默认 `gpt-6.3-astra`、兜底 `gpt-6.2-sol`、reasoning effort `high`、`zero_tool=true`；`consult` 支持 `--materials`、`--question`、`--context`、`--candidate`、`--out`、`--image`（最多 6 张 PNG/JPEG/WebP）、`--image-note`（逐图必填）、`--image-auto`、`--visual`（缺真实图拒绝）、`--allow-text-visual --reason`（记录 `visual_review.satisfied=false`）、`--prior-consult` 与 `--feedback`（证据性质 `EXECUTED/REPORTED/INFERENCE/ASSUMPTION/NOT_VERIFIED`）、`--problem-type`、`--partial-event`；正式评审用 `review --candidate <candidate.json> --criteria <条件>`。**不要把这里的命令或模型名复制成质量要求；宿主升级后以现场 `--help` / `doctor` 为准。**
 
-**身份核验**：有效主模型调用必须 `requested_model == actual_model == 宿主当前主模型` 且 `fallback == false`；兜底模型只在可明确归因的模型级/传输级故障时单次接管，结果标 fallback，不算主模型履约。身份依据是上游运行期回显，不是配置名或模型自述。**字段名以宿主实际回显为准**：本节 `fallback` 与 §4.2 的 `fallback_used` 指同一事实（是否发生兜底），读到哪个都按此判断，不因字段名不同另立标准。
+**身份与有效性核验**：权威是宿主当前 Copilot 的正式校验接口 `consult_result_validity(record)`（及其原始记录），不是 DesignWise 写死的模型名单或可编辑的单个布尔字段。合法别名回显（请求名与 canonical `actual_model` 不同）、按记录版本与有序尝试链授权的 fallback（`fallback_used=true` + `fallback_tier/model_attempt_order`）都是合法结果，应接受并透明披露实际模型与 fallback 层级；非法模型、未授权/乱序 fallback、无效响应、被篡改记录或绑定失败必须拒绝。DesignWise 通过 `scripts/copilot_verify_adapter.py` 在隔离进程中调用该正式接口并 fail closed；Copilot 未来调整默认模型或兜底顺序时，只要接口兼容，DesignWise 无需改模型列表。身份依据仍是上游运行期回显与官方重放核验，不是配置名或模型自述。
 
-**能力缺失与失败**：入口不存在、图片传不进去或身份无法核验 → 记录「未完成外部视觉咨询 / 未完成真实主模型评审」及原因；fallback 记实际模型与 fallback；图片未传递不声称完成视觉诊断；诊断未完成保持 `NOT VERIFIED`；建议不合理可拒绝并记理由；其余授权工作继续。**不得用纯文字意见冒充看图结论，不得伪造调用记录、模型身份或 fallback=false。** 全流程认知记录引用宿主官方 consult 记录的 `request_key`、身份/fallback 与 `images_sha256` / `image_delivery.payload_attached.verified` 事实，不另建第二套审计台账或身份核验机制。
+**能力缺失与失败**：入口不存在、图片传不进去或官方校验判定无效 → 记录「未完成外部视觉咨询 / 未完成有效 GPT 认知」及原因；授权 fallback 经官方校验通过可按实际模型与层级使用并披露；图片未传递不声称完成视觉诊断；诊断未完成保持 `NOT VERIFIED`；建议不合理可拒绝并记理由；其余授权工作继续。**不得用纯文字意见冒充看图结论，不得伪造调用记录、模型身份或 fallback 状态。** 全流程认知记录引用宿主官方 consult 记录的 `request_key`、`requested_model/actual_model`、`fallback_used/fallback_tier/model_attempt_order`、`reply_sha256/reply_text` 与 `images_sha256` / `image_delivery.payload_attached.verified` 事实（包括官方记录中的 `fallback=false` / `fallback=true` 等原值，不篡改），不另建第二套审计台账或身份核验机制。
 
 **值得问**（仅规定触发之外的补充审美咨询）：重要设计决定仍有实质分歧；证据之间冲突；高代价取舍且咨询可能改变选择。
 **不值得问**（仅补充审美咨询；规定的 GPT 认知咨询不因下列判断减免）：局部可逆调整；方案已定只需复验；问题只是「好不好看」；只想让外部模型背书。
@@ -185,8 +185,7 @@ DesignWise 只依赖四项能力，**不依赖具体命令名或默认模型**�
 ### 4.2 评审优化义务
 
 用户明确要求对具体对象做**评审优化**时，由 Copilot 按其当前机制从任务意图识别并建立
-`require_primary_model=true` 的认知义务；义务只由**真实主模型**调用核销：
-`requested_model == actual_model` 且 `fallback_used == false`。Astra 接管、降级、超时或模型自述都不能冒充。
+`require_primary_model=true` 的认知义务；义务是否核销以 Copilot 当前正式判定为准（主模型成功调用；授权 fallback 属于不同层级的结果，按 Copilot 规则透明记录，不用它冒充主模型，也不自行改写义务口径）。降级、超时或模型自述都不能冒充。
 
 - ZCode 只提交材料与问题、核实并采纳意见；**不建第二套义务账本、不自行伪造调用记录**。
 - 独立模式（无 Copilot 或通道不可用）仍可完整交付，但必须如实标"未完成真实主模型评审"，

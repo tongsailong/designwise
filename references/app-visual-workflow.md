@@ -379,12 +379,12 @@
 
 ### 3.5 Native Design Contract 草稿（4.1 起，SG2 必需）
 
-HTML 原型不是原生设计的唯一基线。SG2 在原型旁同步建立/完善 `handoff/native-contract.json`（`schema: designwise-native-contract/v1`，`status: draft` 或 `reviewed`），把 HTML 表达提炼成设计意图、不变量与可观察通过条件；不另建第二套设计账本，也不强迫逐页写长文档。
+HTML 原型不是原生设计的唯一基线。SG2 在原型旁同步建立/完善 `handoff/native-contract.json`（`schema: designwise-native-contract/v2`，`status: draft` 或 `reviewed`；v1 仅历史只读兼容），把 HTML 表达提炼成设计意图、不变量与可观察通过条件；不另建第二套设计账本，也不强迫逐页写长文档。
 
 最小结构：
 - `contract_version`、`status`、`platform`（android/ios/multi）、`direction_ref`、`scope`（P*/S*/X*）、`metadata.device_baseline`、`metadata.target_versions`、`references`。
 - `shared_rules`：十类规范域 —— `page_component_mapping`（页面/组件映射）、`state_matrix`（状态矩阵，含关键任务前/中/后适用状态）、`interaction_behavior`（交互行为：按压/取消/重复/热区）、`navigation_back`（导航/返回/重进/上下文保留规则）、`motion_spec`（动效规格：影响理解的关键动效九项策略、平台默认理由/验证）、`haptic_spec`（触觉适用场景：确认/选择/完成/错误/静默/系统设置/无硬件）、`typography_a11y`（字体/无障碍）、`platform_adaptation`（系统栏/平台适配）、`custom_component_intent`（自定义组件设计意图）、`acceptance_evidence`（验收义务与证据要求）。**4.2 P1 可选结构化策略**：`motion_spec.policies[]` / `haptic_spec.policies[]` 只在需要机器检查时提供，字段见 `motion-design.md` §5.1/§8.1 与 `design-handoff.md` §3.6；默认字符串/对象仍合法，不强制逐动作建档。
-- `intents[]`：每条含稳定 `id`、`core: true/false`、`scope`、`type`、`coverage_domains`、`task`（设计意图/用户任务）、`invariants`、`observable_pass`（可观察通过条件）、`required_change`（structure/behavior/structure_and_behavior/visual/none）、`forbidden_substitutions`、`evidence_requirements`（声明 → 证据类型）、可选 `rule_refs`、`overrides`、`na`、`requires_motion_demo`（必须显式 true/false）。
+- `intents[]`：每条含稳定 `id`、`core: true/false`、`scope`、`type`、`coverage_domains`、`task`（设计意图/用户任务）、`invariants`、`observable_pass`（可观察通过条件，后续证据 `targets[].observable` 必须逐字引用并全部覆盖）、`required_change`（structure/behavior/structure_and_behavior/visual/none）、`forbidden_substitutions`、`evidence_requirements`（声明 → 证据类型）、可选 `rule_refs`、`overrides`、`na`、`requires_motion_demo`（必须显式 true/false）。
 - N/A 必须写成 `{"status":"not_applicable","reason":"具体原因"}`；只写「不适用/无/N/A」校验不通过。十域在 SG2/SG3 可以渐进补齐，**SG4 冻结前必须齐全**。
 
 **职责边界**：DesignWise 定义设计意图、视觉规范、组件语义/禁用替代、状态与交互要求、验收义务；ZCode 自主决定 Android 工程架构、原生/自定义组件选型与实现机制，不被强制 Material Design 3 或特定控件库。契约是设计真源，HTML 原型是探索/表达/模拟；两者冲突时以产品意图与契约为准，HTML 发现更好表达则回写契约并留版本记录。
@@ -540,8 +540,8 @@ SG4 以冻结的 `handoff/native-contract.json` 作为原生交接正式依据�
 
 ```json
 {
-  "schema": "designwise-native-contract/v1",
-  "contract_version": "1.0.0",
+  "schema": "designwise-native-contract/v2",
+  "contract_version": "2.0.0",
   "status": "frozen",
   "platform": "android",
   "direction_ref": "direction-approved.md",
@@ -647,14 +647,19 @@ SG5 把每条 `core: true` 的 Intent 映射到真实原生实现，写入 `hand
 {
   "implementation": {
     "candidate": "apk:sha256:<最终候选>",
+    "project_root": "/path/to/real/app/project",
+    "baseline_ref": "<git baseline commit/tag>",
     "mappings": [
       {
         "intent_id": "I-P01-STRUCT",
         "implementation_location": "app/src/main/res/layout/fragment_home.xml",
+        "code_refs": [
+          {"path": "app/src/main/res/layout/fragment_home.xml", "anchor": "HomeRoot", "line": 12},
+          {"path": "app/src/main/java/com/example/ReadingCard.kt", "symbol": "ReadingCard"}
+        ],
         "change_type": "new",
-        "reused_if_any": "reuse_justification 仅在 change_type=reused 时必填",
         "changed_scopes": ["layout", "component", "interaction"],
-        "mechanism": "如何实现设计意图（不是改了哪些文件）",
+        "mechanism": "如何实现设计意图（说明结构/组件/交互真实变化，不是改了哪些文件）",
         "preservation": "preserved",
         "deviation_ids": []
       }
@@ -677,12 +682,12 @@ SG5 把每条 `core: true` 的 Intent 映射到真实原生实现，写入 `hand
 - `change_type` ∈ `new|reused|adjusted`；`changed_scopes` ∈ `layout|component|interaction|motion|haptic|copy|token|color|radius|font|platform_adaptation`；`preservation` ∈ `preserved|adapted_with_deviation|not_preserved`。
 - **旧结构复用**必须写 `reuse_justification`（产品/可读性/平台惯例理由及为何仍满足 Intent）；「最小改动/旧代码可复用」本身不是理由。
 - **偏差**归属：`allowed_variation` 需 `justification`；`contract_revision` 需 `approved_basis`；其余为 `defect`（`open` 在 SG6 阻断，`resolved` 需 `resolution`，或 `accepted` 且有依据）。未记录的偏差按缺陷处理。
-- **换皮识别（不靠行数/组件数）**：当核心 Intent 的 `required_change` 是 `structure` / `behavior` / `structure_and_behavior` 时，若映射只声明 `token/color/radius/font` 改动，或缺少对应 `layout/component`（结构）或 `interaction/motion/haptic/platform_adaptation/component`（行为）范围，校验报 `native-contract-token-only-change` / `native-contract-required-change-scope-missing`。**不得以布局文件修改行数、组件数量或代码量作为机械门槛**；必须根据实际页面结构与设计义务判断是否重建。**4.2 P1-6/P1-7** 行为映射须说明关键任务前/中/后与动效/触觉结果如何保留（如周期切换上下文、取消恢复、触觉确认与静默），不只列 token；但具体原生控件/架构仍由 ZCode 自主决定。
+- **换皮识别（不靠行数/组件数）**：当核心 Intent 的 `required_change` 是 `structure` / `behavior` / `structure_and_behavior` 时，若映射只声明 `token/color/radius/font` 改动，或缺少对应 `layout/component`（结构）或 `interaction/motion/haptic/platform_adaptation/component`（行为）范围，校验报 `native-contract-token-only-change` / `native-contract-required-change-scope-missing`。`scripts/impl_crosscheck.py` 还会读取 `project_root`、按 `baseline_ref` 执行只读基线查询对比真实源码：`code_refs` 路径/行/符号/anchor 必须真实定位到非注释实现单元（XML anchor 展开容器块，symbol 展开声明块），`implementation_location` 须对应并显式声明共享/辅助变化；基线区分存在/确认不存在/读取未知，未知 fail closed。`new` 不得指向基线已存在同一单元（已有文件新单元可记 new）、`adjusted` 必须声明位置发生语义变化、`reused` 必须未变且有理由；核心结构/行为 Intent 需实际变化的非皮肤语义源码引用，只改皮肤资源、源码内样式参数、注释、文档或无关位置拒绝。页面文件未改但共享组件真实重建合法；缺工程现场/基线直接 fail closed，不能只凭 `implementation_location`/声明通过。**不得以布局文件修改行数、组件数量或代码量作为机械门槛**；必须根据实际页面结构与设计义务判断是否重建。**4.2 P1-6/P1-7** 行为映射须说明关键任务前/中/后与动效/触觉结果如何保留（如周期切换上下文、取消恢复、触觉确认与静默），不只列 token；但具体原生控件/架构仍由 ZCode 自主决定。
 - `not_preserved` 不得标成实现完成；`adapted_with_deviation` 必须引用存在且属于同一 Intent 的偏差 id；偏差引用与映射均在契约内，不另建偏差台账。
 
 ### 6.4 SG5 核对口径
 
-按 `SKILL.md` §2 阶段 5 的证据门核对。**构建成功、token 替换、全局换圆角都不能替代落地映射表。** 阶段 5 起 `check-deliverables.py` 校验契约 `implementation`：核心 Intent 映射齐全、偏差引用合法、旧结构复用有依据、换皮/token-only 被识别；`implementation.candidate` 须与 `coverage.json build.id` 一致。结构校验通过不代表设计意图已验真，仍须 SG6 真机证据。
+按 `SKILL.md` §2 阶段 5 的证据门核对。**构建成功、token 替换、全局换圆角都不能替代落地映射表。** 阶段 5 起 `check-deliverables.py` 校验契约 `implementation`：核心 Intent 映射齐全、偏差引用合法、旧结构复用有依据、换皮/token-only 被识别；`implementation.project_root`/`baseline_ref`/`code_refs[]` 由 `impl_crosscheck.py` 对照真实源码与 git 基线核验（缺现场/基线 fail closed，皮肤改动/不存在路径/声明变化但无真实变化报错）；`implementation.candidate` 须与 `coverage.json build.id` 一致。结构校验通过不代表设计意图已验真，仍须 SG6 真机证据。
 
 ---
 
@@ -711,7 +716,7 @@ SG5 把每条 `core: true` 的 Intent 映射到真实原生实现，写入 `hand
 
 发现偏差 → **只改被点名项** → 复验受影响条件 → 更新矩阵与 `coverage.json`。不推倒重来，不顺手改无关内容。
 
-**补充认知咨询**（非规定触发）：三方对照出现重要视觉偏差或设计意图损失、且现有判据无法定性时，提交 HTML 基准与真机同状态截图对（`design-review-handoff.md`）；常规还原、token 替换或无新证据不发起，咨询不改变真机 PASS 判定。
+**GPT 视觉判断与纠偏**（按 `gpt-cognition-loop.md` §2/§3.8；不设固定多轮）：三方对照出现**重要视觉偏差或设计意图损失**、样机与真机差异、网页感/模板感、用户不满或现有判据无法定性时，提交原目标/决策/参考/选定方向/原型/当前实现与真实截图/关键帧/录屏/运行观察，请 GPT 找根因与最高优先级最小结构修复并给可观察修复信号；常规还原、token 替换或无新关键证据不重复发起，意见由 ZCode 核实采纳，不改变真机 PASS 判定。
 
 ### 7.4 SG6 核对口径
 
@@ -748,8 +753,8 @@ SG6 除上面的覆盖验证矩阵外，还要在 `handoff/native-contract.json`
 
 **证据类型与能力边界（机器校验）**：
 - 只接受原生证据：`device_screenshot`、`screen_recording`、`motion_keyframes`、`runtime_observation`、`haptic_observation`。`html_render` / `html_screenshot` / `static_analysis` 一律拒绝（`native-contract-html-not-native-evidence`）。
-- 每条证据必须有 `path`（真实存在、非空、位于任务目录内）、`state`（状态/场景/字体档）、`device`（设备/系统）、`candidate`（必须等于 `coverage.build.id`）；`runtime_observation` 必须是可解析 JSON 且含 `allPass:true` 或 `pass:true`/`ok:true`。
-- 代码层强制能力矩阵：覆盖 `motion_spec` 或声明 `Motion Craft` PASS 需 `screen_recording`/`motion_keyframes`；覆盖 `haptic_spec` PASS 需 `haptic_observation`；覆盖交互/导航或声明 `Interaction Craft`/`Native Feel` PASS 需 `runtime_observation`/`screen_recording`/`motion_keyframes`；结构/状态/排版/适配/组件域 PASS 需 `device_screenshot` 或动态原生证据；**4.2 P1-8** 行为类 Intent（`required_change` 为 `behavior`/`structure_and_behavior`）的 PASS 还必须含至少一种动态原生证据（`screen_recording`/`motion_keyframes`/`runtime_observation`/`haptic_observation`），只有静态截图不能支撑行为 PASS；此外还要满足每条 Intent 自己声明的 `evidence_requirements`。**静态页面截图不能替代动态交互、动效与触觉验证**。
+- 每条证据必须有 `path`（真实存在、非空、位于任务目录内）、`state`（状态/场景/字体档）、`device`（设备/系统）、`candidate`（必须等于 `coverage.build.id`）与 `targets[]`（`scope`/`observable` 命中该 Intent 冻结的 `observable_pass` 并覆盖全部；缺目标/错页错状态拒绝，不允许首页证据充统计页）。媒体先做真实字节/容器预检再经受信解码/视频帧验证；`runtime_observation`、`motion_keyframes`、`haptic_observation` 必须使用对应结构化 schema 并验证目标对、操作/断言机械比较/前后变化/解码像素变化/实测触觉与策略，不能只有 `allPass:true` 或 `ok:true`；结构化单目标证据只证明自身目标对。单目标静态/录屏证据无需区域或帧拆分；同一证据文件跨 Intent/目标复用或单条静态/录屏声明多目标时，须按媒体类型逐目标给定位：截图 `region`，录屏 `time_range`/`segment`/`frame_range`/`keyframes`（合法且落在真实时长/帧数内、彼此不同），文本 locator 或类型错配拒绝；否则 `native-contract-evidence-locator-invalid` / `-evidence-reuse-unlocated`。
+- 代码层强制能力矩阵：覆盖 `motion_spec` 或声明 `Motion Craft` PASS 需 `screen_recording`/`motion_keyframes`；覆盖 `haptic_spec` PASS 需 `haptic_observation`；覆盖交互/导航或声明 `Interaction Craft`/`Native Feel` PASS 需 `runtime_observation`/`screen_recording`/`motion_keyframes`；结构/状态/排版/适配/组件域 PASS 需 `device_screenshot` 或动态原生证据；**4.2 P1-8** 行为类 Intent（`required_change` 为 `behavior`/`structure_and_behavior`）的 PASS 还必须含至少一种动态原生证据（`screen_recording`/`motion_keyframes`/`runtime_observation`/`haptic_observation`），只有静态截图不能支撑行为 PASS；此外还要满足每条 Intent 自己声明的 `evidence_requirements`：可带 `targets`/`scope`/`observable` 绑定适用范围，按绑定目标逐项核销类型（跨目标/换类型不能抵销）；可带 `operation_targets`/`expected_state`/`state_change` 约束运行观察；Intent 可用 `target_pairs` 声明仅部分目标组合适用，否则要求完整目标对覆盖。**静态页面截图不能替代动态交互、动效与触觉验证**。
 - **P1-8 同条件与专业评审**：按 `verification.md` §5.6 对齐设计义务/页面状态/可比数据/字体/设备/最终候选，再比较；截图只证帧，录屏/关键帧证过程，运行观察证断言操作，触觉观察证触感；不按截图数/差异% 判质量。按专业问题检查网页模板感、主视觉识别、空间层级/比例、字体数字图标精修、按压/返回/滚动/手势自然度、动效连续/时序/可理解、意图保留与“样机好真机粗糙”。发现“忠实履行契约仍网页化”回 SG1–SG3 重思视觉语言/交互范式，不在交接层加字段。
 
 ### 7.6 Native Polish Loop 与缺陷归因（4.2 六类根因）

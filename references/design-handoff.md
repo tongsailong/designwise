@@ -2,7 +2,7 @@
 
 > **读这份文档的时机**：设计已在 HTML 原型的真实渲染中稳定，准备交给原生实现（自己或别的工程/agent）时。
 > **一句话立场**：**交付的是规格，不是截图。** 实现端不该靠「看截图猜数值」还原设计——间距猜错 4dp、色值差一号、状态漏一半，就是返工。
-> **与流程的关系**：`app-visual-workflow.md` 阶段 2–3 产出原型、评审与基准图，本文是**阶段 4（原生交接）**的交付包规格；阶段 5 按本包实现，阶段 6 用本包与基准图验收。**4.1 Native-first**：HTML 是设计探索、视觉表达与交互模拟媒介，不再是原生最终验收的唯一基线；原生设计真源是选定方向 + **`handoff/native-contract.json`（`designwise-native-contract/v1`）**——SG2 起草、SG3-B 评审、SG4 冻结、SG5 记录 Intent-to-Code 映射/偏差、SG6 绑定最终候选真机证据。原生技术架构与组件选型由 ZCode 自主决定，交付包提供设计意图、规格与验收依据，不强制 Material Design 3 或特定控件库。
+> **与流程的关系**：`app-visual-workflow.md` 阶段 2–3 产出原型、评审与基准图，本文是**阶段 4（原生交接）**的交付包规格；阶段 5 按本包实现，阶段 6 用本包与基准图验收。**4.1 Native-first**：HTML 是设计探索、视觉表达与交互模拟媒介，不再是原生最终验收的唯一基线；原生设计真源是选定方向 + **`handoff/native-contract.json`（`designwise-native-contract/v2`；v1 仅历史只读兼容）**——SG2 起草、SG3-B 评审、SG4 冻结、SG5 记录 Intent-to-Code 映射/偏差、SG6 绑定最终候选真机证据。原生技术架构与组件选型由 ZCode 自主决定，交付包提供设计意图、规格与验收依据，不强制 Material Design 3 或特定控件库。
 > **四类等价契约（当前重点）**：组件等价与禁用替代 / 绘制层级与命中 / 滚动与可达 / 业务规则出处。缺任何一类，实现端就要靠猜；四类契约的机器可检查索引落在 `native-contract.json` 的 `shared_rules` 与 `intents`，七件套负责人读展开，不重复搬运同一事实。
 
 ---
@@ -124,17 +124,22 @@ handoff/
 
 ## 2.4 Native Design Contract（`handoff/native-contract.json`，4.1 起正式交接依据）
 
-**Schema**：`designwise-native-contract/v1`。同一份契约贯穿 SG2–SG6，不另建第二次账本。
+**Schema**：`designwise-native-contract/v2`（5.0 起）。同一份契约贯穿 SG2–SG6，不另建第二次账本。历史 `designwise-native-contract/v1` 只在显式 `--legacy-v1` / `legacy_v1=True` 下只读解释，不作为新交付验收依据，也不自动把旧弱证据升级成新事实。
 
 | 阶段 | 契约动作 | 必含内容 |
 |---|---|---|
 | SG2 | 建立/逐步完善（`status: draft`） | `shared_rules` 十类规范域草稿、`intents[]`（稳定 ID、core、scope、task、invariants、observable_pass、required_change、forbidden_substitutions、evidence_requirements、requires_motion_demo）、`metadata.device_baseline`/`target_versions`；可从局部域开始 |
 | SG3 | 双维评审写入 `reviews` | `sg3_a`（视觉/产品）与 `sg3_b`（原生体验/平台可行性）各自 status+evidence，互不替代；SG3-B 不过不得进 SG4 |
 | SG4 | 冻结（`status: frozen`） | 十类规范域完整；核心 Intent 完整；N/A 有具体理由；两维评审均 pass；`requires_motion_demo:true` 时 `baselines/motion/` 有实际文件；不要求 APK |
-| SG5 | 写入 `implementation` | `candidate`（绑定最终候选）；核心 Intent 的 `mappings`（位置/change_type/changed_scopes/mechanism/preservation/reuse_justification/deviations）；`deviations`（理由与处置）；识别 token-only 换皮 |
-| SG6 | 写入 `acceptance` | 每条 Intent 记录四条并行状态轴（规格/HTML/原生/真机）与 `result`（PASS/FAIL/NOT_VERIFIED/NOT_TESTED/BLOCKED/N/A）；七维覆盖或具体 N/A；原生证据绑定设备/状态/candidate |
+| SG5 | 写入 `implementation` | `candidate`（绑定最终候选）；`project_root` + `baseline_ref`（工程现场与 git 基线）；核心 Intent 的 `mappings`（`code_refs[]` = path + line/symbol/anchor、change_type、changed_scopes、mechanism、preservation、reuse_justification、deviations）；`deviations`（理由与处置）；`impl_crosscheck` 实际源码/基线核验；识别皮肤换皮 |
+| SG6 | 写入 `acceptance` | 每条 Intent 记录四条并行状态轴（规格/HTML/原生/真机）与 `result`（PASS/FAIL/NOT_VERIFIED/NOT_TESTED/BLOCKED/N/A）；七维覆盖或具体 N/A；原生证据绑定设备/状态/candidate 且每条证据 `targets[]` 命中 Intent 的 `observable_pass` 并覆盖全部可观察项 |
 
-**十类规范域**（`shared_rules` 或 Intent `overrides`/`na` 明确覆盖）：
+**5.0 契约 v2 关键扩展（最小扩展，不新增平行报表）**：
+- **意图→证据绑定**：`acceptance.records[].evidence[]` 使用 `targets: [{scope, observable}]`，`observable` 取自该 Intent 冻结的 `observable_pass`，`scope` 属于 Intent `scope`；PASS 必须按冻结目标对 `scope::observable` 全部覆盖。结构化单目标证据只证明自身记录目标对；单目标静态/录屏无需拆分；同一证据被多个目标复用或单条静态/录屏声明多目标时须按媒体类型逐目标带不同的可解析定位（截图 `region`，录屏 `time_range`/`segment`/`frame_range`/`keyframes`，必须合法且落在真实时长/帧数内）；`evidence_requirements` 可用 `targets`/`scope`/`observable` 绑定目标，并按绑定目标核销类型，可用 `operation_targets`/`expected_state`/`state_change` 约束运行观察；Intent 可用 `target_pairs` 声明部分适用组合。`motion_observed:false` 可作结构有效 FAIL 但不能支撑 PASS。
+- **动态/触觉事实**：`runtime_observation`/`motion_keyframes`/`haptic_observation` 使用对应结构化 schema（见 `verification.md` §5.5/§5.7），媒体经预检 + 可信解码/帧读取，缺能力保持未验证；拒绝只有 `allPass`/`pass`/`ok=true`、目标不匹配、整体失败与局部成功或同目标矛盾冲突、静态截图冒充动态/触觉；真实 FAIL 可保留但不能支撑 PASS。
+- **实现交叉核验**：SG5/SG6 的 `implementation` 必须给真实 `project_root`、`baseline_ref` 与 `code_refs[]`，工具按 git 基线三态验证 new/adjusted/reused、实现单元定位与结构/行为语义变化；`implementation_location` 必须对应 refs 并列出共享/辅助实现变化；只改皮肤/注释/样式参数/文档、引用不存在/无关路径、仅声明不落地、基线读取未知均阻断；页面未改但共享组件真实重建可合法通过。缺工程现场/基线 fail closed；明确诊断区分新/改/复用/平台差异/允许偏差/未实现/不可验证。v2 的 `contract_version` 为 `2.0.0`。
+
+**十类规范域**（`shared_rules` 或 Intent `overrides`/`na` 明确覆盖）：**十类规范域**（`shared_rules` 或 Intent `overrides`/`na` 明确覆盖）：
 
 1. `page_component_mapping` — 页面/组件映射、自定义组件语义、禁止廉价替代；
 2. `state_matrix` — 默认/加载/空/错误/数据不足/权限/锁定等状态；
@@ -271,7 +276,7 @@ Canvas / 自绘 / 叠加层必须写清：
 
 ### 3.4 设计目标 vs 实现自由
 
-- **HTML 与交付包是设计目标，不是配色参考**：核心信息层级、布局关系、视觉语言、交互意图要落地；实现端可为平台适配改控件形态、insets、单位与滚动实现。**4.1 起最终设计真源是选定方向 + 冻结 Native Design Contract；HTML 仅作探索/表达/模拟，冲突时以产品意图与契约为准；HTML 发现更好表达应回写并版本化契约，不得实现端默默照截图或改契约。**
+- **HTML 与交付包是设计目标，不是配色参考**：核心信息层级、布局关系、视觉语言、交互意图要落地；实现端可为平台适配改控件形态、insets、单位与滚动实现。**4.1/5.0 最终设计真源是选定方向 + 冻结 Native Design Contract；HTML 仅作探索/表达/模拟，冲突时以产品意图与契约为准；HTML 发现更好表达应回写并版本化契约，不得实现端默默照截图或改契约。**
 - **允许结构重写**：旧实现与新设计冲突时，页面结构、组件层级、信息架构与交互方式都可以改；**最小 diff 不是验收标准**。
 - **保留旧结构要有理由**：用户任务、可读性、平台惯例、成熟体验可以构成保留理由；「代码可复用」「测试锁住了」「改动更少」不行。映射中 `change_type: reused` 必须写 `reuse_justification`。
 - **设计一致性 ≠ 像素一致**：对设计意图负责，不对像素负责；但「只换了 token」不能算实现。
@@ -310,7 +315,7 @@ Canvas / 自绘 / 叠加层必须写清：
 - [ ] **业务规则出处**逐条可点开；文档与代码冲突已列待决
 - [ ] 旧资源清理清单已给结论
 - [ ] `baselines/` 每个关键页面/状态都有基准图，且来自真实渲染
-- [ ] **`native-contract.json`** 存在且 schema 合法；SG4 `status=frozen`；十类规范域完整；N/A 均有具体理由；核心 Intent 含 task/invariants/observable_pass/evidence_requirements；`requires_motion_demo` 显式判定；SG3-A 与 SG3-B 分别记录且均 pass
+- [ ] **`native-contract.json`** 存在且 schema `designwise-native-contract/v2` 合法；SG4 `status=frozen`；十类规范域完整；N/A 均有具体理由；核心 Intent 含 task/invariants/observable_pass/evidence_requirements；`requires_motion_demo` 显式判定；SG3-A 与 SG3-B 分别记录且均 pass；`implementation.project_root`/`baseline_ref`/`code_refs[]` 可现场核验（SG5 起）；验收证据 `targets[]` 绑定 `observable_pass`（SG6）
 - [ ] 需参考演示的动效已在 `baselines/motion/` 放入真实文件（否则契约说明平台默认规则并显式 `requires_motion_demo:false`）
 - [ ] **P1-6/P1-7**：关键任务前/中/后、触控热区/抬起取消/重复触发、返回/重进/滚动/弹层/输入/恢复已写清；适用动效九项策略与触觉确认/静默/系统设置/无硬件行为已定义；原型/文档/契约对同一动作无冲突描述
 - [ ] 明确标注「HTML 原型是探索/表达/模拟媒介，非实现代码与原生验收唯一基线」

@@ -3,6 +3,7 @@
 
 fixture 用临时目录 + 最小 PNG（只改尾部字节制造不同指纹），不读仓库真实任务。
 """
+import base64
 import json
 import importlib.util
 import os
@@ -14,6 +15,17 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "check-deliverables.py"
+
+PNG_1PX = bytes.fromhex(
+    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+    "0000000a49444154789c6300010000050001"
+    "0d0a2db40000000049454e44ae426082"
+)
+
+TINY_MP4_B64 = (
+    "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"
+)
+
 
 PNG_1PX = bytes.fromhex(
     "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
@@ -39,6 +51,19 @@ def example_evidence_path(task, raw):
     return target
 
 
+def make_png(rgba=(0x20, 0x40, 0x80, 0xFF), width=200, height=200):
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        return (struct.pack(">I", len(payload)) + kind + payload
+                + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    raw = (b"\x00" + bytes(rgba) * width) * height
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
 class CheckDeliverablesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="dw-deliv-")
@@ -59,12 +84,49 @@ class CheckDeliverablesTest(unittest.TestCase):
             self.concepts[tag] = data
         ev = self.task / "evidence"
         ev.mkdir(exist_ok=True)
-        (ev / "native-device.png").write_bytes(PNG_1PX)
-        (ev / "native-recording.mp4").write_bytes(b"fake mp4 recording")
+        (ev / "native-device.png").write_bytes(make_png())
+        (ev / "native-recording.mp4").write_bytes(base64.b64decode(TINY_MP4_B64))
         (ev / "native-observation.json").write_text(
-            json.dumps({"allPass": True, "observations": [
-                {"action": "back", "expect": "P1", "ok": True}]}, ensure_ascii=False),
-            encoding="utf-8")
+            json.dumps({
+                "schema": "designwise-runtime-observation/v1",
+                "candidate": "test-build-0001",
+                "device": "MI 6 Android 9",
+                "scenario": "P1 1.0 default and back",
+                "target_scope": "P1",
+                "observable": "默认态可见核心读数",
+                "operation": {"type": "launch", "target": "P1.MainActivity"},
+                "expected": "P1 default reading visible; 1.6 not clipped",
+                "observed": "P1 default screen reading visible; 1.6 not clipped",
+                "before": {"P1.screen": "P1 launcher"},
+                "after": {"P1.screen": "P1 default", "P1.reading": "visible",
+                          "P1.font_1.6": "not clipped"},
+                "assertions": [
+                    {"target": "P1.reading", "expected": "visible",
+                     "observed": "visible", "passed": True},
+                    {"target": "P1.font_1.6", "expected": "not clipped",
+                     "observed": "not clipped", "passed": True},
+                ],
+                "allPass": True,
+            }, ensure_ascii=False), encoding="utf-8")
+        # 5.0 工程交叉核验现场：真实项目目录 + 基线 commit，源码文件在基线后新增。
+        self.project = self.root / "project"
+        self.project.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=self.project, check=True)
+        subprocess.run(["git", "config", "user.email", "test@example.invalid"],
+                       cwd=self.project, check=True)
+        subprocess.run(["git", "config", "user.name", "test"],
+                       cwd=self.project, check=True)
+        (self.project / "README.md").write_text("baseline\n", encoding="utf-8")
+        subprocess.run(["git", "add", "README.md"], cwd=self.project, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "baseline"],
+                       cwd=self.project, check=True)
+        self.impl_base = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=self.project, check=True,
+            capture_output=True, text=True).stdout.strip()
+        layout = self.project / "app" / "src" / "main" / "res" / "layout"
+        layout.mkdir(parents=True)
+        (layout / "fragment_home.xml").write_text(
+            "<HomeRoot><Reading/></HomeRoot>\n", encoding="utf-8")
         self.write_native_contract()
 
     def write_native_contract(self, mutate=None):
@@ -82,20 +144,32 @@ class CheckDeliverablesTest(unittest.TestCase):
             "custom_component_intent": {"P1": {"ruler": "刻度尺为品牌核心读数组件"}},
             "acceptance_evidence": {"P1": "每条 Intent 绑定最终候选真机证据"},
         }
+        targets = [
+            {"scope": "P1", "observable": "默认态可见核心读数",
+             "region": {"x": 0, "y": 0, "w": 200, "h": 100}},
+            {"scope": "P1", "observable": "1.6 字号不截断",
+             "region": {"x": 0, "y": 100, "w": 200, "h": 100}},
+        ]
+        rec_targets = [
+            {"scope": "P1", "observable": "默认态可见核心读数", "frame_range": [0]},
+            {"scope": "P1", "observable": "1.6 字号不截断", "frame_range": [1]},
+        ]
         ev = [
             {"type": "device_screenshot", "path": "evidence/native-device.png",
              "state": "P1 1.0 default", "device": "MI 6 Android 9",
-             "candidate": "test-build-0001"},
+             "candidate": "test-build-0001", "targets": targets},
             {"type": "screen_recording", "path": "evidence/native-recording.mp4",
-             "state": "P1 enter/back", "device": "MI 6 Android 9",
-             "candidate": "test-build-0001"},
+             "state": "P1 enter/back", "trigger": "launch/back",
+             "device": "MI 6 Android 9",
+             "candidate": "test-build-0001", "targets": rec_targets},
             {"type": "runtime_observation", "path": "evidence/native-observation.json",
              "state": "P1 back returns", "device": "MI 6 Android 9",
-             "candidate": "test-build-0001"},
+             "candidate": "test-build-0001",
+             "targets": [{"scope": "P1", "observable": "默认态可见核心读数"}]},
         ]
         data = {
-            "schema": "designwise-native-contract/v1",
-            "contract_version": "1.0.0",
+            "schema": "designwise-native-contract/v2",
+            "contract_version": "2.0.0",
             "status": "frozen",
             "platform": "android",
             "direction_ref": "direction-approved.md",
@@ -132,9 +206,15 @@ class CheckDeliverablesTest(unittest.TestCase):
             },
             "implementation": {
                 "candidate": "test-build-0001",
+                "project_root": "../../project",
+                "baseline_ref": self.impl_base,
                 "mappings": [{
                     "intent_id": "I-P1-STRUCT",
                     "implementation_location": "app/src/main/res/layout/fragment_home.xml",
+                    "code_refs": [{
+                        "path": "app/src/main/res/layout/fragment_home.xml",
+                        "anchor": "HomeRoot",
+                    }],
                     "change_type": "new",
                     "changed_scopes": ["layout", "component", "platform_adaptation"],
                     "mechanism": "重建首页结构并映射核心读数组件",
@@ -282,7 +362,7 @@ class CheckDeliverablesTest(unittest.TestCase):
         evidence = self.task / "evidence"
         evidence.mkdir(exist_ok=True)
         for name in ("p1-render.png", "p1-device.png"):
-            (evidence / name).write_bytes(b"\x89PNG\r\n\x1a\n")
+            (evidence / name).write_bytes(PNG_1PX)
         # action 证据必须是真实成功的运行记录：check-ui 形状（allPass + interactions）
         (evidence / "p1-action.json").write_text(
             json.dumps({"allPass": True, "reports": [{
@@ -745,6 +825,49 @@ class CheckDeliverablesTest(unittest.TestCase):
         proc, data = self.run_check()
         self.assertEqual(proc.returncode, 0, data)
         self.assertEqual(data["errors"], [])
+
+    def test_full_stage6_deliverable_entry_passes_without_skip_artifacts(self):
+        """完整交付入口正向验证：不跳过原型产物，实际 CLI 严格模式零错误零告警。"""
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        def conclusion_pass(data):
+            data["conclusion"] = "pass"
+
+        self.write_coverage(items=self.legal_stage6_items(), mutate=conclusion_pass)
+        prototype = self.task / "prototype"
+        prototype.mkdir()
+        (prototype / "index.html").write_text(
+            '<!doctype html><html><body><div id="goal">goal</div>'
+            '<div id="goal-sheet"></div></body></html>', encoding="utf-8")
+        (self.task / "prototype-notes.md").write_text(
+            "# 原型记录\n\n## 设计评审\n- 评审轮次：R1\n- 评审范围：P1 首页\n"
+            "- 打磨记录：已修复对齐与层级\n", encoding="utf-8")
+        handoff = self.task / "handoff"
+        handoff.mkdir(exist_ok=True)
+        for name in ("README.md", "structure.md", "design-tokens.md",
+                     "states-interactions.md", "copy-data.md", "assets.md",
+                     "adaptation-a11y.md"):
+            (handoff / name).write_text(f"# {name}\n", encoding="utf-8")
+        baseline = handoff / "baselines" / "motion"
+        baseline.mkdir(parents=True)
+        (baseline / "motion.mp4").write_bytes(base64.b64decode(TINY_MP4_B64))
+        (self.task / "verification-report.md").write_text(
+            "# 验证报告\n\n被测候选：test-build-0001\n\n## 工程验收\n"
+            "- 构建与真机绑定通过\n\n## 设计验收\n- 设计意图逐项对照通过\n\n"
+            "| 项 | 结果 |\n|---|---|\n| 动效与反馈 | 录屏/运行动效已验证 |\n"
+            "| 体验状态与转场 | 默认、弹层已验 |\n\n"
+            "工程验收：通过；设计验收：通过。\n", encoding="utf-8")
+        proc, data = self.run_check("--strict", stage="6")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["errors"], [])
+        self.assertEqual(data["warnings"], [])
+        for artifact in ("prototype/index.html", "prototype-notes.md",
+                         "handoff/README.md", "handoff/adaptation-a11y.md",
+                         "verification-report.md"):
+            self.assertIn(artifact, data["checked"])
 
     def test_native_first_stage6_skips_html_artifacts(self):
         """全部 deferred-native 且原生已验：不要求原型与七件套，但状态与真机证据仍要齐。"""

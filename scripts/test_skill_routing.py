@@ -404,7 +404,7 @@ class DecisionOwnershipContractTests(unittest.TestCase):
     def test_06_copilot_interface_is_host_adapted(self):
         # 宿主已经不存在或已退役的入口，不得再作为可执行规则出现在分发文档里。
         for rel in doc_paths():
-            text = read(rel)
+            text = read(rel).replace("copilot-sol-consult/v2", "")
             for cmd in ("sol-consult", "sol-review", "sol-accept",
                         "copilot_dispatch.py", "cognition-consult",
                         "cognition-review", "cognition-accept"):
@@ -1880,9 +1880,10 @@ class NativeCraftV41ContractTests(unittest.TestCase):
         for phrase in ("Native-first Design", "原生 App 是最终设计目标",
                        "HTML 原型只用于设计探索", "不再是 Android 原生实现和最终验收的唯一设计基线",
                        "不得机械翻译 HTML", "handoff/native-contract.json",
-                       "designwise-native-contract/v1", "不另建第二套设计账本"):
+                       "designwise-native-contract/v2", "v1 仅显式 legacy 只读",
+                       "不另建第二套设计账本"):
             self.assertIn(phrase, self.skill)
-        for phrase in ("Native-first", "native-contract.json", "4.2.0"):
+        for phrase in ("Native-first", "native-contract.json", "5.0.0"):
             self.assertIn(phrase, self.readme)
             self.assertIn(phrase, self.readme_en)
 
@@ -2045,7 +2046,7 @@ class NativeCraftP1ContractTests(unittest.TestCase):
     def test_01_skill_declares_4_2_p1_and_integrates_into_single_flow(self):
         for phrase in ("4.2 Native Design Craft（P1）", "P1-5 材料与深度设计工艺",
                        "P1-6 原生交互设计", "P1-7 动效与触觉策略",
-                       "P1-8 真机视觉与交互验证", "4.2.0",
+                       "P1-8 真机视觉与交互验证", "5.0.0",
                        "不新增流程、Skill、独立契约或第二缺陷账本"):
             self.assertIn(phrase, self.skill)
         self.assertIn("任务关系与产品表达（4.2 P1-5）", self.skill)
@@ -2068,8 +2069,8 @@ class NativeCraftP1ContractTests(unittest.TestCase):
         self.assertIn("不禁止卡片/圆角/阴影/渐变/玻璃", self.composition)
         for phrase in ("任务关系与构图", "产品独有表达"):
             self.assertIn(phrase, self.directions)
-        self.assertIn("4.2 P1", self.readme)
-        self.assertIn("4.2 P1", self.readme_en)
+        self.assertIn("5.0", self.readme)
+        self.assertIn("5.0", self.readme_en)
 
     def test_03_p1_6_interaction_before_during_after_enters_handoff_and_acceptance(self):
         for phrase in ("原生交互设计深度（4.2 P1-6）", "前 → 中 → 后",
@@ -2115,7 +2116,7 @@ class NativeCraftP1ContractTests(unittest.TestCase):
         self.assertIn("P1 原生设计工艺路由", self.routing)
 
 class VersionContractTests(unittest.TestCase):
-    """正式版本元数据：frontmatter version 为唯一权威，DesignWise 4.2.0 Native Design Craft P1。"""
+    """正式版本元数据：frontmatter version 为唯一权威，DesignWise 5.0.0 定向重构与升级。"""
 
     @classmethod
     def setUpClass(cls):
@@ -2126,14 +2127,14 @@ class VersionContractTests(unittest.TestCase):
     def test_01_formal_version_is_4_2_0(self):
         m = re.search(r"^version:\s*(.*?)\s*$", self.skill, re.M)
         self.assertIsNotNone(m)
-        self.assertEqual(m.group(1), "4.2.0")
+        self.assertEqual(m.group(1), "5.0.0")
 
     def test_02_description_and_readmes_unify_4_1_inheritance(self):
-        self.assertIn("description: DesignWise 4.2.0", self.skill)
+        self.assertIn("description: DesignWise 5.0.0", self.skill)
         self.assertIn("huashu-design", self.readme)
         self.assertIn("huashu-design", self.readme_en)
-        self.assertIn("4.2.0", self.readme)
-        self.assertIn("4.2.0", self.readme_en)
+        self.assertIn("5.0.0", self.readme)
+        self.assertIn("5.0.0", self.readme_en)
         self.assertIn("frontmatter", self.readme)
         self.assertIn("frontmatter", self.readme_en)
         self.assertIn("MIT", self.readme)
@@ -2255,12 +2256,116 @@ class LayeringAndRoutingContractTests(unittest.TestCase):
 
     def test_08_readmes_carry_4_1_and_inheritance(self):
         for text, lang in ((self.readme, "zh"), (self.readme_en, "en")):
-            self.assertIn("4.2.0", text)
+            self.assertIn("5.0.0", text)
             self.assertIn("huashu-design", text)
             self.assertIn("routing-table.md", text)
         self.assertIn("三方向", self.readme)
         self.assertIn("three-direction", self.readme_en.lower())
 
+
+
+class ArchitectureV50ContractTests(unittest.TestCase):
+    """5.0 定向架构重构契约：九项优化写入规则文档与可执行模块，不新增第二流程。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.skill = read("SKILL.md")
+        cls.flow = read("references/app-visual-workflow.md")
+        cls.handoff = read("references/design-handoff.md")
+        cls.verify = read("references/verification.md")
+        cls.routing = read("references/routing-table.md")
+        cls.gpt = read("references/gpt-cognition-loop.md")
+        cls.research = read("references/design-research.md")
+        cls.product = read("references/product-understanding.md")
+        cls.readme = read("README.md")
+        cls.readme_en = read("README.en.md")
+
+    def test_01_copilot_authority_decoupled_and_legacy_alias_fallback(self):
+        adapter = read("scripts/copilot_verify_adapter.py")
+        cognition = read("scripts/cognition_record.py")
+        self.assertIn("consult_result_validity", adapter)
+        self.assertIn("copilot_verify_adapter", cognition)
+        self.assertNotIn("gpt-6.3-astra", adapter)
+        self.assertNotIn("fallback_used == True", cognition)
+        for phrase in ("consult_result_validity", "合法别名", "授权 fallback", "fail closed"):
+            self.assertIn(phrase, self.gpt)
+        for phrase in ("授权 fallback", "合法别名", "Copilot 正式校验"):
+            self.assertIn(phrase, self.skill + self.readme + self.readme_en)
+
+    def test_02_unified_evidence_facts_and_target_binding(self):
+        facts = read("scripts/evidence_facts.py")
+        native = read("scripts/native_contract.py")
+        deliv = read("scripts/check-deliverables.py")
+        self.assertIn("def validate_runtime_observation", facts)
+        self.assertIn("def validate_motion_keyframes", facts)
+        self.assertIn("def validate_haptic_observation", facts)
+        self.assertIn("evidence_facts", native)
+        self.assertIn("import evidence_facts", deliv)
+        for phrase in ("designwise-native-contract/v2", "observable_pass", "targets[]",
+                       "designwise-runtime-observation/v1", "designwise-motion-keyframes/v1",
+                       "designwise-haptic-observation/v1"):
+            self.assertIn(phrase, self.handoff + self.flow + self.verify)
+        for phrase in ("targets[]", "observable_pass", "evidence_facts"):
+            self.assertIn(phrase, self.skill)
+
+    def test_03_dynamic_evidence_authenticity_and_honest_boundaries(self):
+        for phrase in ("allPass", "断言", "前后变化", "真实设备", "模拟器",
+                       "同一证据跨目标复用", "time_range"):
+            self.assertIn(phrase, self.verify + self.handoff + self.skill)
+        facts = read("scripts/evidence_facts.py")
+        for phrase in ("observed", "assertions", "before_state", "after_state",
+                       "perceived", "method", "system_setting"):
+            self.assertIn(phrase, facts)
+
+    def test_04_intent_to_code_crosscheck_contract(self):
+        cross = read("scripts/impl_crosscheck.py")
+        for phrase in ("project_root", "baseline_ref", "code_refs", "skin",
+                       "change_type", "crosscheck_implementation"):
+            self.assertIn(phrase, cross)
+        for phrase in ("project_root", "baseline_ref", "code_refs[]", "impl_crosscheck.py",
+                       "共享组件", "fail closed", "皮肤"):
+            self.assertIn(phrase, self.verify + self.flow + self.skill)
+
+    def test_05_competitor_product_and_visual_correction_wired(self):
+        self.assertIn("### 2.2 真实使用机制拆解", self.research)
+        for phrase in ("核心任务", "用户路径", "首屏", "信息优先级", "观察", "推断", "未知",
+                       "值得学", "原创", "品牌资产"):
+            self.assertIn(phrase, self.research)
+        self.assertIn("### 3.1 痛点 / 爽点 / 痒点", self.product)
+        self.assertIn("### 4.1 产品独有表达与体验记忆点", self.product)
+        for phrase in ("痛点/爽点/痒点", "产品独有表达", "计步器", "模板"):
+            self.assertIn(phrase, self.product + self.skill)
+        self.assertIn("### 3.8 全链路视觉判断与主动纠偏", self.gpt)
+        for phrase in ("全链路视觉判断", "真实像素", "根因", "可观察修复信号", "不设固定多轮",
+                       "视觉判断与纠偏"):
+            self.assertIn(phrase, self.gpt + self.skill)
+        for phrase in ("竞品真实使用", "痛点/爽点/痒点", "GPT 全链路视觉纠偏", "产品独有表达"):
+            self.assertIn(phrase, self.readme + self.readme_en)
+
+    def test_06_modular_validators_and_legacy_compatibility(self):
+        required = ("scripts/evidence_facts.py", "scripts/impl_crosscheck.py",
+                    "scripts/native_contract.py", "scripts/copilot_verify_adapter.py")
+        for rel in required:
+            self.assertTrue(os.path.exists(os.path.join(ROOT, rel)), rel)
+        for phrase in ("legacy_v1", "native-contract-legacy-v1", "只读"):
+            self.assertIn(phrase, read("scripts/native_contract.py") + self.verify + self.handoff)
+        self.assertIn("evidence_facts", read("scripts/check-deliverables.py"))
+        self.assertIn("不新增第二套流程", self.readme)
+        self.assertIn("single", self.readme_en.lower())
+
+    def test_07_progressive_loading_by_task_scope(self):
+        self.assertIn("典型任务加载范围", self.routing)
+        for scenario in ("单按钮/单组件", "单个弹层/对话框", "单页重设计",
+                         "整机/新体系重设计", "竞品/参考学习", "诊断/评审",
+                         "原生实现/保真修复"):
+            self.assertIn(scenario, self.routing)
+        self.assertIn("不改变阶段适用性", self.routing)
+        self.assertIn("局部任务不强制", self.routing)
+        size = os.path.getsize(os.path.join(ROOT, "SKILL.md"))
+        self.assertLessEqual(size, 100000)
+        self.assertIn("路由", self.routing)
+        self.assertIn("按需加载", self.routing)
+        self.assertIn("不得借轻量化删除", self.routing)
 
 
 if __name__ == "__main__":

@@ -21,6 +21,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import copilot_verify_adapter as copilot_verify
+
 SCHEMA = "designwise-design-cognition/v1"
 CONSULT_SCHEMA = "copilot-sol-consult/v2"
 META_SCHEMA = "designwise-image-meta/v1"
@@ -113,44 +115,58 @@ def check_string_list(value: Any, label: str, errors: list[str], allow_empty: bo
 
 
 def check_consult(
-    task_dir: Path, rec_rel: str, label: str, errors: list[str]
+    task_dir: Path, rec_rel: str, label: str, errors: list[str],
+    disclosures: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
-    """读取并检查 Copilot 官方记录中的身份/fallback/原始回复引用事实。
+    """读取 Copilot 官方记录，并交给 Copilot 正式校验接口判断有效性。
 
-    这里不重算上游身份；只拒绝引用缺字段、身份无效或 fallback 的记录。宿主记录本身是权威。
+    权威边界：模型身份/合法别名/授权 fallback/响应有效性由 Copilot 官方
+    `consult_result_validity` 判定，本函数不复制算法也不信任可编辑的单个布尔字段；
+    DesignWise 只校验记录可消费品（schema/mode/reply_text）与官方有效性。
     """
     if not isinstance(rec_rel, str) or not rec_rel.strip():
         errors.append(f"{label}: consult_record missing")
         return None
     path = resolve_path(task_dir, rec_rel)
-    data = load_json(path, f"{label}.consult_record", errors)
-    if data is None:
+    if not path.is_file():
+        errors.append(f"{label}.consult_record: file missing: {path}")
+        return None
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        errors.append(f"{label}.consult_record: cannot read record: {exc}")
+        return None
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        errors.append(f"{label}.consult_record: cannot read JSON: {exc}")
+        return None
+    if not isinstance(data, dict):
+        errors.append(f"{label}.consult_record: JSON top level must be an object")
         return None
     if data.get("schema") != CONSULT_SCHEMA:
         errors.append(f"{label}: consult schema is {data.get('schema')!r}, expected {CONSULT_SCHEMA}")
     if data.get("mode") != "CONSULT":
         errors.append(f"{label}: consult mode must be CONSULT, got {data.get('mode')!r}")
-    if data.get("ok") is not True:
-        errors.append(f"{label}: consult record is not ok=true")
-    if data.get("identity_valid") is not True:
-        errors.append(f"{label}: consult record identity_valid is not true")
-    requested = data.get("requested_model")
-    actual = data.get("actual_model")
-    if not requested or not actual or requested != actual:
-        errors.append(
-            f"{label}: primary model identity mismatch "
-            f"(requested={requested!r}, actual={actual!r})"
-        )
-    fallback = data.get("fallback_used")
-    if fallback is None:
-        fallback = data.get("fallback")
-    if fallback is not False:
-        errors.append(f"{label}: fallback must be false (got {fallback!r})")
-    for key in ("request_key", "reply_sha256"):
-        if not isinstance(data.get(key), str) or not data[key].strip():
-            errors.append(f"{label}: consult record missing {key}")
     if not isinstance(data.get("reply_text"), str) or not data["reply_text"].strip():
         errors.append(f"{label}: consult record has no reply_text")
+    # 解析与官方校验消费同一份原始记录字节；磁盘内容变化由适配器 fail closed。
+    verification = copilot_verify.verify_copilot_record_data(raw, record_path=path)
+    data["_designwise_copilot_verification"] = verification
+    facts = copilot_verify.summarize_record_facts(data, verification)
+    data["_designwise_record_facts"] = facts
+    if disclosures is not None:
+        disclosures.append({"label": label, **facts})
+    if not verification.get("available"):
+        errors.append(
+            f"{label}: copilot official verification unavailable "
+            f"({verification.get('error') or 'unknown error'})"
+        )
+    elif not verification.get("valid"):
+        detail = "; ".join(
+            list(verification.get("reasons") or []) + list(verification.get("problems") or [])
+        ) or "consult_result_validity=false"
+        errors.append(f"{label}: copilot official validation failed: {detail}")
     return data
 
 
@@ -188,14 +204,16 @@ def check_status_block(block: Any, label: str, errors: list[str]) -> str | None:
     return status
 
 
-def check_requirement(task_dir: Path, rec: dict[str, Any], errors: list[str]) -> None:
+def check_requirement(task_dir: Path, rec: dict[str, Any], errors: list[str],
+                      disclosures: list[dict[str, Any]] | None = None) -> None:
     req = rec.get("requirement")
     if not isinstance(req, dict):
         errors.append("requirement: missing object")
         return
     status = check_status_block(req, "requirement", errors)
     if status == "done":
-        check_consult(task_dir, req.get("consult_record", ""), "requirement", errors)
+        check_consult(task_dir, req.get("consult_record", ""), "requirement", errors,
+                      disclosures)
         cog = req.get("cognition")
         if not isinstance(cog, dict):
             errors.append("requirement.cognition: missing object")
@@ -230,20 +248,23 @@ def check_requirement(task_dir: Path, rec: dict[str, Any], errors: list[str]) ->
                 )
             if site.get("feedback_consult"):
                 check_consult(
-                    task_dir, site["feedback_consult"], "requirement.site_evidence.feedback", errors
+                    task_dir, site["feedback_consult"], "requirement.site_evidence.feedback",
+                    errors, disclosures
                 )
     elif status in ("skipped", "unavailable"):
         pass
 
 
-def check_direction(task_dir: Path, rec: dict[str, Any], errors: list[str]) -> None:
+def check_direction(task_dir: Path, rec: dict[str, Any], errors: list[str],
+                    disclosures: list[dict[str, Any]] | None = None) -> None:
     direction = rec.get("direction")
     if not isinstance(direction, dict):
         errors.append("direction: missing object")
         return
     status = check_status_block(direction, "direction", errors)
     if status == "done":
-        check_consult(task_dir, direction.get("consult_record", ""), "direction", errors)
+        check_consult(task_dir, direction.get("consult_record", ""), "direction", errors,
+                      disclosures)
         if not has_value(direction.get("summary")):
             errors.append("direction.summary: must be non-empty")
         check_dispositions(direction.get("dispositions"), "direction", errors)
@@ -252,7 +273,8 @@ def check_direction(task_dir: Path, rec: dict[str, Any], errors: list[str]) -> N
 
 
 def check_prompt(
-    task_dir: Path, prompt: dict[str, Any], label: str, errors: list[str]
+    task_dir: Path, prompt: dict[str, Any], label: str, errors: list[str],
+    disclosures: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
     if not isinstance(prompt, dict):
         errors.append(f"{label}: must be an object")
@@ -281,7 +303,7 @@ def check_prompt(
         task_dir, prompt.get("final_prompt", ""),
         prompt.get("final_prompt_sha256"), f"{label}.final_prompt", errors,
     )
-    check_consult(task_dir, prompt.get("consult_record", ""), label, errors)
+    check_consult(task_dir, prompt.get("consult_record", ""), label, errors, disclosures)
     dispositions = check_dispositions(prompt.get("dispositions"), label, errors)
     if initial and final:
         same = sha256_file(initial) == sha256_file(final)
@@ -302,6 +324,7 @@ def check_generation(
     manifest_rel: str | None,
     label: str,
     errors: list[str],
+    disclosures: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
     if not isinstance(gen, dict):
         errors.append(f"{label}: must be an object")
@@ -440,6 +463,7 @@ def check_diagnosis_entry(
     diag: Any,
     label: str,
     errors: list[str],
+    disclosures: list[dict[str, Any]] | None = None,
 ) -> None:
     if not isinstance(diag, dict):
         errors.append(f"{label}: must be an object")
@@ -451,7 +475,7 @@ def check_diagnosis_entry(
         errors.append(
             f"{label}.issue_type must be one of {ISSUE_TYPES}, got {diag.get('issue_type')!r}"
         )
-    record = check_consult(task_dir, diag.get("consult_record", ""), label, errors)
+    record = check_consult(task_dir, diag.get("consult_record", ""), label, errors, disclosures)
     images = diag.get("images")
     if not isinstance(images, list) or not images:
         errors.append(f"{label}.images: must be non-empty (真实像素)")
@@ -523,12 +547,13 @@ def check_diagnosis(
     gen: dict[str, Any],
     label: str,
     errors: list[str],
+    disclosures: list[dict[str, Any]] | None = None,
 ) -> None:
     diag = gen.get("diagnosis")
     if not isinstance(diag, dict):
         errors.append(f"{label}.diagnosis: missing object (done/skipped/unavailable)")
     else:
-        check_diagnosis_entry(task_dir, diag, f"{label}.diagnosis", errors)
+        check_diagnosis_entry(task_dir, diag, f"{label}.diagnosis", errors, disclosures)
     # 同一生成图可先有早先诊断、后做修订/页面复验；diagnosis 保留最新诊断，早先诊断进 history。
     history = gen.get("diagnosis_history")
     if history is not None:
@@ -537,7 +562,7 @@ def check_diagnosis(
         else:
             for i, item in enumerate(history):
                 check_diagnosis_entry(
-                    task_dir, item, f"{label}.diagnosis_history[{i}]", errors
+                    task_dir, item, f"{label}.diagnosis_history[{i}]", errors, disclosures
                 )
 
 
@@ -625,15 +650,16 @@ def validate(task_dir: Path, record: dict[str, Any]) -> tuple[list[str], dict[st
         errors.append(f"schema: {record.get('schema')!r}, expected {SCHEMA}")
     if not has_value(record.get("task")):
         errors.append("task: non-empty required")
-    check_requirement(task_dir, record, errors)
-    check_direction(task_dir, record, errors)
+    disclosures: list[dict[str, Any]] = []
+    check_requirement(task_dir, record, errors, disclosures)
+    check_direction(task_dir, record, errors, disclosures)
     prompts_list = record.get("prompts")
     prompts: dict[str, dict[str, Any]] = {}
     if not isinstance(prompts_list, list):
         errors.append("prompts: must be a list")
         prompts_list = []
     for i, prompt in enumerate(prompts_list):
-        result = check_prompt(task_dir, prompt, f"prompts[{i}]", errors)
+        result = check_prompt(task_dir, prompt, f"prompts[{i}]", errors, disclosures)
         if result and result.get("id"):
             if result["id"] in prompts:
                 errors.append(f"prompts: duplicate id {result['id']!r}")
@@ -650,7 +676,7 @@ def validate(task_dir: Path, record: dict[str, Any]) -> tuple[list[str], dict[st
         errors.append("generations: at least one real generation entry required")
     for i, gen in enumerate(generations_list):
         label = f"generations[{i}]"
-        check_generation(task_dir, gen, prompts, manifest_rel, label, errors)
+        check_generation(task_dir, gen, prompts, manifest_rel, label, errors, disclosures)
         if isinstance(gen, dict):
             gid = gen.get("id")
             if has_value(gid):
@@ -663,7 +689,7 @@ def validate(task_dir: Path, record: dict[str, Any]) -> tuple[list[str], dict[st
                 p = prompts[str(gen["prompt_id"])]
                 if p.get("status") == "done" and not p.get("final_prompt"):
                     errors.append(f"{label}: referenced prompt {gen['prompt_id']!r} has no valid final_prompt")
-            check_diagnosis(task_dir, gen, label, errors)
+            check_diagnosis(task_dir, gen, label, errors, disclosures)
             parent = gen.get("parent")
             if parent is not None:
                 if parent not in generations:
@@ -694,6 +720,7 @@ def validate(task_dir: Path, record: dict[str, Any]) -> tuple[list[str], dict[st
             for g in generations_list
         ),
         "iterations": len(record.get("iterations") or []),
+        "consult_disclosures": disclosures,
         "errors": errors,
     }
     return errors, summary

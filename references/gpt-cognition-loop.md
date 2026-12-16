@@ -10,12 +10,12 @@
 
 ## 1. 边界：只用正式 Copilot，只做一次真实认知链
 
-- **唯一通道**：当前正式 Copilot 的咨询入口（`copilot-integration.md` §4.0 的统一宿主适配）。不新建第二套 GPT 调用、Provider、路由、凭据、图片证据库、审计台账或模型身份核验机制。
+- **唯一通道**：当前正式 Copilot 的咨询入口（`copilot-integration.md` §4.0 的统一宿主适配）。不新建第二套 GPT 调用、Provider、路由、凭据、图片证据库、审计台账或模型身份核验机制；**不重新实现 Copilot 身份核验或审计台账**。
 - **两类能力链分开**：GPT 认知咨询（本文件）与 Copilot 工程治理（合同/状态/证据/收口）相互独立；是否咨询按本文触发规则判断，不取决于是否建治理合同；进入治理本身不触发认知，规定场景的认知咨询也不需要治理合同。
 - **规定触发优先**：本文规定必须参与的环节（阶段 0 规定场景、Prompt 共创、用户明确要求或关键素材的视觉诊断等）必须真实发起；`design-review-handoff.md` §1 的「影响面大 × 有真实产物 × 实质不确定」只用于规定场景之外的可选审美咨询，不能覆盖或减免规定触发。
 - **CONSULT 与 REVIEW 分开**：需求理解、方向推演、Prompt 共创、图片缺陷诊断、新证据修正用 CONSULT；重大视觉方向的独立挑战、重要候选的阶段性审查、用户明确要求的独立评审才用 REVIEW。不得把每次 CONSULT 自动升级为 REVIEW；REVIEW 仍按 `design-review-handoff.md` 与宿主正式入口执行。
 - **不重复调用**：同一问题、同一批像素/材料、同一决策不重复发起；只有新的实质证据、问题根因变化或原判断被推翻时才带增量重问。没有新证据时，ZCode 沿用已有记录并继续本地判断。
-- **失败如实降级**：入口不可用、图片传不进去、身份无法核验或发生 fallback 时，记录「未完成真实主模型认知」及原因，继续本地设计与验收；**不得伪造调用、模型身份、图片理解或 fallback=false**。
+- **失败如实降级**：入口不可用、图片传不进去或记录无法通过 Copilot 正式有效性校验时，记录「未完成真实 GPT 认知」及原因（模型调用失败/身份或响应无法由官方校验确认时为「未完成真实主模型认知」，授权 fallback 经校验通过后按实际模型披露），继续本地设计与验收。**合法别名回显与 Copilot 授权的 fallback 是合法结果**：以 Copilot 正式校验接口为准接受并透明披露实际模型、`fallback_tier` 与尝试链，不冒充主模型；**GPT fallback：如实记录实际模型与 fallback 情况**；不得伪造调用、模型身份、图片理解或 fallback 状态。
 - **不反客为主**：GPT 不执行工程、不改文件、不替 ZCode 做设计决策或工程决策；ZCode 保留设计判断、技术决策和工程执行权，逐条判断建议并记录 `ADOPTED` / `MODIFIED` / `REJECTED`。
 
 ---
@@ -30,6 +30,7 @@
 | **Prompt 共创** | **首次正式生成方向图、主视觉或重要图片素材前必须参与**；或诊断后需要重写 Prompt 时 | 设计 Brief、初始 Prompt、硬约束、视觉上下文包（参考素材路径/用途；需要判断像素时附真实参考图） | 至少包含：设计意图、主体及构图、视觉风格和材质、色彩/光照/层次、图片比例及使用场景、必须保留的元素、必须避免的问题、完整优化版 Prompt、主要修改理由及生成风险 | 复用已共创的系列 Prompt、纯技术性局部编辑且不改提示词语义、仅调整参数且不改变设计意图；写理由并绑定沿用的 Prompt |
 | **阶段 3 / 生图后视觉诊断** | 生成后**用户明确要求或关键素材评审时必须参与**；正式素材、方向关键图、主视觉、需要判断放入页面后的效果，或用户对生成图不满意、自评仍有实质视觉不确定时 | **真实图片像素**（原始生成图；判断页面使用效果时再加目标位置说明与真实页面渲染截图），设计 Brief、Prompt、约束与问题 | 是否符合需求/Brief/Prompt；构图、比例与视觉重心、色彩/材质/光照、主体细节与生成缺陷、与 App 视觉体系及页面使用问题；每项含缺陷描述、图片中的可见证据、对最终体验的影响、优先级（P0/P1/P2）与可执行修改建议 | 确定性处理、纯非视觉的格式/裁切调整、已有同批像素同问题结论且无新像素；写理由 |
 | **迭代反馈** | 诊断发现需修改、或真实页面/新证据改变判断 | 新图片/新截图、执行结果、变化点、原诊断 | 先分类问题：方向 / 构图 / 主体 / 风格 / 局部瑕疵 / 使用效果 / 页面展示；按问题类型选择重新推演方向、改 Prompt、调主体比例、优化视觉描述、局部编辑、结合真实页面重诊或改页面重渲染；记录前后版本与新证据下的判断修正 | 问题已解决且无新证据；不得为固定轮次重复生成或重复 CONSULT |
+| **全链路视觉判断与纠偏（5.0）** | 按需参与需求/产品洞察、竞品与方向研究、方向取舍、Prompt/图像计划、生成诊断、高保真原型评审、原生实现偏差与真机体验诊断、修复后判断；有真实像素/运行证据且存在视觉判断不确定、方向漂移、网页感/模板感、样机与真机偏差、用户不满或关键实现偏差时 | 原目标/用户决策/参考/选定方向/设计原型/当前实现/真实截图/交互关键帧/历史问题（有图给真实图，动态问题给关键帧/录屏/运行观察） | 证据化视觉/体验问题清单、UX 影响、根因与不确定性、最高优先级修复、可观察修复信号、后续复验方式；按 §3.8 输出 | 无新关键证据/仅机械参数调整/已有同证据同问题结论且无变化；写理由；不设固定多轮流程 |
 
 **入口顺序不能跳**：需求认知先于方向投入，现场核实先于把推断当事实，Prompt 共创先于正式生成，视觉诊断先于把生成物当最终素材；规定场景必须真实调用（或诚实降级），不得以可选咨询口径跳过；每一步不等待外部批准，但必须留下真实材料、真实调用（或诚实降级）与 ZCode 处置。
 
@@ -129,6 +130,23 @@ ZCode 核实每条建议，记录 `ADOPTED` / `MODIFIED` / `REJECTED` 与理由�
 - 每次迭代保留前后版本、Prompt 哈希、图片哈希、GPT 咨询记录与 ZCode 处置结果；迭代后用新图片/新证据回传（`--prior-consult` + `--feedback`）让 GPT 修正原判断，ZCode 自主决定采纳/修改/拒绝。
 - 每次迭代必须关联前一版本（parent image sha256 / 资产版本 / meta 文件），保留优化前后真实结果供比较；不人为设定固定迭代次数，以设计质量与验收判据达标为停止条件。只改页面、未换生成图的 `page_recheck` 用真实渲染截图的前后 sha256 记录（同一 generation 可复用），不为了凑版本链重生成图片。
 
+### 3.8 全链路视觉判断与主动纠偏（5.0）
+
+复用现有 Copilot 咨询/图片传输/GPT 链路，不另建视觉模型、固定多轮评审流程或第二套证据系统。GPT 作为设计认知顾问，按任务需要在以下节点参与（触发见 §2 与 §5；普通机械修改不强制）：需求/产品洞察与痛点—爽点—痒点转译（§3.1）、竞品/参考研究与方向取舍（§3.3，素材由 ZCode 提供）、Prompt/图像计划优化（§3.4/§3.5）、生成图诊断（§3.6）、高保真原型评审、原生实现偏差、真机体验诊断与修复后判断（§3.7/§3.8）。
+
+**材料**：原目标与用户最新决定、参考/竞品观察、选定方向、设计原型/契约、当前实现与 git 基线信息（如适用）、真实截图/交互关键帧/录屏/运行观察、历史问题与已处置记录。没有真实图片/关键证据时必须标 `NOT VERIFIED` 或 `--allow-text-visual --reason`，不得用路径/文字描述冒充视觉判断；`image_delivery.payload_attached.verified=true` 只证明交付，不等于理解画面，仍须 ZCode 对照原图做 `visual_understanding_check`。
+
+**重点找什么**（每项必须给可见/可观察证据，不凭形容词）：
+- 网页感/模板感/廉价感：营销 hero、等权卡片墙、桌面 Dashboard、胶囊堆、通用渐变/玻璃、装饰堆叠；
+- 信息层级混乱、首屏主角不明确、主动作弱或与装饰竞争、无意义留白/过密；
+- 过度卡片化、装饰干扰语义（如进度/位置/控件被误读）、材质/层级逻辑空洞；
+- 字体/数字/单位/图标/组件质量：单位缺失或从属错误、对齐/字重/等宽数字、图标线宽/尺寸、组件状态与比例；
+- 缺乏产品个性/方向漂移、参考只借外观没借机制、产品事实被模板替代；
+- 原型→原生失真、非原生平台习惯（网页控件、hover 依赖、假手势）、契约与实现矛盾、忠实实现仍网页化或实现缺陷误归因；
+- 根因与不确定性：区分产品设计/视觉语言/交互设计/原生交接/原生实现/平台适配；证据不足处标 `UNKNOWN`，不编造交互/触控/触觉失败。
+
+**建议输出格式（优先，不强迫固定 JSON 之外的新台账）**：每条问题写 `证据（图/区域/状态/关键帧）→ 可见事实 → 用户体验影响 → 根因与不确定性 → 最高优先级修复（最小结构改动）→ 可观察修复信号 → 后续验证方式`；另列需保留项与证据缺口。禁止用“更高级/更现代”代替动作，禁止请 GPT 审批或代替用户决策。ZCode 对照现场证据逐条处置（`ADOPTED/MODIFIED/REJECTED`），执行修改并复验；结论与原始记录仍进入 Copilot 官方记录与 `design-cognition.json`，不另建台账。
+
 ---
 
 ## 4. ZCode 处置与设计追溯记录
@@ -162,7 +180,7 @@ ZCode 核实每条建议，记录 `ADOPTED` / `MODIFIED` / `REJECTED` 与理由�
 | `generations[].diagnosis_history` | 否 | 同一生成图在修订/页面复验前的早先视觉诊断列表；每项结构与 `diagnosis` 相同，同样校验真实图片、官方 consult 记录、视觉准入与 `visual_understanding_check`；最新诊断留在 `diagnosis` |
 | `iterations[]` | 否（有迭代则必填） | `issue_type`、`action`（`direction_rethink`/`prompt_revise`/`regenerate`/`local_edit`/`page_recheck`）、`rationale`、`from_generation`、`to_generation`；图片迭代用 `before_sha256`/`after_sha256` 绑定前后生成图，目标生成必须有 `parent` 且 action 不能是 `generate`；`page_recheck` 可复用同一 generation，必须提供 `before_screenshot`/`after_screenshot`（对象，含 `path`/`sha256`，前后哈希不得相同） |
 
-`consult_record` 指向官方 `consult` 记录（宿主 `copilot_sol.py` 的正式输出）：`ok=true`、`identity_valid=true`、`requested_model == actual_model`、`fallback`/`fallback_used=false`、`request_key`/`reply_sha256`/`reply_text` 存在；诊断还要求 `visual_review.satisfied=true` 与 `image_delivery.payload_attached.verified=true`。`scripts/cognition_record.py` 只做上述结构与文件/哈希绑定校验，不重新实现 Copilot 身份核验或审计台账。
+`consult_record` 指向官方 `consult` 记录（宿主当前正式输出）：模型身份、合法别名、授权 fallback、响应与原始记录有效性由 Copilot 官方 `consult_result_validity` 判定，DesignWise 在隔离适配器 `scripts/copilot_verify_adapter.py` 中调用该正式接口，不复制身份算法、不写死模型名单、不信任可编辑布尔字段；适配器不可用或官方判定无效时 fail closed。记录须可消费（`schema=copilot-sol-consult/v2`、`mode=CONSULT`、`reply_text` 非空）；诊断还要求 `visual_review.satisfied=true`、`image_delivery.payload_attached.verified=true` 且证据图 sha256 确实出现在官方记录 `images[]`。授权 fallback 通过校验后保留 `fallback_used/fallback_tier/model_attempt_order/actual_model` 原值并透明披露；`scripts/cognition_record.py` 只做上述结构与文件/哈希绑定校验，不另建审计台账。
 
 ---
 
@@ -170,13 +188,14 @@ ZCode 核实每条建议，记录 `ADOPTED` / `MODIFIED` / `REJECTED` 与理由�
 
 - 每次使用前现场确认入口与参数（宿主 Copilot skill 目录、`--help`、`doctor`），入口、默认/兜底模型与图片限制以 `copilot-integration.md` §4.0 和现场输出为准，不把本文件示例当契约。
 - 当前正式入口形态（示例，按现场替换）：`copilot_sol.py consult --materials <材料> --question <问题> --out <任务记录目录> --json`；视觉咨询加 `--image <真实图片> --image-note <场景说明> --visual`；执行反馈修订用 `--prior-consult <父记录> --feedback <反馈文件>`。
-- **有效主模型调用**：`requested_model == actual_model == 宿主当前主模型` 且 `fallback`/`fallback_used == false`；fallback 结果按宿主退出码与记录处理，不当作主模型履约，不用它冒充建议。身份核验由宿主记录机制承担，设计侧只引用并核对结果。
+- **有效调用**：以 Copilot 官方 `consult_result_validity(record)` 为权威——正常主模型、严格白名单别名回显（如 `requested_model` 与 canonical `actual_model` 不同）与 Copilot 授权 fallback（按记录版本与有序尝试链校验）均可消费；未授权模型、非法/乱序 fallback、无效响应、被篡改记录与绑定失败拒绝。ZCode 消费时原样保留 `requested_model/actual_model/fallback_used/fallback_tier/model_attempt_order/request_key/reply_sha256/reply_text` 与图片数量/哈希、验证器/记录哈希等事实；`cognition_record.validate()` 通过 `summary.consult_disclosures` 输出每条 consult 的请求/实际模型、fallback 状态与层级、request_key、reply 哈希来源、图片数量/哈希及官方验证是否有效，在报告与记录中透明披露实际模型和 fallback，不把 fallback 冒充主模型，也不把合法 fallback 误判为失败。
 - 材料最小充分：只给判断本次问题所需的 brief、约束、初始 Prompt/图片、页面说明与证据，不把整个仓库或历史对话倒进去；不发送凭据、隐私或任务外内容；外部披露边界与任务成本按全局授权规则。
 - **统一失败处理**：
   - Copilot 不可用：记录真实调用失败（`status: "unavailable"` 与原因），继续其余授权工作；
-  - GPT fallback：如实记录实际模型与 fallback 情况，不当作正式主模型成功；
-  - 图片未成功传递：不得声称完成视觉诊断；
+  - GPT 授权 fallback：经 Copilot 正式校验通过后可使用，如实记录实际模型、fallback 层级与尝试链，不冒充主模型；
   - 模型身份无法核验：不得声称正式主模型调用成功；
+  - 图片未成功传递：不得声称完成视觉诊断；
+  - Copilot 正式校验无效或适配器不可用：不得声称完成有效 GPT 认知；
   - 视觉诊断未完成：对应项目保持 `NOT VERIFIED`；
   - GPT 建议不合理：ZCode 可以拒绝，并记录 `REJECTED` 与理由；
   - 全部实际调用复用 Copilot 官方记录与现有 `design-cognition.json` 追溯机制，不再建第二套调用台账。

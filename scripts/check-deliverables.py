@@ -34,6 +34,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import native_contract  # noqa: E402  4.1 Native Design Contract 结构/阶段校验
+import evidence_facts as ef  # noqa: E402  5.0 统一证据事实/轻量媒体校验
 
 STAGE_ARTIFACTS = {
     0: ["design-brief.md"],
@@ -142,16 +143,12 @@ def sha256_file(path: Path) -> str:
 
 
 def png_size(path: Path) -> tuple[int, int] | None:
-    """只读 PNG 头；非 PNG 返回 None（不引入图像库依赖）。"""
-    try:
-        with path.open("rb") as fh:
-            head = fh.read(24)
-    except OSError:
+    """轻量图片头部宽高（PNG/JPEG/WebP）；无效或不可解析返回 None（不引入图像库依赖）。"""
+    prob = ef.probe_image(path)
+    if not prob.get("valid"):
         return None
-    if len(head) < 24 or not head.startswith(PNG_MAGIC) or head[12:16] != b"IHDR":
-        return None
-    width, height = struct.unpack(">II", head[16:24])
-    return int(width), int(height)
+    w, h = prob.get("width"), prob.get("height")
+    return (int(w), int(h)) if w and h else None
 
 
 def read_text(path: Path) -> str:
@@ -228,91 +225,13 @@ def html_prototype_applies(task: Path) -> bool | None:
 
 
 def _assertion_records(data: dict) -> list[dict[str, object]]:
-    """从运行记录里抽出「断言 → 是否通过」，兼容 check-ui 与原生同形状记录。
-
-    check-ui 的结果是 `reports[]`，每份报告里有 `interactions[]`（click / expect / ok /
-    newErrors）与 `reach[]`（selector / ok）；原生路线按同一形状导出（顶层 `pass` +
-    `interactions` / `reach`）。只认这些结构化字段：PNG、日志、空 JSON 里没有断言。
-    """
-    records: list[dict[str, object]] = []
-
-    def _add_action(raw: dict) -> None:
-        ok = raw.get("ok") is True and raw.get("newErrors", 0) == 0
-        click = str(raw.get("click") or "").strip()
-        expect = str(raw.get("expect") or "").strip()
-        records.append({
-            "kind": "action", "ok": ok,
-            "assertion": " ".join([click, expect]).strip(),
-            "targets": [t for t in (click, expect) if t],
-        })
-
-    def _add_reach(raw: dict) -> None:
-        selector = str(raw.get("selector") or "").strip()
-        records.append({"kind": "reach", "ok": raw.get("ok") is True,
-                        "assertion": selector, "targets": [selector] if selector else []})
-
-    reports = data.get("reports")
-    if isinstance(reports, list):
-        for r in reports:
-            if not isinstance(r, dict):
-                continue
-            for it in r.get("interactions") or []:
-                if isinstance(it, dict):
-                    _add_action(it)
-            for rc in r.get("reach") or []:
-                if isinstance(rc, dict):
-                    _add_reach(rc)
-        return records
-    for it in data.get("interactions") or []:
-        if isinstance(it, dict):
-            _add_action(it)
-    for rc in data.get("reach") or []:
-        if isinstance(rc, dict):
-            _add_reach(rc)
-    return records
+    """兼容包装：断言抽取统一由 evidence_facts 实现（5.0 P0-2）。"""
+    return ef.extract_legacy_assertions(data)
 
 
 def check_runtime_record(path: Path, want: str, assertion: str = "") -> str:
-    """校验一条 action/reach 证据是不是「真实成功的运行/交互记录」。
-
-    返回空串表示通过，否则返回不通过原因。`want` ∈ action/reach；`assertion` 非空时
-    要求记录里能定位到这条断言目标——同一份交互链可以被多个页面复用，但每一页都要能
-    指到自己那条成功断言。
-    """
-    try:
-        data = json.loads(read_text(path))
-    except (OSError, json.JSONDecodeError):
-        return "不是可解析的 JSON 运行记录（截图、日志、空文件不能证明点击后状态变化）"
-    if not isinstance(data, dict):
-        return "运行记录顶层必须是对象"
-    overall = data.get("allPass")
-    if overall is None:
-        overall = data.get("pass")
-    if overall is not True:
-        return "运行记录没有 allPass/pass=true，不能当作成功证据"
-    records = _assertion_records(data)
-    hits = [r for r in records if r["kind"] == want]
-    if not hits:
-        kinds = sorted({str(r["kind"]) for r in records})
-        return f"记录里没有 {want} 断言（只有 {'/'.join(kinds) or '空'}）"
-    if not all(r["ok"] is True for r in hits):
-        return f"记录里的 {want} 断言存在失败项"
-    # 只有 ok:true 不构成证据：必须能指出「点了什么、期望什么」或「哪个选择器可达」。
-    # 空目标的成功标记可以给任意页面复用，等于没有证明。
-    targeted = [r for r in hits if str(r.get("assertion") or "").strip()]
-    if not targeted:
-        return (f"{want} 断言没有可定位的目标（click/expect/selector 为空）；"
-                "空目标的成功标记不能证明这一次交互或可达")
-    needle = assertion.strip()
-    if needle:
-        # 断言必须逐字命中记录里的目标；子串命中会把同页的相似选择器算成另一条证据。
-        matched = [r for r in targeted
-                   if needle in (r.get("targets") or [])]
-        if not matched:
-            return f"记录里找不到这条断言目标：{needle}"
-        if not all(r["ok"] is True for r in matched):
-            return f"断言目标 {needle} 在记录里没有通过"
-    return ""
+    """校验 action/reach 运行记录；统一委托 evidence_facts（失败断言不可被其他成功字段覆盖）。"""
+    return ef.check_legacy_runtime_record(path, want, assertion)
 
 
 def check_artifacts(root: Path, task: Path, stage: int, rep: Report) -> None:
@@ -1116,6 +1035,15 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
                     rep.error("coverage-evidence-missing", str(coverage_path),
                               f"{cid} 的 evidence[{j}] 路径不存在或不是文件：{raw}"
                               "（证据必须能定位到真实文件）")
+                elif kind_ok and (
+                    kind in ("render", "device")
+                    or (kind == "native" and epath.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"))
+                ):
+                    prob = ef.probe_image(epath)
+                    if not prob.get("valid"):
+                        rep.error("coverage-evidence-media-invalid", str(coverage_path),
+                                  f"{cid} 的 evidence[{j}] kind={kind} 不是有效图片文件："
+                                  + "；".join(prob.get("problems", [])))
                 elif kind_ok and kind in ("action", "reach"):
                     # 「标成 action」不等于「真的点出了一次状态变化」：必须能在记录里
                     # 找到成功的交互/可达断言。PNG、空 JSON、失败交互、无断言记录都不算。
@@ -1332,6 +1260,12 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
                     if not ep.is_file():
                         rep.error("coverage-design-validation-invalid", str(coverage_path),
                                   f"design_validation.evidence[{k}] 路径不存在：{epath_raw}")
+                    elif ekind in ("render", "device"):
+                        prob = ef.probe_image(ep)
+                        if not prob.get("valid"):
+                            rep.error("coverage-evidence-media-invalid", str(coverage_path),
+                                      f"design_validation.evidence[{k}] kind={ekind} 不是有效图片文件："
+                                      + "；".join(prob.get("problems", [])))
                     elif ekind in ("action", "reach"):
                         why = check_runtime_record(
                             ep, ekind, str(ev.get("assertion") or ""))
@@ -1683,6 +1617,10 @@ def main() -> int:
     ap.add_argument("--skip-artifacts", action="store_true",
                     help="跳过阶段产物存在性检查（局部迭代或只需校验已存在记录时）")
     ap.add_argument("--strict", action="store_true", help="warning 也计入失败")
+    ap.add_argument("--impl-root", help="SG5/SG6 工程源码根目录（覆盖契约 implementation.project_root）")
+    ap.add_argument("--impl-base-ref", help="任务工程基线 Git ref（覆盖契约 implementation.baseline_ref）")
+    ap.add_argument("--legacy-v1", action="store_true",
+                    help="按历史只读策略解释 native-contract v1（不把旧弱证据升级为 5.0 新验收）")
     args = ap.parse_args()
 
     if not 0 <= args.stage <= 6:
@@ -1705,7 +1643,12 @@ def main() -> int:
     check_coverage(root, task, rep, args.stage)
     check_manifest(root, task, rep)
     check_prototype_notes(root, task, rep, args.stage)
-    native_contract.check_native_contract(root, task, args.stage, rep)
+    native_contract.check_native_contract(
+        root, task, args.stage, rep,
+        legacy_v1=args.legacy_v1,
+        impl_root=args.impl_root,
+        impl_base_ref=args.impl_base_ref,
+    )
     check_report(task, args.stage, rep)
     check_duplicate_baselines(task, rep)
 
