@@ -1882,7 +1882,7 @@ class NativeCraftV41ContractTests(unittest.TestCase):
                        "不得机械翻译 HTML", "handoff/native-contract.json",
                        "designwise-native-contract/v1", "不另建第二套设计账本"):
             self.assertIn(phrase, self.skill)
-        for phrase in ("Native-first", "native-contract.json", "4.1.0"):
+        for phrase in ("Native-first", "native-contract.json", "4.2.0"):
             self.assertIn(phrase, self.readme)
             self.assertIn(phrase, self.readme_en)
 
@@ -2016,8 +2016,106 @@ class NativeCraftV41ContractTests(unittest.TestCase):
             self.assertIn(phrase, self.skill)
 
 
+class NativeCraftP1ContractTests(unittest.TestCase):
+    """4.2 P1：材料/交互/动效触觉/真机验证进入既有 SG0–SG6，不新增并行机制。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.skill = read("SKILL.md")
+        cls.routing = read("references/routing-table.md")
+        cls.flow = read("references/app-visual-workflow.md")
+        cls.workflow = read("references/workflow.md")
+        cls.composition = read("references/native-composition.md")
+        cls.depth = read("references/visual-depth.md")
+        cls.diagnosis = read("references/visual-diagnosis.md")
+        cls.critique = read("references/critique-guide.md")
+        cls.platform = read("references/native-platform.md")
+        cls.states = read("references/experience-states.md")
+        cls.motion = read("references/motion-design.md")
+        cls.handoff = read("references/design-handoff.md")
+        cls.verify = read("references/verification.md")
+        cls.polish = read("references/polish-loop.md")
+        cls.gpt = read("references/gpt-cognition-loop.md")
+        cls.directions = read("references/directions.md")
+        cls.readme = read("README.md")
+        cls.readme_en = read("README.en.md")
+        cls.native_script = read("scripts/native_contract.py")
+        cls.deliv_script = read("scripts/check-deliverables.py")
+
+    def test_01_skill_declares_4_2_p1_and_integrates_into_single_flow(self):
+        for phrase in ("4.2 Native Design Craft（P1）", "P1-5 材料与深度设计工艺",
+                       "P1-6 原生交互设计", "P1-7 动效与触觉策略",
+                       "P1-8 真机视觉与交互验证", "4.2.0",
+                       "不新增流程、Skill、独立契约或第二缺陷账本"):
+            self.assertIn(phrase, self.skill)
+        self.assertIn("任务关系与产品表达（4.2 P1-5）", self.skill)
+        self.assertIn("交互与动效触觉有策略（4.2 P1-6/P1-7）", self.skill)
+        self.assertIn("同条件真机评审与根因（4.2 P1-8）", self.skill)
+        for text in (self.routing, self.flow, self.workflow):
+            self.assertIn("4.2", text)
+
+    def test_02_p1_5_material_depth_typography_icon_and_no_mechanical_aesthetic(self):
+        for phrase in ("任务→视觉关系→构图", "读数—目标", "控制—结果",
+                       "地点—进度", "身份—状态", "去色", "缩略图", "产品独有表达"):
+            self.assertIn(phrase, self.composition)
+        for phrase in ("材质与空间语义", "背景/内容/交互/临时", "字体、数字与图标精修",
+                       "tabular", "等宽数字", "光学"):
+            self.assertIn(phrase, self.depth)
+        for phrase in ("P1-5/P1-8 专项诊断顺序", "D21", "D28"):
+            self.assertIn(phrase, self.diagnosis)
+        self.assertIn("P1-5 材料、空间、字体与产品表达", self.critique)
+        self.assertIn("不强制衬线", self.depth)
+        self.assertIn("不禁止卡片/圆角/阴影/渐变/玻璃", self.composition)
+        for phrase in ("任务关系与构图", "产品独有表达"):
+            self.assertIn(phrase, self.directions)
+        self.assertIn("4.2 P1", self.readme)
+        self.assertIn("4.2 P1", self.readme_en)
+
+    def test_03_p1_6_interaction_before_during_after_enters_handoff_and_acceptance(self):
+        for phrase in ("原生交互设计深度（4.2 P1-6）", "前 → 中 → 后",
+                       "热区", "视觉区", "长按", "误触", "重复", "底部导航",
+                       "系统返回", "状态恢复", "滚动", "固定", "恢复位置",
+                       "BottomSheet", "Dialog", "键盘", "焦点", "权限", "断网",
+                       "前后台"):
+            self.assertIn(phrase, self.platform)
+        self.assertIn("关键任务前/中/后与状态连续性", self.states)
+        self.assertIn("P1-6/P1-7 交接口径（4.2）", self.handoff)
+        for phrase in ("关键任务", "交互", "动效", "触觉"):
+            self.assertIn(phrase, self.flow)
+
+    def test_04_p1_7_motion_haptic_strategy_optional_and_not_forced(self):
+        for phrase in ("动效策略最小规格（4.2 P1-7）", "为什么", "触发",
+                       "起止", "时序", "平台默认", "中断", "前后台", "减少动态",
+                       "验证", "触觉规范", "确认", "静默", "系统设置", "无硬件"):
+            self.assertIn(phrase, self.motion)
+        self.assertIn("policies", self.motion)
+        self.assertIn("policies", self.native_script)
+        for phrase in ("不强制", "不每点都震", "静态截图", "haptic_observation"):
+            self.assertIn(phrase, self.skill + self.motion)
+        for phrase in ("DYNAMIC_NATIVE_EVIDENCE_TYPES", "MOTION_TIMING_MODES",
+                       "HAPTIC_POLICY_KINDS", "_validate_motion_policies",
+                       "_validate_haptic_policies"):
+            self.assertIn(phrase, self.native_script)
+
+    def test_05_p1_8_same_condition_root_causes_and_honest_proof_boundary(self):
+        for phrase in ("同条件视觉/交互验收与根因（4.2 P1-8）", "同条件",
+                       "证明边界", "同条件比较", "根因六类与路由", "product_design",
+                       "visual_language", "interaction_design", "native_handoff",
+                       "native_implementation", "platform_device_adaptation",
+                       "回 SG1–SG3"):
+            self.assertIn(phrase, self.verify)
+        for phrase in ("root_cause", "六类根因", "忠实遵循冻结契约", "回 SG1–SG3",
+                       "静态截图不能证明"):
+            self.assertIn(phrase, self.polish)
+        for phrase in ("COVERAGE_DEFECT_ROOT_CAUSES", "coverage-defect-root-cause"):
+            self.assertIn(phrase, self.deliv_script)
+        for phrase in ("4.2 P1 最小视觉咨询契约", "最小结构改动", "复验"):
+            self.assertIn(phrase, self.gpt)
+        self.assertIn("required_change", self.native_script)
+        self.assertIn("P1 原生设计工艺路由", self.routing)
+
 class VersionContractTests(unittest.TestCase):
-    """正式版本元数据：frontmatter version 为唯一权威，DesignWise 4.1.0 Native Design Craft。"""
+    """正式版本元数据：frontmatter version 为唯一权威，DesignWise 4.2.0 Native Design Craft P1。"""
 
     @classmethod
     def setUpClass(cls):
@@ -2025,17 +2123,17 @@ class VersionContractTests(unittest.TestCase):
         cls.readme = read("README.md")
         cls.readme_en = read("README.en.md")
 
-    def test_01_formal_version_is_4_1_0(self):
+    def test_01_formal_version_is_4_2_0(self):
         m = re.search(r"^version:\s*(.*?)\s*$", self.skill, re.M)
         self.assertIsNotNone(m)
-        self.assertEqual(m.group(1), "4.1.0")
+        self.assertEqual(m.group(1), "4.2.0")
 
     def test_02_description_and_readmes_unify_4_1_inheritance(self):
-        self.assertIn("description: DesignWise 4.1.0", self.skill)
+        self.assertIn("description: DesignWise 4.2.0", self.skill)
         self.assertIn("huashu-design", self.readme)
         self.assertIn("huashu-design", self.readme_en)
-        self.assertIn("4.1.0", self.readme)
-        self.assertIn("4.1.0", self.readme_en)
+        self.assertIn("4.2.0", self.readme)
+        self.assertIn("4.2.0", self.readme_en)
         self.assertIn("frontmatter", self.readme)
         self.assertIn("frontmatter", self.readme_en)
         self.assertIn("MIT", self.readme)
@@ -2157,7 +2255,7 @@ class LayeringAndRoutingContractTests(unittest.TestCase):
 
     def test_08_readmes_carry_4_1_and_inheritance(self):
         for text, lang in ((self.readme, "zh"), (self.readme_en, "en")):
-            self.assertIn("4.1.0", text)
+            self.assertIn("4.2.0", text)
             self.assertIn("huashu-design", text)
             self.assertIn("routing-table.md", text)
         self.assertIn("三方向", self.readme)

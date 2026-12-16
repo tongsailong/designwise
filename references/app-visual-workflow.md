@@ -383,7 +383,7 @@ HTML 原型不是原生设计的唯一基线。SG2 在原型旁同步建立/完�
 
 最小结构：
 - `contract_version`、`status`、`platform`（android/ios/multi）、`direction_ref`、`scope`（P*/S*/X*）、`metadata.device_baseline`、`metadata.target_versions`、`references`。
-- `shared_rules`：十类规范域 —— `page_component_mapping`（页面/组件映射）、`state_matrix`（状态矩阵）、`interaction_behavior`（交互行为）、`navigation_back`（导航/返回规则）、`motion_spec`（动效规格）、`haptic_spec`（触觉适用场景）、`typography_a11y`（字体/无障碍）、`platform_adaptation`（系统栏/平台适配）、`custom_component_intent`（自定义组件设计意图）、`acceptance_evidence`（验收义务与证据要求）。
+- `shared_rules`：十类规范域 —— `page_component_mapping`（页面/组件映射）、`state_matrix`（状态矩阵，含关键任务前/中/后适用状态）、`interaction_behavior`（交互行为：按压/取消/重复/热区）、`navigation_back`（导航/返回/重进/上下文保留规则）、`motion_spec`（动效规格：影响理解的关键动效九项策略、平台默认理由/验证）、`haptic_spec`（触觉适用场景：确认/选择/完成/错误/静默/系统设置/无硬件）、`typography_a11y`（字体/无障碍）、`platform_adaptation`（系统栏/平台适配）、`custom_component_intent`（自定义组件设计意图）、`acceptance_evidence`（验收义务与证据要求）。**4.2 P1 可选结构化策略**：`motion_spec.policies[]` / `haptic_spec.policies[]` 只在需要机器检查时提供，字段见 `motion-design.md` §5.1/§8.1 与 `design-handoff.md` §3.6；默认字符串/对象仍合法，不强制逐动作建档。
 - `intents[]`：每条含稳定 `id`、`core: true/false`、`scope`、`type`、`coverage_domains`、`task`（设计意图/用户任务）、`invariants`、`observable_pass`（可观察通过条件）、`required_change`（structure/behavior/structure_and_behavior/visual/none）、`forbidden_substitutions`、`evidence_requirements`（声明 → 证据类型）、可选 `rule_refs`、`overrides`、`na`、`requires_motion_demo`（必须显式 true/false）。
 - N/A 必须写成 `{"status":"not_applicable","reason":"具体原因"}`；只写「不适用/无/N/A」校验不通过。十域在 SG2/SG3 可以渐进补齐，**SG4 冻结前必须齐全**。
 
@@ -396,7 +396,7 @@ HTML 原型不是原生设计的唯一基线。SG2 在原型旁同步建立/完�
 ### 4.1 执行清单
 
 1. **评审基于当前版本真实截图**（含弹层、空/错/大字体）逐屏打开原图；不得用文字描述、HTML 源码或概念图代替。用 `python3 "$HD/scripts/polish.py" shot <html> --mobile` 按节出图或 check-ui 出原尺寸图，写入 `polish-log.md` 与 `polish/<stem>/round-N/`；截图轮次与评审轮次一一对应。
-2. **先查结构层**：按 `native-composition.md` §6 逐屏回答模板味 12 项（首屏主角、主动作、重复入口、等权块、空态、底栏遮挡、网页 display 字号等）；3 项以上重要级为「是」→ 结构问题，回阶段 2 重搭骨架，不进入间距/阴影打磨。**再做读数与首眼事实检查**：按预先比例尺与容差核对柱高/总计/同口径加总，状态冗余贴在对象上；**数据屏按真实数据域与状态机选取存在的状态各看一次读数与主动作**；**多个独立状态同时成立时**按 `critique-guide.md`「组合状态走查」核对；环内/圆形/斜切等非矩形容器文字按 `typography.md` 实际内宽实测；3 秒测试做不到标 `NOT TESTED`。
+2. **先查结构层**：按 `native-composition.md` §6 逐屏回答模板味 12 项（首屏主角、主动作、重复入口、等权块、空态、底栏遮挡、网页 display 字号等）；3 项以上重要级为「是」→ 结构问题，回阶段 2 重搭骨架，不进入间距/阴影打磨。**P1-5 追加**：按 `native-composition.md` §0.5 核对任务→视觉关系→构图（读数—目标/控制—结果/地点—进度/身份—状态），做去色/去图/去装饰/缩略图/长值/大字体单变量诊断并记录；检查材质/暗色层级、字体数字、图标精修与装饰反误读（`visual-depth.md` §3.4/§4.4、`critique-guide.md` P1-5）。**再做读数与首眼事实检查**：按预先比例尺与容差核对柱高/总计/同口径加总，状态冗余贴在对象上；**数据屏按真实数据域与状态机选取存在的状态各看一次读数与主动作**；**多个独立状态同时成立时**按 `critique-guide.md`「组合状态走查」核对；环内/圆形/斜切等非矩形容器文字按 `typography.md` 实际内宽实测；3 秒测试做不到标 `NOT TESTED`。
 3. 按 `polish-loop.md` 的 **App 十问**逐屏看：首屏三秒、主任务可达、每屏有没有事件、构图与层级、状态完整、大字号与适配、手艺、对照方向卡、原生质感、动效与深度；把最伤的三处写进 `prototype-notes.md`/`polish-log.md`，写清哪屏哪个元素怎么不对。
 4. 按 `critique-guide.md` 六维 + App 三项附加检查 + **原生质感与动效附加检查**逐条给结论；视觉层级与细节执行必须落到「构成与视觉关系判据」十条，不能只写「清晰」「精致」。
 5. 每条缺陷：位置（`P*`/`S*` + 屏名 + 元素）、现象、判据、严重度、改法；**客观缺陷与主观偏好分开写**。严重度：致命/重要/打磨；**致命清零**才可交接。构图/重心/视线路径妨碍理解或主任务按重要缺陷处理。
@@ -404,8 +404,8 @@ HTML 原型不是原生设计的唯一基线。SG2 在原型旁同步建立/完�
 7. 机械验证：`design_lint.py check`（红灯必修、黄灯删掉/解释；量到的事实如空白比例、连续文字框、字号/对比度只作线索）、`check-ui.mjs` 点击与可达断言（真实状态变化）、`offline.py` 自包含交付检查（如需离线单文件）；机械通过不等于设计通过。
 8. 素材按需：复用优先 → 需要才生成 → 登记 `asset-manifest.json`。素材生成后（用户明确要求或关键素材评审时必须参与）按 `gpt-cognition-loop.md` §3.6 用真实图片像素做 GPT 视觉诊断（判断页面使用效果时附真实渲染截图），逐条记录缺陷/可见证据/影响/优先级/改法、`visual_understanding_check` 与处置；迭代先分类问题再改 Prompt、局部编辑或重渲染页面，保留前后版本链。
 9. **可选独立复核**：只读复核子代理查截图与记录，findings 写入笔记；复核不替代主 Agent 判断。可选审美咨询按旧三条件仅作补充，非审批。
-10. **原生质感**：按 `native-platform.md` §9 十问查导航/密度/触控反馈/表面层级/反网页套路；按 `visual-depth.md` §8 查图层、光源、材质与跨页一致性；视觉 DNA 必须已落盘（`visual-depth.md` §6.1），否则记证据不足。
-11. **动效与状态**：按 `motion-design.md` §9 看录屏/连续帧，检查方向、时长、缓动、中断、重复触发、减少动态；按 `experience-states.md` 查转场、失败回滚与完成态。静态截图不能证明动效，动效也不能替代静态评审。
+10. **原生质感**：按 `native-platform.md` §9 十问查导航/密度/触控反馈/表面层级/反网页套路；**P1-6** 按 §4.5 逐关键任务走查前/中/后与触控/滚动/弹层/输入/恢复语义（交互规格写入 `states-interactions.md` 与契约，不要求在此阶段实现原生）；按 `visual-depth.md` §8 查图层、光源、材质、排版/图标与跨页一致性；视觉 DNA 必须已落盘（`visual-depth.md` §6.1），否则记证据不足。
+11. **动效与状态**：按 `motion-design.md` §9 看录屏/连续帧，检查方向、时序、中断、重复触发、减少动态；**P1-7** 核对影响理解的关键动效九项策略、平台默认适用理由与触觉确认/静默/系统设置/无硬件策略（`motion-design.md` §5.1/§8.1），确保原型/文档/契约无冲突；按 `experience-states.md` 查转场、失败回滚与完成态。静态截图不能证明动效，动效也不能替代静态评审。
 12. **外观账登记**：交付前 `python3 "$HD/scripts/design_lint.py" ledger add <最终交付文件> --project <名字>`，只此一本账；核对 `design_lint.py ledger` 防跨项目同质。
 
 **阶段 3 证据补充**：
@@ -516,10 +516,13 @@ handoff/
 | 内容 | 要求 |
 |---|---|
 | 状态矩阵 | `P*`/`S*`/`X*` × 数据状态；文案、主操作、视觉、动效 id |
-| 交互状态 | 按下/选中/禁用/提交中/长按的视觉与行为 |
-| 转场规格 | 进入/离开/弹层/tab；触发、起止、时长、缓动、中断、重复、减少动态降级 |
+| 关键任务前/中/后（P1-6） | 入口/上下文、按压/手势/取消/重复/中断、结果/恢复/返回保留；仅列任务适用异常 |
+| 交互状态 | 按下/选中/禁用/提交中/拖拽/长按的视觉与行为；热区与视觉区、抬起触发/取消不提交 |
+| 滚动与弹层/输入 | 滚动容器/固定区/位置恢复、遮罩/返回/拖拽关闭、键盘/焦点/校验错误/安全区 |
+| 转场规格 | 进入/离开/弹层/tab；触发、起止、时长/缓动或平台默认理由、中断/取消/重复、前后台恢复、减少动态降级 |
+| 触觉策略（P1-7） | 确认/选择/完成/错误/静默；尊重系统设置；无硬件降级；验证方式 |
 | 反馈规格 | snackbar/banner/haptic/庆祝的触发、文案、持续与撤销 |
-| 恢复路径 | 错误/离线/权限/额度/锁定的出口 |
+| 恢复路径 | 错误/离线/权限/额度/锁定/前后台的出口 |
 | 平台等价 | 共享元素/拖拽 sheet/状态层/haptic 的平台实现与禁用替代 |
 
 ### 5.5 允许偏差 vs 缺陷
@@ -589,6 +592,7 @@ SG4 以冻结的 `handoff/native-contract.json` 作为原生交接正式依据�
 
 **SG4 阻断条件（`check-deliverables.py` 的 `native-contract-*` 错误）**：
 - 阶段 2 起缺少 `handoff/native-contract.json`、schema/字段不合法、核心 Intent 缺少任务/不变量/可观察通过条件/证据要求、`requires_motion_demo` 未显式判定；
+- **4.2 P1-7 可选策略声明不完整/冲突**：显式提供 `motion_spec.policies[]` 或 `haptic_spec.policies[]` 时，缺少 `motion-design.md` §5.1/§8.1 要求字段、非法枚举、重复 id、自定义时序缺时长/缓动、平台默认缺理由/验证、触觉未尊重系统设置或未写无硬件行为；未声明 `policies[]` 的普通共享规则仍合法；
 - 阶段 4 十类规范域仍未覆盖或没有具体 N/A 理由（`native-contract-domain-missing`）；
 - SG3-A 或 SG3-B 在冻结前不是 `pass`（`native-contract-sg3-a-not-pass` / `native-contract-sg3-b-not-pass`）；
 - 声明 `requires_motion_demo=true` 但 `handoff/baselines/motion/` 缺失或为空（`native-contract-motion-demo-missing`）；
@@ -673,7 +677,7 @@ SG5 把每条 `core: true` 的 Intent 映射到真实原生实现，写入 `hand
 - `change_type` ∈ `new|reused|adjusted`；`changed_scopes` ∈ `layout|component|interaction|motion|haptic|copy|token|color|radius|font|platform_adaptation`；`preservation` ∈ `preserved|adapted_with_deviation|not_preserved`。
 - **旧结构复用**必须写 `reuse_justification`（产品/可读性/平台惯例理由及为何仍满足 Intent）；「最小改动/旧代码可复用」本身不是理由。
 - **偏差**归属：`allowed_variation` 需 `justification`；`contract_revision` 需 `approved_basis`；其余为 `defect`（`open` 在 SG6 阻断，`resolved` 需 `resolution`，或 `accepted` 且有依据）。未记录的偏差按缺陷处理。
-- **换皮识别（不靠行数/组件数）**：当核心 Intent 的 `required_change` 是 `structure` / `behavior` / `structure_and_behavior` 时，若映射只声明 `token/color/radius/font` 改动，或缺少对应 `layout/component`（结构）或 `interaction/motion/haptic/platform_adaptation/component`（行为）范围，校验报 `native-contract-token-only-change` / `native-contract-required-change-scope-missing`。**不得以布局文件修改行数、组件数量或代码量作为机械门槛**；必须根据实际页面结构与设计义务判断是否重建。
+- **换皮识别（不靠行数/组件数）**：当核心 Intent 的 `required_change` 是 `structure` / `behavior` / `structure_and_behavior` 时，若映射只声明 `token/color/radius/font` 改动，或缺少对应 `layout/component`（结构）或 `interaction/motion/haptic/platform_adaptation/component`（行为）范围，校验报 `native-contract-token-only-change` / `native-contract-required-change-scope-missing`。**不得以布局文件修改行数、组件数量或代码量作为机械门槛**；必须根据实际页面结构与设计义务判断是否重建。**4.2 P1-6/P1-7** 行为映射须说明关键任务前/中/后与动效/触觉结果如何保留（如周期切换上下文、取消恢复、触觉确认与静默），不只列 token；但具体原生控件/架构仍由 ZCode 自主决定。
 - `not_preserved` 不得标成实现完成；`adapted_with_deviation` 必须引用存在且属于同一 Intent 的偏差 id；偏差引用与映射均在契约内，不另建偏差台账。
 
 ### 6.4 SG5 核对口径
@@ -745,19 +749,25 @@ SG6 除上面的覆盖验证矩阵外，还要在 `handoff/native-contract.json`
 **证据类型与能力边界（机器校验）**：
 - 只接受原生证据：`device_screenshot`、`screen_recording`、`motion_keyframes`、`runtime_observation`、`haptic_observation`。`html_render` / `html_screenshot` / `static_analysis` 一律拒绝（`native-contract-html-not-native-evidence`）。
 - 每条证据必须有 `path`（真实存在、非空、位于任务目录内）、`state`（状态/场景/字体档）、`device`（设备/系统）、`candidate`（必须等于 `coverage.build.id`）；`runtime_observation` 必须是可解析 JSON 且含 `allPass:true` 或 `pass:true`/`ok:true`。
-- 代码层强制能力矩阵：覆盖 `motion_spec` 或声明 `Motion Craft` PASS 需 `screen_recording`/`motion_keyframes`；覆盖 `haptic_spec` PASS 需 `haptic_observation`；覆盖交互/导航或声明 `Interaction Craft`/`Native Feel` PASS 需 `runtime_observation`/`screen_recording`/`motion_keyframes`；结构/状态/排版/适配/组件域 PASS 需 `device_screenshot` 或动态原生证据；此外还要满足每条 Intent 自己声明的 `evidence_requirements`。**静态页面截图不能替代动态交互、动效与触觉验证**。
+- 代码层强制能力矩阵：覆盖 `motion_spec` 或声明 `Motion Craft` PASS 需 `screen_recording`/`motion_keyframes`；覆盖 `haptic_spec` PASS 需 `haptic_observation`；覆盖交互/导航或声明 `Interaction Craft`/`Native Feel` PASS 需 `runtime_observation`/`screen_recording`/`motion_keyframes`；结构/状态/排版/适配/组件域 PASS 需 `device_screenshot` 或动态原生证据；**4.2 P1-8** 行为类 Intent（`required_change` 为 `behavior`/`structure_and_behavior`）的 PASS 还必须含至少一种动态原生证据（`screen_recording`/`motion_keyframes`/`runtime_observation`/`haptic_observation`），只有静态截图不能支撑行为 PASS；此外还要满足每条 Intent 自己声明的 `evidence_requirements`。**静态页面截图不能替代动态交互、动效与触觉验证**。
+- **P1-8 同条件与专业评审**：按 `verification.md` §5.6 对齐设计义务/页面状态/可比数据/字体/设备/最终候选，再比较；截图只证帧，录屏/关键帧证过程，运行观察证断言操作，触觉观察证触感；不按截图数/差异% 判质量。按专业问题检查网页模板感、主视觉识别、空间层级/比例、字体数字图标精修、按压/返回/滚动/手势自然度、动效连续/时序/可理解、意图保留与“样机好真机粗糙”。发现“忠实履行契约仍网页化”回 SG1–SG3 重思视觉语言/交互范式，不在交接层加字段。
 
-### 7.6 Native Polish Loop 与缺陷归因
+### 7.6 Native Polish Loop 与缺陷归因（4.2 六类根因）
 
-沿用 `polish-loop.md` 与本节修复循环，不新增独立打磨系统或工具。每轮缺陷必须归类并修复：
+沿用 `polish-loop.md` 与本节修复循环，不新增独立打磨系统或工具。每轮缺陷必须按以下六类归因并修复（与 `polish-loop.md` §8、`verification.md` §5.6 一致；`coverage.json` defects 可填 `root_cause`）：
 
-| 缺陷类型 | 判定线索 | 修复侧 |
+| 根因 | 判定线索 | 修复侧 |
 |---|---|---|
-| **设计缺陷** | 设计意图/视觉层级/信息架构本身不成立，或契约漏写关键状态/平台行为 | 回 SG2/SG3 调整方向表达与契约，更新 HTML 原型与契约 |
-| **原生实现缺陷** | 契约与设计意图成立，但原生结构/组件/交互/动效/触感/适配未按意图实现 | 在原生工程修复实现；记录/更新映射与偏差 |
+| `product_design` | 产品任务/信息架构/用户价值未定义清楚 | 回 SG0–SG1；重大取舍交用户 |
+| `visual_language` | 任务关系成立但构图/材质/字体/颜色/图标语言模板化或难读 | 回 SG1–SG3 重做视觉语言与构图 |
+| `interaction_design` | 关键任务前/中/后、手势/返回/滚动/弹层/状态连续性规格缺失或不合理 | 回 SG2/SG3 修正原型与契约 |
+| `native_handoff` | 冻结契约/七件套矛盾、意图不可执行或漏关键约束 | 回 SG4 统一真源、更新并重冻契约 |
+| `native_implementation` | 契约意图成立但原生结构/组件/交互/动效/触感/适配未按意图实现 | 原生工程修复；记录/更新映射与偏差 |
+| `platform_device_adaptation` | 契约与实现按意图，但特定系统/ROM/字体/权限/硬件导致偏差 | 平台适配或记录允许偏差；不外推全设备 PASS |
 
 - 修复后只复验受影响义务，并在新候选下重新采集对应原生证据；已有有效证据按候选/范围复用，不重复无意义测试。
 - 因平台约束需偏离契约时，走偏差处置（`allowed_variation` / `contract_revision` / `defect`），未记录偏差按缺陷。
+- **忠实实现仍网页化**按 `visual_language`/`product_design`/`interaction_design` 回 SG1–SG3，不在交接层加字段或让实现端堆装饰。
 - 复验仍受 `coverage.json` 缺陷台账、`verification.md` 双验收与候选绑定约束；「修完」「重跑脚本」不等于原生体验 PASS，必须有最终候选的真机证据。
 
 ---

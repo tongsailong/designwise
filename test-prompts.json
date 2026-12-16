@@ -478,5 +478,29 @@
     "prompt": "上次那个打磨经验，下次别的项目能不能直接沿用？",
     "expected": "经验要沉淀但不得变成默认审美。按 `references/evolution.md` 与 `references/experience.md` 用 `scripts/learn.py add` 记录单条经验、用 `scripts/learn.py harvest` 从会话收获候选并写入 `~/.designwise/experience.md`（可用 `DESIGNWISE_HOME` 指定临时目录验证），只记可迁移方法、踩坑与适用边界，不照搬具体项目默认外观或未验证结论。外观记录统一走 `python3 scripts/design_lint.py ledger add` 单一账本（`~/.designwise/ledger.jsonl`），查重用 `design_lint.py ledger check`，`check-visual-identity.py` 只给事实、不另建第二本账。跨项目复用前核验适用条件，历史默认审美不得成为新项目的默认外观。",
     "tests": "references/evolution.md + references/experience.md + learn.py add harvest + ~/.designwise/experience.md + DESIGNWISE_HOME + 只记方法边界 + design_lint.py ledger add/check + 单一账本ledger.jsonl + check-visual-identity只给事实 + 不另建第二本账 + 不机械沿用历史默认审美"
+  },
+  {
+    "id": 81,
+    "prompt": "首页数字一改长一点、或者变成 0，整个页面就散了，还显得像模板，怎么设计才稳？",
+    "expected": "按 4.2 P1-5 走「任务→视觉关系→构图」，不靠加装饰或换个大气字体解决。先写清产品任务对应的核心关系（读数—目标 / 控制—结果 / 地点—进度 / 身份—状态），用 `references/native-composition.md` §0.5 的去色、去图、去装饰、缩略图、长值、0 值和大字体实验验证结构是否成立；再按 `references/visual-depth.md` §3.4/§4.4 定背景/内容/交互/临时表面的材质层级、暗色表面可读性、表格数字与图标网格光学对齐。容器必须携带内容或动作语义，产品独有表达来自内容与关系，不把卡片、圆角、阴影、渐变、毛玻璃当默认答案；构图取舍不得缩小点击区、字号或对比度，也不得隐藏必要披露。",
+    "tests": "4.2 P1-5 + 任务→视觉关系→构图 + references/native-composition.md + 去色去图去装饰实验 + 长值0值大字体 + references/visual-depth.md + 背景内容交互临时表面 + 暗色可读性 + 数字表格字体与图标光学对齐 + 容器语义 + 产品独有表达 + 不机械禁用卡片圆角阴影渐变毛玻璃 + 不缩点击区字号对比度"
+  },
+  {
+    "id": 82,
+    "prompt": "统计页切换周期、打开底部选择表再返回，交互为什么总感觉像网页而不是原生 App？",
+    "expected": "按 4.2 P1-6 用关键任务「前 / 中 / 后」拆解，而不是只写可点击。先读 `references/native-platform.md` §4.5 与 `references/experience-states.md` §5.1：按下/释放/取消、长按、滑动、点击区与视觉区分、重复触发去重、误触恢复；底部导航与系统/手势返回的层级和状态保留；滚动容器固定区、边界与位置恢复；Dialog/BottomSheet/全屏的适用性、展开收起、取消与键盘焦点错误；以及正常/空/加载/成功/失败、权限拒绝与恢复、断网恢复、前后台状态连续性。把结论写进 `handoff/native-contract.json` 的 interaction_behavior、navigation_back 与 state_matrix，并在 SG6 用运行观察或录屏验证；静默丢状态、重复提交、假控件与不可取消弹层都是真实缺陷，不靠更多字段或装饰掩盖。",
+    "tests": "4.2 P1-6 + 关键任务前中后 + references/native-platform.md + references/experience-states.md + 按下释放取消与点击区 + 误触与重复触发 + 底部导航与系统返回保留状态 + 滚动边界位置恢复 + Dialog BottomSheet 全屏适用性 + 键盘焦点错误 + 权限拒绝与断网恢复 + 前后台连续性 + native-contract interaction_behavior navigation_back state_matrix + 真机运行观察或录屏"
+  },
+  {
+    "id": 83,
+    "prompt": "是不是每个按钮都要加动效和震动才显得高级？动效和触觉到底要规定到什么程度？",
+    "expected": "不是每个按钮都要加动效和震动才显得高级。按 4.2 P1-7 在 `references/motion-design.md` §5.1/§8.1 只对适用关键动效给最小规格：为什么、触发、起止状态、时序与缓动意图（或使用平台默认的具体理由）、中断取消重复、前后台恢复、减少动态与无障碍、平台默认适用性和验证方式；触觉只用于确认、离散选择、完成或错误等有信息价值的动作，其余保持安静，必须尊重系统触感设置并说明无触觉硬件时的行为。使用平台默认合理时明确写理由，不强制给每个动作造动画或震动，不新增动效/触觉引擎；可省略 `motion_spec.policies[]`/`haptic_spec.policies[]`，但一旦显式声明就必须字段完整且不冲突。静态截图或 HTML 模拟不能证明真实触感，最终候选需真机录屏/关键帧/运行观察与 haptic_observation。",
+    "tests": "4.2 P1-7 + 不是每个按钮加动效震动 + references/motion-design.md + 动效最小九要素 + 平台默认具体理由 + 中断取消重复 + 前后台恢复 + 减少动态与无障碍 + 触觉仅确认选择完成错误 + 尊重系统触感 + 无硬件行为 + 不新增动效触觉引擎 + policies 可省略但显式必须完整 + 静态截图不能证明触感 + 真机 haptic_observation"
+  },
+  {
+    "id": 84,
+    "prompt": "真机截图看着还行，但滑下来有点网页味，验收能直接算通过吗？问题该记在谁头上？",
+    "expected": "不能直接判通过。按 4.2 P1-8 在 `references/verification.md` §5.6 做同条件比较，锁同条件：同一设计义务/页面状态/可比数据/字体/主题/视口/最终候选，一次只改一个变量；再分清证据能力边界：静态截图只证明该帧视觉布局，按压、滑动、返回、滚动、转场与触感需要运行观察、录屏、关键帧或独立触觉观察，缺失时保持 `NOT VERIFIED`/`NOT TESTED`。用 `references/critique-guide.md` 的专业问题审网页味、主视觉、层级比例、字体数字图标、手势自然度、动效连续性和「样张好看真机拉胯」，并在 `coverage.json` 既有 defect ledger 的 `root_cause` 记六类根因：product_design / visual_language / interaction_design / native_handoff / native_implementation / platform_device_adaptation。若原生忠实实现了冻结契约仍明显网页化，应回 SG1–SG3 重做视觉/交互设计，而不是在交接契约里堆更多字段。Mock、不同条件截图、单帧滚动裁切与脚本通过都不能替代最终候选同条件真机证据。",
+    "tests": "4.2 P1-8 + 同条件比较 + references/verification.md + references/critique-guide.md + 证据类型与证明边界 + 静态截图只证明该帧 + 动态交互需录屏或运行观察 + 触感需独立观察 + 缺证据保持NOT VERIFIED + coverage.json defect ledger + root_cause 六类根因 + 忠实契约仍网页化回SG1-SG3 + 不在交接层加字段 + 样张好看真机拉胯 + 禁止mock或条件不一致冒充通过"
   }
 ]

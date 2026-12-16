@@ -65,6 +65,10 @@ DEFER_FIELDS = ("pages", "why", "alternative_evidence", "risk")
 DESIGN_VALIDATION_MEDIA = ("html-prototype", "native-runtime", "mixed")
 COVERAGE_DEFECT_KINDS = ("interaction", "content", "platform", "visual", "other")
 COVERAGE_DEFECT_STATUS = ("open", "fixed", "accepted-risk", "invalid")
+COVERAGE_DEFECT_ROOT_CAUSES = (
+    "product_design", "visual_language", "interaction_design",
+    "native_handoff", "native_implementation", "platform_device_adaptation",
+)
 MAP_ID_RE = re.compile(r"(?<![A-Za-z0-9])([PSX]\d{1,3})(?![0-9])")
 
 EXIT_CHOICES = ("采用", "融合", "全部拒绝")
@@ -1484,6 +1488,12 @@ def check_coverage(root: Path, task: Path, rep: Report, stage: int) -> None:
             if not isinstance(defect.get("summary"), str) or not defect["summary"].strip():
                 rep.error("coverage-defect-summary-missing", str(coverage_path),
                           f"{did} 缺少 summary（一句话说清用户看到什么）")
+            if "root_cause" in defect:
+                rc = defect.get("root_cause")
+                if rc not in COVERAGE_DEFECT_ROOT_CAUSES:
+                    rep.error("coverage-defect-root-cause", str(coverage_path),
+                              f"{did} 的 root_cause={rc!r}，只能是 "
+                              f"{'/'.join(COVERAGE_DEFECT_ROOT_CAUSES)}（不确定可省略，先补证）")
             scale = defect.get("scale")
             if scale is not None and scale_set is not None and str(scale) not in scale_set:
                 rep.error("coverage-defect-scale", str(coverage_path),

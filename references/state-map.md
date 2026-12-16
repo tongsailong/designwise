@@ -217,11 +217,11 @@
 上面「约束」给的是规则，本节只补判定时容易含糊、且不写清就会被误用的几处：
 
 - **`not-applicable` 的 notes**：item 级和 `device` 档级都必须在 `notes` 写清该页/状态/档位在产品里为什么本来就不存在或不适用；它是「本来就没有」，不是跳过必需状态的通道，也不能当已验收。
-- **缺陷账本的字段语义**：`defects[]` 字段为 `id/item/scale/kind/summary/status`，无已知缺陷时可整段省略。`fixed` 必带 `evidence` 与 `verified_version`（APK sha256 / 构建号 / 提交 / 截图集版本），**修复前的旧 PASS 不算复验**；`accepted-risk` 必带 `reason` 并写清接受主体、范围与理由；`invalid` 必带反证 `evidence` 与 `reason`，仅一次未复现不算 `invalid`（仍记 `open` 并在 `notes` 写复现条件）。**「未成立」不得记成「已修复」。**
+- **缺陷账本的字段语义**：`defects[]` 字段为 `id/item/scale/kind/summary/status`，无已知缺陷时可整段省略。`fixed` 必带 `evidence` 与 `verified_version`（APK sha256 / 构建号 / 提交 / 截图集版本），**修复前的旧 PASS 不算复验**；`accepted-risk` 必带 `reason` 并写清接受主体、范围与理由；`invalid` 必带反证 `evidence` 与 `reason`，仅一次未复现不算 `invalid`（仍记 `open` 并在 `notes` 写复现条件）。**「未成立」不得记成「已修复」。** 4.2 起可选字段 `root_cause` 取 `product_design/visual_language/interaction_design/native_handoff/native_implementation/platform_device_adaptation`，用于与 `verification.md` §5.6 / `polish-loop.md` §8 六类归因对齐；不填不报错，填了非法值报错；根因不清先补证，不猜。
 - **旧证据不自动继承**：旧版本证据即使文件仍在，也不自动适用于新 `build`；复用必须写明依据，不靠文件时间推断。阶段 6 的 `verification-report.md` 必须引用本版 `build.id`；顶层 `review.candidate` 必须等于 `build.id` 且 `review.record` 文件存在；单条 `evidence.build` 如标注也必须一致。
 - **检查器的核验边界**：`evidence`/`reason`/`verified_version` 允许引用验证报告章节，检查器只做非空与字段约束；反证是否成立、风险是否获准仍由人工核验，字段非空不等于事实已核实。
 - **动效与转场不新增 id**：写入 `prototype-notes.md` 的动效矩阵与 `handoff/states-interactions.md`；`coverage.json` 的 id 集合仍是 `P*`/`S*`/`X*`。
-- **4.1 Native Design Contract 与 coverage 分工**：`coverage.json` 仍是页面/状态覆盖、布局档、缺陷台账与最终候选身份的唯一事实源；`handoff/native-contract.json` 负责设计义务、组件/交互/动效/触感规格、Intent-to-Code 映射与偏差、七维验收。两者不重复记账，通过候选身份 `coverage.build.id = implementation.candidate = 每条原生证据 candidate` 交叉绑定；`coverage.conclusion=pass` 必须与契约核心 Intent 的验收结果一致（核心义务 FAIL/未验证时阻断）。证据文件与类型（原生截图/录屏/关键帧/运行观察/触觉观察）以 `verification.md` §5.5 和 `check-deliverables.py` 为准；HTML 截图、静态分析不能作为 contract 原生验收证据。
+- **4.1 Native Design Contract 与 coverage 分工（4.2 延续）**：`coverage.json` 仍是页面/状态覆盖、布局档、缺陷台账与最终候选身份的唯一事实源；`handoff/native-contract.json` 负责设计义务、组件/交互/动效/触感规格、Intent-to-Code 映射与偏差、七维验收。两者不重复记账，通过候选身份 `coverage.build.id = implementation.candidate = 每条原生证据 candidate` 交叉绑定；`coverage.conclusion=pass` 必须与契约核心 Intent 的验收结果一致（核心义务 FAIL/未验证时阻断）。证据文件与类型（原生截图/录屏/关键帧/运行观察/触觉观察）以 `verification.md` §5.5–§5.6 和 `check-deliverables.py` 为准；HTML 截图、静态分析不能作为 contract 原生验收证据。**同条件比较与证明边界**：静态截图只证明该帧视觉/布局，动态交互需运行观察/录屏/关键帧，触感需独立观察；自然滚动截断与永久不可达须区分，旧候选/不一致条件不能冒充当前真机结论。**状态轴独立**：页面、今日/累计、权限/授权等独立轴按各自覆盖状态记录，不按“页面+0 值”强行配成同条件，也不新增完整笛卡尔矩阵。
 
 ---
 
