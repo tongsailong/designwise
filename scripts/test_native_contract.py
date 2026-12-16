@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DesignWise 4.1 Native Design Contract 校验测试。
+"""DesignWise 4.2 Native Design Contract 校验测试（4.1 引入了契约校验，4.2 增加 P1-7/8 可选策略与动态行为证据门）。
 
 覆盖：十域契约、渐进建立、SG3-A/B 独立性、SG4 冻结与条件阻断、
 SG5 Intent-to-Code / 偏差 / token-only 识别、SG6 七维并行状态轴、
@@ -538,6 +538,142 @@ class NativeContractTest(unittest.TestCase):
             rec["evidence"] = [rec["evidence"][0]]
         rep = self.run_check(6, still_missing_evidence)
         self.assertNotIn("native-contract-result-inconsistent", rep.codes())
+
+    # --- 4.2 P1-7 / P1-8 可选策略与动态行为证据 ---
+    def _valid_motion_policy(self):
+        return {
+            "id": "M-STATS-SWITCH",
+            "purpose": "周期切换后明确反馈当前选择，避免数据跳变误读",
+            "trigger": "点击统计周期分段控件",
+            "from_state": "旧周期选中，旧周期指标与趋势可见",
+            "to_state": "新周期选中，指标/趋势/概览同步刷新",
+            "timing": {
+                "mode": "platform_default",
+                "reason": "使用 Android 标准选择控件节奏，品牌无自定义动效需求",
+            },
+            "interrupt": "连续快速切换只保留最后一次有效选择，不排队叠加动画",
+            "lifecycle": "切后台再回前台直接落到当前真实周期，不补播旧转场",
+            "reduced_motion": "系统开启减少动态时立即更新选中与数值，不做位移缩放",
+            "platform_default_applicability": "平台默认选择反馈适用，不另造品牌动效",
+            "verification": "最终候选真机 screen_recording 关键帧与 runtime_observation",
+        }
+
+    def _valid_haptic_policy(self):
+        return {
+            "id": "H-STATS-SELECT",
+            "trigger": "切换周期并成功刷新数据",
+            "kind": "selection",
+            "respects_system_setting": True,
+            "no_hardware_behavior": "无触觉硬件或系统触感关闭时只保留视觉与无障碍播报，不持续震动",
+            "verification": "真机开启/关闭系统触感各观察一次并记录 haptic_observation",
+        }
+
+    def test_27_platform_default_and_valid_policies_are_not_misjudged(self):
+        def add_valid(d):
+            d["shared_rules"]["motion_spec"] = {
+                "P01": "平台默认转场",
+                "policies": [self._valid_motion_policy()],
+            }
+            d["shared_rules"]["haptic_spec"] = {
+                "P02": "选择确认轻触，其余保持安静",
+                "policies": [self._valid_haptic_policy()],
+            }
+        rep = self.run_check(6, add_valid)
+        self.assertEqual(rep.errors, [], rep.errors)
+
+    def test_28_plain_legacy_policies_omitted_still_valid(self):
+        # 不逐动作建档时应能省略 policies，不退化成强制逐动作 JSON。
+        rep = self.run_check(4)
+        self.assertEqual(rep.errors, [], rep.errors)
+        self.assertNotIn("policies", self.contract["shared_rules"]["motion_spec"])
+
+    def test_29_motion_policy_missing_fields_or_duplicate_rejected(self):
+        def bad_custom(d):
+            p = self._valid_motion_policy()
+            p["timing"] = {"mode": "custom"}
+            d["shared_rules"]["motion_spec"] = {"P01": "x", "policies": [p]}
+        rep = self.run_check(4, bad_custom)
+        self.assertCode(rep, "native-contract-motion-policy-field")
+
+        def bad_default_reason(d):
+            p = self._valid_motion_policy()
+            p["timing"] = {"mode": "platform_default", "reason": ""}
+            d["shared_rules"]["motion_spec"] = {"P01": "x", "policies": [p]}
+        rep = self.run_check(4, bad_default_reason)
+        self.assertCode(rep, "native-contract-motion-policy-field")
+
+        def duplicate(d):
+            p1 = self._valid_motion_policy()
+            p2 = self._valid_motion_policy()
+            d["shared_rules"]["motion_spec"] = {"P01": "x", "policies": [p1, p2]}
+        rep = self.run_check(4, duplicate)
+        self.assertCode(rep, "native-contract-motion-policy-duplicate")
+
+        def empty(d):
+            d["shared_rules"]["motion_spec"] = {"P01": "x", "policies": []}
+        rep = self.run_check(4, empty)
+        self.assertCode(rep, "native-contract-motion-policy-invalid")
+
+    def test_30_haptic_policy_respect_and_hardware_fallback_required(self):
+        def bad_respect(d):
+            p = self._valid_haptic_policy()
+            p["respects_system_setting"] = False
+            d["shared_rules"]["haptic_spec"] = {"P02": "x", "policies": [p]}
+        rep = self.run_check(4, bad_respect)
+        self.assertCode(rep, "native-contract-haptic-policy-field")
+
+        def no_fallback(d):
+            p = self._valid_haptic_policy()
+            p["no_hardware_behavior"] = ""
+            d["shared_rules"]["haptic_spec"] = {"P02": "x", "policies": [p]}
+        rep = self.run_check(4, no_fallback)
+        self.assertCode(rep, "native-contract-haptic-policy-field")
+
+        def bad_kind(d):
+            p = self._valid_haptic_policy()
+            p["kind"] = "vibrate_everything"
+            d["shared_rules"]["haptic_spec"] = {"P02": "x", "policies": [p]}
+        rep = self.run_check(4, bad_kind)
+        self.assertCode(rep, "native-contract-haptic-policy-field")
+
+    def test_31_policies_are_also_checked_in_intent_overrides(self):
+        def bad_override(d):
+            p = self._valid_haptic_policy()
+            p["respects_system_setting"] = False
+            d["intents"][1]["overrides"] = {
+                "haptic_spec": {"P02": "override", "policies": [p]}
+            }
+        rep = self.run_check(4, bad_override)
+        self.assertCode(rep, "native-contract-haptic-policy-field")
+
+    def test_32_behavior_pass_rejects_static_only_evidence(self):
+        def static_only(d):
+            intent = d["intents"][1]
+            intent["evidence_requirements"] = []
+            rec = d["acceptance"]["records"][1]
+            rec["dimensions"] = ["Visual Craft"]
+            rec["evidence"] = [{
+                "type": "device_screenshot", "path": "evidence/home.png",
+                "state": "P02 selected", "device": "MI 6 Android 9", "candidate": BUILD,
+            }]
+        rep = self.run_check(6, static_only)
+        self.assertCode(rep, "native-contract-required-evidence-missing")
+        self.assertTrue(any("动态原生证据" in e["message"] for e in rep.errors), rep.errors)
+
+    def test_33_behavior_pass_accepts_real_dynamic_evidence(self):
+        def dynamic(d):
+            intent = d["intents"][1]
+            intent["evidence_requirements"] = [
+                {"claim": "周期切换真实生效", "required_types": ["runtime_observation"]},
+            ]
+            rec = d["acceptance"]["records"][1]
+            rec["dimensions"] = ["Visual Craft"]
+            # 截图证明视觉帧，运行观察证明交互行为，触觉观察满足触觉覆盖域；不依赖录屏也能满足动态证据门
+            rec["evidence"] = [ev for ev in rec["evidence"]
+                               if ev["type"] in ("device_screenshot", "runtime_observation",
+                                                 "haptic_observation")]
+        rep = self.run_check(6, dynamic)
+        self.assertEqual(rep.errors, [], rep.errors)
 
     @unittest.skipUnless(
         bool(STILL_HISTORY_DIR) and Path(STILL_HISTORY_DIR).is_dir(),

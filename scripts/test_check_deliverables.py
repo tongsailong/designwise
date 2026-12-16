@@ -883,6 +883,44 @@ class CheckDeliverablesTest(unittest.TestCase):
                      "coverage-defect-scale"):
             self.assertIn(code, codes)
 
+    def test_defect_root_cause_enum_is_optional_and_validated(self):
+        self.write_brief(("P1", "X6"))
+        self.write_concept_index()
+        self.write_direction()
+
+        valid = ["product_design", "visual_language", "interaction_design",
+                 "native_handoff", "native_implementation", "platform_device_adaptation"]
+        for cause in valid:
+            def mutate(data, cause=cause):
+                data["defects"] = [{
+                    "id": "D1", "item": "P1", "scale": "1.0", "kind": "interaction",
+                    "summary": "返回后丢失当前周期", "status": "open", "root_cause": cause,
+                }]
+            self.write_coverage(mutate=mutate)
+            proc, data = self.run_check("--skip-artifacts")
+            self.assertEqual(proc.returncode, 0, (cause, data))
+            self.assertNotIn("coverage-defect-root-cause", self.codes(data))
+
+        def omitted(data):
+            data["defects"] = [{
+                "id": "D1", "item": "P1", "scale": "1.0", "kind": "interaction",
+                "summary": "旧台账未归因", "status": "open",
+            }]
+        self.write_coverage(mutate=omitted)
+        proc, data = self.run_check("--skip-artifacts")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertNotIn("coverage-defect-root-cause", self.codes(data))
+
+        def bad(data):
+            data["defects"] = [{
+                "id": "D1", "item": "P1", "scale": "1.0", "kind": "interaction",
+                "summary": "根因不在六类", "status": "open", "root_cause": "template_feel",
+            }]
+        self.write_coverage(mutate=bad)
+        proc, data = self.run_check("--skip-artifacts")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("coverage-defect-root-cause", self.codes(data))
+
     def test_accepted_risk_requires_reason(self):
         self.write_brief(("P1", "X6"))
         self.write_concept_index()

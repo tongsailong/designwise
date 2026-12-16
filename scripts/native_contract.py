@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DesignWise 4.1 Native Design Contract (`designwise-native-contract/v1`) 校验。
+"""DesignWise 4.2 Native Design Contract (`designwise-native-contract/v1`) 校验（4.1 引入）。
 
 只做机器可判定的结构、引用、阶段冻结、实现映射、偏差与验收证据绑定检查；
 不判断设计好坏、不把结构通过当成原生体验通过，也不替代 SG3-B/SG6 的语义评审。
@@ -75,6 +75,9 @@ ACCEPTANCE_EVIDENCE_TYPES = (
     "haptic_observation",
 )
 REJECTED_EVIDENCE_TYPES = ("html_render", "html_screenshot", "static_analysis")
+DYNAMIC_NATIVE_EVIDENCE_TYPES = set(ACCEPTANCE_EVIDENCE_TYPES) - {"device_screenshot"}
+MOTION_TIMING_MODES = ("platform_default", "custom")
+HAPTIC_POLICY_KINDS = ("confirmation", "selection", "completion", "error", "quiet")
 
 PLACEHOLDER = {
     "", "-", "—", "todo", "tbd", "待定", "待补", "待补充", "稍后补充",
@@ -205,6 +208,96 @@ def _evidence_name(raw: str) -> str:
     return raw
 
 
+def _validate_motion_policies(val, err_, prefix: str) -> None:
+    """4.2 P1-7：仅当显式提供 motion_spec.policies[] 时校验字段/冲突。"""
+    if not isinstance(val, dict) or "policies" not in val:
+        return
+    policies = val.get("policies")
+    if not isinstance(policies, list) or not policies:
+        err_("native-contract-motion-policy-invalid",
+             f"{prefix}.policies 必须是非空数组；不逐动作建档时应省略 policies，保留普通规则")
+        return
+    seen: set[str] = set()
+    required = ("purpose", "trigger", "from_state", "to_state", "interrupt",
+                "lifecycle", "reduced_motion", "platform_default_applicability",
+                "verification")
+    for i, p in enumerate(policies):
+        tag = f"{prefix}.policies[{i}]"
+        if not isinstance(p, dict):
+            err_("native-contract-motion-policy-invalid", f"{tag} 必须是对象")
+            continue
+        pid = _s(p.get("id"))
+        if not _text_ok(pid):
+            err_("native-contract-motion-policy-field", f"{tag} 缺少非空 id")
+        elif pid in seen:
+            err_("native-contract-motion-policy-duplicate", f"{tag} id 重复：{pid}")
+        else:
+            seen.add(pid)
+        for field in required:
+            if not _reason_ok(p.get(field)):
+                err_("native-contract-motion-policy-field",
+                     f"{tag}({pid or '?'}) 缺少非空有效的 {field}")
+        timing = p.get("timing")
+        if not isinstance(timing, dict):
+            err_("native-contract-motion-policy-field",
+                 f"{tag}({pid or '?'}) timing 必须是对象（mode=platform_default/custom）")
+            continue
+        mode = timing.get("mode")
+        if mode not in MOTION_TIMING_MODES:
+            err_("native-contract-motion-policy-field",
+                 f"{tag}({pid or '?'}) timing.mode={mode!r}，只能是 "
+                 f"{'/'.join(MOTION_TIMING_MODES)}")
+        elif mode == "custom":
+            if not _text_ok(timing.get("duration")) or not _text_ok(timing.get("easing")):
+                err_("native-contract-motion-policy-field",
+                     f"{tag}({pid or '?'}) 自定义时序必须给 duration 与 easing")
+        elif mode == "platform_default":
+            if not _reason_ok(timing.get("reason")):
+                err_("native-contract-motion-policy-field",
+                     f"{tag}({pid or '?'}) 平台默认时序必须写具体 reason（为何适用）")
+
+
+def _validate_haptic_policies(val, err_, prefix: str) -> None:
+    """4.2 P1-7：仅当显式提供 haptic_spec.policies[] 时校验字段/语义。"""
+    if not isinstance(val, dict) or "policies" not in val:
+        return
+    policies = val.get("policies")
+    if not isinstance(policies, list) or not policies:
+        err_("native-contract-haptic-policy-invalid",
+             f"{prefix}.policies 必须是非空数组；不逐动作建档时应省略 policies")
+        return
+    seen: set[str] = set()
+    for i, p in enumerate(policies):
+        tag = f"{prefix}.policies[{i}]"
+        if not isinstance(p, dict):
+            err_("native-contract-haptic-policy-invalid", f"{tag} 必须是对象")
+            continue
+        pid = _s(p.get("id"))
+        if not _text_ok(pid):
+            err_("native-contract-haptic-policy-field", f"{tag} 缺少非空 id")
+        elif pid in seen:
+            err_("native-contract-haptic-policy-duplicate", f"{tag} id 重复：{pid}")
+        else:
+            seen.add(pid)
+        if not _text_ok(p.get("trigger")):
+            err_("native-contract-haptic-policy-field",
+                 f"{tag}({pid or '?'}) 缺少 trigger（触发动作/场景）")
+        kind = p.get("kind")
+        if kind not in HAPTIC_POLICY_KINDS:
+            err_("native-contract-haptic-policy-field",
+                 f"{tag}({pid or '?'}) kind={kind!r}，只能是 "
+                 f"{'/'.join(HAPTIC_POLICY_KINDS)}")
+        if p.get("respects_system_setting") is not True:
+            err_("native-contract-haptic-policy-field",
+                 f"{tag}({pid or '?'}) 必须显式 respects_system_setting: true（尊重系统触感/振动设置）")
+        if not _reason_ok(p.get("no_hardware_behavior")):
+            err_("native-contract-haptic-policy-field",
+                 f"{tag}({pid or '?'}) 缺少 no_hardware_behavior（无触觉硬件/API 不可用时的行为）")
+        if not _reason_ok(p.get("verification")):
+            err_("native-contract-haptic-policy-field",
+                 f"{tag}({pid or '?'}) 缺少 verification（触觉观察/验证方式）")
+
+
 def check_native_contract(root: Path, task: Path, stage: int, rep) -> None:
     """校验 Native Design Contract 并把结构问题写入 rep（error）或 warning。
 
@@ -277,6 +370,8 @@ def check_native_contract(root: Path, task: Path, stage: int, rep) -> None:
                     err_("native-contract-na-reason-missing", f"shared_rules.{key}: {why}")
             elif not _has_substance(val):
                 err_("native-contract-placeholder", f"shared_rules.{key} 为空或仅为占位词")
+        _validate_motion_policies(shared.get("motion_spec"), err_, "shared_rules.motion_spec")
+        _validate_haptic_policies(shared.get("haptic_spec"), err_, "shared_rules.haptic_spec")
 
     intents = data.get("intents")
     if not isinstance(intents, list) or not intents:
@@ -320,6 +415,12 @@ def check_native_contract(root: Path, task: Path, stage: int, rep) -> None:
             intent_ids.append(iid)
             intent_map[iid] = intent
         it_tag = f"{tag}({iid or '?'})"
+        ov_raw = intent.get("overrides")
+        if isinstance(ov_raw, dict):
+            _validate_motion_policies(ov_raw.get("motion_spec"), err_,
+                                      f"{it_tag}.overrides.motion_spec")
+            _validate_haptic_policies(ov_raw.get("haptic_spec"), err_,
+                                      f"{it_tag}.overrides.haptic_spec")
         if not isinstance(intent.get("core"), bool):
             err_("native-contract-intent-field", f"{it_tag} 必须显式写 core: true/false")
         elif intent.get("core"):
@@ -889,6 +990,15 @@ def check_native_contract(root: Path, task: Path, stage: int, rep) -> None:
                 pass
             if result == "PASS":
                 intent = intent_map[iid]
+                # 4.2 P1-8：行为类 Intent 不能仅靠静态截图宣称 PASS
+                if intent.get("required_change") in ("behavior", "structure_and_behavior") and not (
+                    ev_types & DYNAMIC_NATIVE_EVIDENCE_TYPES
+                ):
+                    err_("native-contract-required-evidence-missing",
+                         f"{rtag}({iid}) required_change={intent.get('required_change')} "
+                         "的 PASS 需要至少一种动态原生证据（screen_recording / "
+                         "motion_keyframes / runtime_observation / haptic_observation）；"
+                         "静态截图只能证明单帧视觉，不能证明交互行为")
                 # Intent 声明的证据要求
                 reqs = intent.get("evidence_requirements")
                 if isinstance(reqs, list):

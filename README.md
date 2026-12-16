@@ -12,9 +12,9 @@
 
 **完整继承 [huashu-design](https://github.com/alchaincyf/huashu-design) 3.5.0 的设计体系，保留并强化 DesignWise 的 App UI 生产与 Android 原生落地闭环。**
 
-把一句 App UI 需求做成可验收的原生产品：产品事实与设计语境 → 设计研究与三方向（六候选、三份完整 HTML 初稿、用户选择）→ 高保真可交互 App 原型与渐进 Native Design Contract → SG3-A 视觉/产品评审 + SG3-B 原生体验/平台可行性评审与打磨 → 冻结原生设计契约与交接 → ZCode 自主 Android 原生实现与 Intent-to-Code 映射 → SG6 七维 Native Craft Acceptance 真机验收、持续迭代与经验回流。**4.1 起 Native-first**：原生 App 是最终设计目标，HTML 只用于探索/视觉表达/交互模拟；同一份 `handoff/native-contract.json` 贯穿 SG2–SG6。全部能力在**一条流程、一个设计核心、一套账本与经验系统**内完成。
+把一句 App UI 需求做成可验收的原生产品：产品事实与设计语境 → 设计研究与三方向（六候选、三份完整 HTML 初稿、用户选择）→ 高保真可交互 App 原型与渐进 Native Design Contract → SG3-A 视觉/产品评审 + SG3-B 原生体验/平台可行性评审与打磨 → 冻结原生设计契约与交接 → ZCode 自主 Android 原生实现与 Intent-to-Code 映射 → SG6 七维 Native Craft Acceptance 真机验收、持续迭代与经验回流。**4.1 起 Native-first**：原生 App 是最终设计目标，HTML 只用于探索/视觉表达/交互模拟；同一份 `handoff/native-contract.json` 贯穿 SG2–SG6。**4.2 P1** 强化材料/排版/图标工艺与产品独有表达、原生交互设计、动效与触觉策略、同条件真机验证与六类根因归因，不新增流程或第二套契约。全部能力在**一条流程、一个设计核心、一套账本与经验系统**内完成。
 
-> **正式版本**：DesignWise 4.1.0（以 [`SKILL.md`](SKILL.md) frontmatter 的 `version` 为唯一权威）。继承基线：上游 huashu-design **3.5.0**（`43dc901889c24750a5661fd8defdd98695c57155`）；MIT 许可与署名保留见 [`LICENSE`](LICENSE)、[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 与[上游项目与致谢](#上游项目与致谢)。**本分支独立维护**：不跟随上游发布、不做运行时同步、不依赖其他 skill。
+> **正式版本**：DesignWise 4.2.0（以 [`SKILL.md`](SKILL.md) frontmatter 的 `version` 为唯一权威）。继承基线：上游 huashu-design **3.5.0**（`43dc901889c24750a5661fd8defdd98695c57155`）；MIT 许可与署名保留见 [`LICENSE`](LICENSE)、[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 与[上游项目与致谢](#上游项目与致谢)。**本分支独立维护**：不跟随上游发布、不做运行时同步、不依赖其他 skill。
 
 ```bash
 npx skills add tongsailong/designwise
