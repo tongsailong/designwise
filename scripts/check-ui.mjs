@@ -76,6 +76,7 @@ let babelOut = '';
 let auditWait = 800;
 let auditMinBody = null;
 let auditMinLabel = null;
+let screenSelector = '';
 
 for (let i = 0; i < args.length; i += 1) {
   const a = args[i];
@@ -115,6 +116,7 @@ for (let i = 0; i < args.length; i += 1) {
   else if (a === '--audit-min-label') auditMinLabel = Number(next());
   else if (a === '--babel-compile') babelCompileIn = path.resolve(next());
   else if (a === '--babel-out') babelOut = path.resolve(next());
+  else if (a === '--screen') screenSelector = next();
   else if (a === '--help' || a === '-h') usage(0);
   else fail(`未知参数：${a}`);
 }
@@ -147,6 +149,7 @@ function usage(code) {
     + '       [--shot <png> [--full]] [--click <selector> [--expect <selector>]]... [--reach <selector>]... [--record <dir>]\n'
     + '       [--structure]（只输出卡片/按钮/胶囊/重复动作/首屏图片占比/固定栏等结构事实，不改退出码）\n'
     + '       [--allow-static-expect]（--expect 默认要求可观察状态变化）\n'
+    + '       [--screen <selector>]（只量测该单屏元素；不传时多屏展示板会明确标记不可作单屏比较）\n'
     + '       [--design-audit <json>]（采集 design_lint 事实；可配 --shot/--full/--tile-height/--tile-max）\n'
     + '       [--appstore-json <json> --appstore-shots-dir <dir> --device-scale <n>]（App Store 宣传图采集）\n'
     + '       [--babel-compile <in.json> --babel-out <out.json>]（离线打包用的 JSX 预编译）\n',
@@ -321,7 +324,151 @@ class Cdp {
   }
 }
 
+const SCOPE_HELPER_JS = `
+  const resolveScope = (sel) => {
+    const visible = (el) => {
+      if (!el || !el.getBoundingClientRect) return false;
+      const r = el.getBoundingClientRect();
+      if (!(r.width > 0 && r.height > 0)) return false;
+      for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+        const cs = getComputedStyle(n);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return false;
+      }
+      return true;
+    };
+    const transformed = (el) => {
+      for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+        const cs = getComputedStyle(n);
+        if (cs.transform && cs.transform !== 'none') return true;
+        if (cs.zoom && Math.abs(parseFloat(cs.zoom) - 1) > 1e-6) return true;
+      }
+      return false;
+    };
+    const nearSame = (a, b) => {
+      const ra = a.getBoundingClientRect();
+      const rb = b.getBoundingClientRect();
+      return Math.abs(ra.left - rb.left) <= 2 && Math.abs(ra.top - rb.top) <= 2
+        && Math.abs(ra.width - rb.width) <= 2 && Math.abs(ra.height - rb.height) <= 2;
+    };
+    const all = Array.from(document.querySelectorAll('*'));
+    const explicit = all.filter((el) => el.hasAttribute('data-screen')
+      && !(el.closest && el.closest('[data-lint-skip]')) && visible(el));
+    const heuristic = all.filter((el) => {
+      if (el.hasAttribute('data-screen')) return false;
+      if (el.closest && el.closest('[data-lint-skip]')) return false;
+      if (!visible(el)) return false;
+      const r = el.getBoundingClientRect();
+      if (!(r.width >= 160 && r.height >= 280)) return false;
+      const ratio = r.width > 0 ? r.height / r.width : 0;
+      if (!(ratio >= 1.4 && ratio <= 2.6)) return false;
+      const cs = getComputedStyle(el);
+      return (parseFloat(cs.borderTopLeftRadius) || 0) >= 18;
+    });
+    let roots;
+    if (explicit.length) {
+      // 外层显式 data-screen 若包含其他独立显式子屏，它只是容器，不能算单屏根。
+      const explicitLeaves = explicit.filter((el) => !explicit.some((other) => other !== el
+        && el.contains && el.contains(other) && !nearSame(el, other)));
+      // 混合标记：显式根旁的独立设备状节点也要计入；被显式根包含或是显式根的祖先则不算。
+      const mixed = heuristic.filter((h) => !explicit.some((ex) => ex === h
+        || (ex.contains && ex.contains(h)) || (h.contains && h.contains(ex)) || nearSame(ex, h)));
+      roots = explicitLeaves.concat(mixed);
+    } else {
+      const kept = [];
+      for (const el of heuristic) {
+        // 无显式标记时保留外层设备框，丢弃被它包含的不同尺寸内屏；
+        // 同尺寸祖先/后代只保留外层；无包含关系的同矩形兄弟是两个独立根。
+        if (heuristic.some((other) => other !== el && other.contains
+          && other.contains(el) && !nearSame(other, el))) continue;
+        if (kept.some((u) => u !== el && u.contains && u.contains(el) && nearSame(u, el))) continue;
+        kept.push(el);
+      }
+      roots = kept;
+    }
+    // 去掉被另一独立根包含但仍留下的冗余内层（防御性去重）。
+    roots = roots.filter((el) => !roots.some((other) => other !== el
+      && other.contains && other.contains(el) && !nearSame(other, el)));
+    const makeMeta = (mode, selector, screenScoped, el, SR, vw, vh, reason) => ({
+      mode,
+      selector,
+      screenScoped,
+      multiScreen: roots.length > 1,
+      screenCount: roots.length,
+      comparableAsSingleScreen: !reason,
+      reason: reason || null,
+      viewport: vw + 'x' + vh,
+      renderedRect: el ? { x: Math.round(SR.left + scrollX), y: Math.round(SR.top + scrollY), w: Math.round(SR.width), h: Math.round(SR.height) } : null,
+    });
+    if (sel) {
+      let matches;
+      try {
+        matches = Array.from(document.querySelectorAll(sel));
+      } catch {
+        return { scopeError: '无效的 --screen 选择器：' + sel };
+      }
+      if (matches.length === 0) return { scopeError: '找不到 --screen 选择器：' + sel };
+      if (matches.length > 1) return { scopeError: '--screen 选择器匹配 ' + matches.length + ' 个元素，必须唯一：' + sel };
+      const el = matches[0];
+      if (el === document.body || el === document.documentElement) {
+        return { scopeError: '--screen 不能指向 body/html；请指定独立屏幕元素或不传 --screen' };
+      }
+      if (!visible(el)) return { scopeError: '--screen 目标不可见或尺寸为零：' + sel };
+      if (!roots.length) {
+        return { scopeError: '--screen 目标不是可识别的独立屏幕范围（需 data-screen 或设备状屏幕尺寸/圆角）：' + sel };
+      }
+      if (transformed(el)) return { scopeError: '--screen 目标存在 transform/zoom 缩放，无法与单屏像素同条件比较：' + sel };
+      const r = el.getBoundingClientRect();
+      if (el.offsetWidth > 0 && el.offsetHeight > 0
+          && (Math.abs(r.width - el.offsetWidth) > 0.5 || Math.abs(r.height - el.offsetHeight) > 0.5)) {
+        return { scopeError: '--screen 目标渲染尺寸与布局尺寸不一致（可能存在缩放）：' + sel };
+      }
+      if (roots.some((root) => el.contains && el.contains(root) && !nearSame(el, root))) {
+        return { scopeError: '--screen 目标包含多个/其他独立屏幕，不是单屏范围：' + sel };
+      }
+      const matchedRoot = roots.find((root) => root === el
+        || (((root.contains && root.contains(el)) || (el.contains && el.contains(root))) && nearSame(root, el)));
+      if (!matchedRoot) {
+        return { scopeError: '--screen 目标不是检测到的独立屏幕范围：' + sel };
+      }
+      if (transformed(matchedRoot)) {
+        return { scopeError: '--screen 目标存在 transform/zoom 缩放，无法与单屏像素同条件比较：' + sel };
+      }
+      const otherRoots = roots.filter((root) => root !== matchedRoot
+        && matchedRoot.contains && matchedRoot.contains(root) && !nearSame(matchedRoot, root));
+      if (otherRoots.length) {
+        return { scopeError: '--screen 目标包含多个/其他独立屏幕，不是单屏范围：' + sel };
+      }
+      const vw = Math.max(0, Math.round(r.width));
+      const vh = Math.max(0, Math.round(r.height));
+      const meta = makeMeta('screen', sel, true, el, r, vw, vh, null);
+      meta.multiScreen = false;
+      meta.screenCount = 1;
+      meta.comparableAsSingleScreen = true;
+      meta.reason = null;
+      return { screenEl: el, SR: r, screenRoot: el, roots, vw, vh, meta };
+    }
+    const de = document.documentElement;
+    const vw = de.clientWidth || window.innerWidth;
+    const vh = window.innerHeight;
+    let reason = null;
+    if (roots.length > 1) {
+      reason = '检测到 ' + roots.length + ' 个独立屏幕/设备样元素；未指定 --screen，文档范围不代表单屏';
+    } else if (transformed(document.body || de)) {
+      reason = '页面根存在 transform/zoom 缩放；文档范围不可作单屏同条件比较';
+    }
+    const meta = makeMeta('document', null, false, null, null, vw, vh, reason);
+    return { screenEl: null, SR: null, screenRoot: document.body, roots, vw, vh, meta };
+  };
+`;
+
 const EVALUATE = `(() => {
+  __SCOPE_HELPER__
+  const SCREEN_SEL = SCREEN_SELECTOR;
+  const scopeRes = resolveScope(SCREEN_SEL);
+  if (scopeRes.scopeError) return { scopeError: scopeRes.scopeError };
+  const screenEl = scopeRes.screenEl;
+  const SR = scopeRes.SR;
+  const scopeRoot = scopeRes.screenRoot;
   const isVisible = (el) => {
     const cs = getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
@@ -336,7 +483,7 @@ const EVALUATE = `(() => {
   const selector = 'button, a, input, textarea, select, summary, [role="button"], [onclick]';
   const tapFailures = [];
   const seen = new Set();
-  for (const el of document.querySelectorAll(selector)) {
+  for (const el of scopeRoot.querySelectorAll(selector)) {
     if (!isVisible(el)) continue;
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
@@ -374,7 +521,7 @@ const EVALUATE = `(() => {
     }
   }
   const isIgnored = (el) => ignoredRoots.some((root) => root === el || root.contains(el));
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(scopeRoot, NodeFilter.SHOW_TEXT);
   const seenFont = new Set();
   while (walker.nextNode()) {
     const node = walker.currentNode;
@@ -400,7 +547,7 @@ const EVALUATE = `(() => {
   const images = [];
   const relativeRefs = [];
   const isRelativeRef = (u) => !!u && !/^(data:|https?:|file:|blob:|about:|#)/i.test(u);
-  for (const el of document.querySelectorAll('img')) {
+  for (const el of scopeRoot.querySelectorAll('img')) {
     const src = el.currentSrc || el.src || '';
     const ir = el.getBoundingClientRect();
     const loaded = !!(el.complete && el.naturalWidth > 0);
@@ -417,7 +564,7 @@ const EVALUATE = `(() => {
     if (isRelativeRef(raw)) relativeRefs.push(raw.slice(0, 160));
   }
   const styleUrl = /url\\((['"]?)([^'")]+)\\1\\)/g;
-  for (const el of (document.body ? document.body.querySelectorAll('[style*="url("]') : [])) {
+  for (const el of (scopeRoot ? scopeRoot.querySelectorAll('[style*="url("]') : [])) {
     const raw = el.getAttribute('style') || '';
     styleUrl.lastIndex = 0;
     let m;
@@ -502,7 +649,7 @@ const EVALUATE = `(() => {
   let displayFamily = 'unknown';
   let displaySize = 0;
   let firstViewTextNodes = 0;
-  const walker2 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const walker2 = document.createTreeWalker(scopeRoot, NodeFilter.SHOW_TEXT);
   while (walker2.nextNode()) {
     const node = walker2.currentNode;
     const text = (node.nodeValue || '').trim();
@@ -514,7 +661,9 @@ const EVALUATE = `(() => {
     const size = parseFloat(cs.fontSize);
     if (!Number.isFinite(size) || size < 0.5) continue;
     const rect = el.getBoundingClientRect();
-    if (rect.top < window.innerHeight && rect.bottom > 0) firstViewTextNodes += 1;
+    const viewTop = screenEl ? SR.top : 0;
+    const viewBottom = screenEl ? SR.bottom : window.innerHeight;
+    if (rect.top < viewBottom && rect.bottom > viewTop) firstViewTextNodes += 1;
     const fam = (cs.fontFamily || '').split(',')[0].replace(/["']/g, '').trim() || 'unknown';
     famChars.set(fam, (famChars.get(fam) || 0) + text.replace(/\\s+/g, '').length);
     if (size > displaySize) {
@@ -562,12 +711,12 @@ const EVALUATE = `(() => {
     const key = hexOf(c);
     colorHits.set(key, (colorHits.get(key) || 0) + 1);
   };
-  const vw = document.documentElement.clientWidth || window.innerWidth;
-  const vh = window.innerHeight;
+  const vw = scopeRes.vw;
+  const vh = scopeRes.vh;
   let sections = 0;
   let cards = 0;
   let columns = 1;
-  const all = document.body ? document.body.querySelectorAll('*') : [];
+  const all = scopeRoot ? scopeRoot.querySelectorAll('*') : [];
   for (let i = 0; i < all.length && i < 5000; i += 1) {
     const el = all[i];
     const tag = el.tagName;
@@ -619,6 +768,7 @@ const EVALUATE = `(() => {
       bodyFamily = fam;
     }
   }
+  const scopeMeta = Object.assign({}, scopeRes.meta);
   // ---- 结构事实（--structure；只报可确定属性，不判决设计好坏）----
   let structure = null;
   if (STRUCTURE) {
@@ -632,10 +782,13 @@ const EVALUATE = `(() => {
     const fixedBars = [];
     let foldImageArea = 0;
     let maxFontSize = 0;
-    const rectInFold = (r) => Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0))
-      * Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0));
+    const ox = screenEl ? SR.left : 0;
+    const oy = screenEl ? SR.top : 0;
+    const rectInFold = (r) => Math.max(0, Math.min(r.bottom, oy + vh) - Math.max(r.top, oy))
+      * Math.max(0, Math.min(r.right, ox + vw) - Math.max(r.left, ox));
     for (const el of all) {
       if (!isVisible(el)) continue;
+      if (el.closest('[data-lint-skip]')) continue;
       const cs = getComputedStyle(el);
       const r = el.getBoundingClientRect();
       const radius = parseFloat(cs.borderTopLeftRadius) || 0;
@@ -674,7 +827,7 @@ const EVALUATE = `(() => {
         });
       }
       if ((cs.position === 'fixed' || cs.position === 'sticky') && r.width >= vw * 0.6
-          && r.height <= 160 && Math.abs(r.bottom - vh) <= 12) {
+          && r.height <= 160 && Math.abs(r.bottom - (oy + vh)) <= 12) {
         fixedBars.push({ label: txt.slice(0, 24), top: Math.round(r.top), height: Math.round(r.height) });
       }
       if (tag === 'img' && el.complete && el.naturalWidth > 0) foldImageArea += rectInFold(r);
@@ -699,6 +852,7 @@ const EVALUATE = `(() => {
       fixedBars,
       maxFontSize: Math.round(maxFontSize * 10) / 10,
       viewport: vw + 'x' + vh,
+      scope: scopeMeta,
     };
   }
   const pageBg = document.body ? resolveBg(document.body) : { color: [255, 255, 255] };
@@ -747,15 +901,22 @@ const EVALUATE = `(() => {
       viewport: vw + 'x' + vh,
     },
     warnings: pageWarnings,
+    screen: screenEl ? SCREEN_SEL : null,
+    scope: scopeMeta,
     ...(structure ? { structure } : {}),
-    overflow: {
+    overflow: screenEl ? {
+      document: screenEl.scrollWidth - screenEl.clientWidth,
+      body: 0,
+      clientWidth: screenEl.clientWidth,
+      scrollWidth: screenEl.scrollWidth,
+    } : {
       document: de.scrollWidth - de.clientWidth,
       body: b ? b.scrollWidth - b.clientWidth : 0,
       clientWidth: de.clientWidth,
       scrollWidth: de.scrollWidth,
     },
     counts: {
-      interactive: document.querySelectorAll(selector).length,
+      interactive: scopeRoot.querySelectorAll(selector).length,
     },
   };
 })()`;
@@ -869,7 +1030,9 @@ async function checkUrl(chrome, url) {
     if (!loadError) await sleep(settle);
 
     const params = {
-      expression: EVALUATE.replaceAll('TAP_WIDTH', String(tapWidth))
+      expression: EVALUATE.replaceAll('__SCOPE_HELPER__', () => SCOPE_HELPER_JS)
+        .replaceAll('SCREEN_SELECTOR', JSON.stringify(screenSelector || ''))
+        .replaceAll('TAP_WIDTH', String(tapWidth))
         .replaceAll('TAP', String(tap))
         .replaceAll('FONT_MIN', String(fontMin))
         .replaceAll('FONT_IGNORE', JSON.stringify(fontIgnore))
@@ -880,6 +1043,7 @@ async function checkUrl(chrome, url) {
     const result = await cdp.send('Runtime.evaluate', params);
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.text || '页面求值失败');
     const data = result.result.value || {};
+    if (data.scopeError) throw new Error(data.scopeError);
 
     // ---- 交互断言：真实指针事件 + 状态可见性；异常/控制台 error 同属红灯 ----
     let interactionReport = null;
@@ -978,7 +1142,21 @@ async function checkUrl(chrome, url) {
     if (shotPath) {
       try {
         const opts = { format: 'png' };
-        if (fullPage) {
+        if (screenSelector) {
+          const rect = await evalValue(cdp, `(() => {
+            ${SCOPE_HELPER_JS}
+            const scopeRes = resolveScope(${JSON.stringify(screenSelector)});
+            if (scopeRes.scopeError) return { error: scopeRes.scopeError };
+            const el = scopeRes.screenEl;
+            el.scrollIntoView({block:'center', inline:'center'});
+            const r = el.getBoundingClientRect();
+            return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
+          })()`);
+          if (!rect || rect.error) throw new Error((rect && rect.error) || '找不到 --screen 截图目标');
+          if (rect.width <= 0 || rect.height <= 0) throw new Error('找不到 --screen 截图目标');
+          opts.clip = { x: rect.x, y: rect.y, width: Math.ceil(rect.width), height: Math.ceil(rect.height), scale: 1 };
+          opts.captureBeyondViewport = true;
+        } else if (fullPage) {
           const metrics = await cdp.send('Page.getLayoutMetrics');
           const size = metrics.cssContentSize || metrics.contentSize || {};
           opts.clip = {
@@ -994,7 +1172,7 @@ async function checkUrl(chrome, url) {
         mkdirSync(path.dirname(shotPath), { recursive: true });
         const buf = Buffer.from(grabbed.data, 'base64');
         writeFileSync(shotPath, buf);
-        shot = { path: shotPath, bytes: buf.length, full: fullPage };
+        shot = { path: shotPath, bytes: buf.length, full: fullPage && !screenSelector, screen: screenSelector || null };
       } catch (err) {
         shot = { path: shotPath, error: String(err && err.message ? err.message : err) };
       }
@@ -1040,6 +1218,8 @@ async function checkUrl(chrome, url) {
         unknown: contrastUnknown,
       },
       fingerprint: data.fingerprint || null,
+      screen: data.screen || null,
+      scope: data.scope || null,
       ...(data.structure ? { structure: data.structure } : {}),
       warnings: data.warnings || [],
       shot,
@@ -1059,8 +1239,9 @@ async function checkUrl(chrome, url) {
 
 
 // ---- 设计体检 / 打磨 / App Store 宣传图采集（统一 Chrome/CDP 通路）----
-const DESIGN_COLLECT_JS = "\n() => {\n  const cv = document.createElement('canvas'); cv.width = cv.height = 1;\n  const cx = cv.getContext('2d', { willReadFrequently: true });\n  const cache = {};\n  // 任何 CSS 颜色（含 oklch/color-mix）→ [r,g,b,a]，靠画一个像素读回来，不自己解析\n  const rgba = (s) => {\n    if (!s || s === 'transparent') return [0, 0, 0, 0];\n    if (cache[s]) return cache[s];\n    cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = s; cx.fillRect(0, 0, 1, 1);\n    const d = cx.getImageData(0, 0, 1, 1).data;\n    // alpha 只在「第四个分量」或「/ 后面」才有：rgb(187,187,187) 的最后一个数不是 alpha\n    let a = 1; const inner = (/\\(([^)]*)\\)/.exec(s) || [])[1] || '';\n    const parts = inner.split(/[\\s,/]+/).filter(Boolean);\n    const raw = inner.includes('/') ? parts[parts.length - 1] : (/^(rgba|hsla)\\(/.test(s) && parts.length === 4 ? parts[3] : null);\n    if (raw) a = raw.endsWith('%') ? parseFloat(raw) / 100 : parseFloat(raw);\n    return (cache[s] = [d[0], d[1], d[2], a]);\n  };\n  const lum = ([r, g, b]) => { const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };\n  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };\n  const opaqueBg = (e) => {   // 返回 [r,g,b,1]、null（图/渐变/画布，算不了）或 undefined（透明，继续往下找）\n    if (/^(IMG|VIDEO|CANVAS|PICTURE|IFRAME)$/.test(e.tagName) || e instanceof SVGElement) return null;\n    const cs = getComputedStyle(e);\n    if (cs.backgroundImage && cs.backgroundImage !== 'none') return null;\n    const c = rgba(cs.backgroundColor); return c[3] > 0.9 ? c : undefined;\n  };\n  const bgOf = (el) => {\n    const own = opaqueBg(el); if (own !== undefined) return own;   // 按钮、标签自带的底色先算\n    const r = el.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;\n    if (x >= 0 && y >= 0 && x < innerWidth && y < innerHeight) {\n      for (const e of document.elementsFromPoint(x, y)) {\n        if (e === el || el.contains(e)) continue;\n        const b = opaqueBg(e); if (b !== undefined) return b;\n      }\n      return [255, 255, 255, 1];\n    }\n    for (let e = el.parentElement; e && e.nodeType === 1; e = e.parentElement) { const b = opaqueBg(e); if (b !== undefined) return b; }\n    return [255, 255, 255, 1];\n  };\n  const opacityOf = (el) => { let o = 1; for (let e = el; e && e.nodeType === 1; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity); return o; };\n  // SVG 里的字按渲染后的大小算（viewBox 会放大缩小）\n  // SVG 里的字要乘上 viewBox 的缩放才是它画出来的大小；但外层 CSS transform（比如展示板上缩到 0.8 倍的手机）要扣掉，\n  // HTML 的字也不算这层，两边口径一致\n  const scaleOf = (el) => {\n    if (!(el instanceof SVGElement) || !el.getScreenCTM) return 1;\n    const m = el.getScreenCTM(); if (!m) return 1;\n    const root = el.ownerSVGElement ? (function r(n) { return n.ownerSVGElement ? r(n.ownerSVGElement) : n; })(el) : el;\n    const css = root.clientWidth ? root.getBoundingClientRect().width / root.clientWidth : 1;\n    return (Math.hypot(m.a, m.b) || 1) / (css || 1);\n  };\n  const CAPTION = 'figcaption, footer, small, caption, aside, sup, sub, [class*=caption], [class*=credit], [class*=footnote], [class*=meta]';\n  const visible = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);\n    return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && parseFloat(cs.opacity) > 0.05; };\n  const ownText = (el) => Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();\n  const fam = (s) => (s || '').split(',')[0].replace(/[\"']/g, '').trim();\n\n  const out = { small: [], lowContrast: [], eyebrows: [], dots: 0, emDashLabels: 0, arrows: 0, numbered: [],\n                accentWord: [], cardKit: 0, hairlines: 0, radiusZero: 0, radiusTotal: 0, monoSmall: 0,\n                broken: [], fonts: {}, display: null, body: null, headlineSerif: false, textColors: {}, bg: null,\n                bodySmall: [], relImgs: [], textTotal: 0, devices: [] };\n\n  const all = Array.from(document.body ? document.body.querySelectorAll('*') : []);\n  const cardSig = {};\n  let displayEl = null, maxFs = 0;   // 标题字体 = 页面上字号最大的那段文字用的字体\n  for (const el of all) {\n    if (!visible(el)) continue;\n    if (el.closest('[data-lint-skip]')) continue;   // 设备外壳、微信胶囊和原生 tabBar 这类不归设计稿管的东西\n    const cs = getComputedStyle(el);\n    const t = ownText(el);\n    const fs = parseFloat(cs.fontSize) * scaleOf(el);\n    if (t.length > 1) {\n      out.textTotal += t.length;\n      if (fs > maxFs) { maxFs = fs; displayEl = el; }\n      const f = fam(cs.fontFamily); out.fonts[f] = (out.fonts[f] || 0) + t.length;\n      const col = rgba(cs.color); const key = col.slice(0, 3).join(',');\n      out.textColors[key] = (out.textColors[key] || 0) + t.length * fs;\n      if (fs < (window.__MIN_LABEL || 12)) out.small.push({ text: t.slice(0, 30), px: Math.round(fs) });\n      // 像正文的字：一段超过 28 字、又不是图注页脚，按正文下限算（不管它是 p、li 还是 div）\n      if (t.length >= 28 && !el.closest(CAPTION) && fs < (window.__MIN_BODY || 14)) out.bodySmall.push({ text: t.slice(0, 30), px: Math.round(fs) });\n      const bg = bgOf(el);\n      if (bg) { const a = col[3] * opacityOf(el);   // 半透明的字先和底色混合再算对比度\n        const fg = [0, 1, 2].map((i) => col[i] * a + bg[i] * (1 - a));\n        const c = contrast(fg, bg); const large = fs >= 24 || (fs >= 18.66 && parseInt(cs.fontWeight) >= 700);\n        if (c < (large ? 3 : 4.5)) out.lowContrast.push({ text: t.slice(0, 30), ratio: Math.round(c * 100) / 100, px: fs }); }\n      const latin = t.replace(/[^A-Za-z]/g, '');\n      const caps = cs.textTransform === 'uppercase' || (latin.length >= 3 && latin === latin.toUpperCase());\n      const ls = cs.letterSpacing === 'normal' ? 0 : parseFloat(cs.letterSpacing) / fs;\n      if (caps && latin.length >= 2 && ls >= 0.06 && fs <= 15) out.eyebrows.push(t.slice(0, 30));\n      if (/\\s·\\s/.test(t)) out.dots += (t.match(/\\s·\\s/g) || []).length;\n      if (/^[A-Z][A-Z\\s]{1,20}\\s—\\s\\S/.test(t)) out.emDashLabels++;\n      if (/→\\s*$/.test(t) && (el.closest('a,button') || cs.cursor === 'pointer')) out.arrows++;\n      if (/^0\\d([\\s./—-]|$)/.test(t) && t.length <= 6) out.numbered.push(t);\n      if (/mono/i.test(cs.fontFamily) && fs <= 14) out.monoSmall++;\n    }\n    // 卡片套件：同一圆角 + 同一阴影反复出现\n    const r = el.getBoundingClientRect();\n    // 手机机身不算：展示板上并排四台手机，是同一圆角同一阴影重复四次，但那是设备，不是卡片\n    const device = r.width >= 160 && r.height / r.width >= 1.7 && r.height / r.width <= 2.4 && parseFloat(cs.borderRadius) >= 24;\n    if (device && !out.devices.some((d) => d.el.contains(el))) out.devices.push({ el, x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height });\n    if (cs.boxShadow !== 'none' && parseFloat(cs.borderRadius) > 0 && !device) {\n      const sig = cs.borderRadius + '|' + cs.boxShadow; cardSig[sig] = (cardSig[sig] || 0) + 1;\n    }\n    if (r.width > 200 && ['Top', 'Bottom', 'Left', 'Right'].some((s) => cs['border' + s + 'Style'] !== 'none' && parseFloat(cs['border' + s + 'Width']) > 0 && parseFloat(cs['border' + s + 'Width']) <= 1)) out.hairlines++;\n    if (r.width > 120 && r.height > 60 && (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || cs.borderStyle !== 'none')) {\n      out.radiusTotal++; if (parseFloat(cs.borderRadius) === 0) out.radiusZero++;\n    }\n  }\n  out.cardKit = Math.max(0, ...Object.values(cardSig));\n  out.devices = out.devices.map(({ x, y, w, h }) => ({ x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }));\n\n  // 标题里只给一个词换色/斜体\n  for (const h of document.querySelectorAll('h1, h2')) {\n    if (!visible(h)) continue;\n    const hs = getComputedStyle(h); const total = h.textContent.trim().length;\n    for (const c of h.querySelectorAll('em, i, span, strong, b, mark')) {\n      const cs = getComputedStyle(c); const n = c.textContent.trim().length;\n      if (n > 0 && n <= total * 0.4 && (cs.color !== hs.color || cs.fontStyle !== hs.fontStyle || cs.fontFamily !== hs.fontFamily)) { out.accentWord.push(h.textContent.trim().slice(0, 40)); break; }\n    }\n  }\n  const h = displayEl;\n  if (h) { const cs = getComputedStyle(h); out.display = fam(cs.fontFamily);\n    // 只看第一个真正被用上的字体：「Inter, sans-serif」里的 sans-serif 不能被当成 serif\n    const first = cs.fontFamily.split(',').map((x) => x.replace(/[\"']/g, '').trim()).find((x) => document.fonts.check(`16px \"${x}\"`) || /^(serif|sans-serif|monospace)$/.test(x)) || out.display;\n    out.headlineSerif = !/sans/i.test(first) && /(^serif$|garamond|newsreader|serif|caslon|playfair|fraunces|cormorant|tiempos|lora|baskerville|didot|bodoni|georgia|times|songti|宋|明朝|mincho)/i.test(first); }\n  const p = Array.from(document.querySelectorAll('p, li')).find((e) => visible(e) && e.textContent.trim().length > 20);\n  if (p) { const cs = getComputedStyle(p); out.body = fam(cs.fontFamily); out.bodyPx = parseFloat(cs.fontSize); }\n  for (const img of document.images) {\n    const src = img.getAttribute('src') || '';\n    if (img.complete && img.naturalWidth === 0 && visible(img)) out.broken.push(src.slice(0, 80) || '(无 src)');\n    else if (src && !/^(data:|https?:|blob:)/.test(src)) out.relImgs.push(src.slice(0, 60));\n  }\n  out.bg = rgba(getComputedStyle(document.body).backgroundColor)[3] > 0.5 ? rgba(getComputedStyle(document.body).backgroundColor) : rgba(getComputedStyle(document.documentElement).backgroundColor);\n  // App Store 宣传图：页面的灰底只是预览用的边距，外观看的是那几张图。底色取第一张的，标题字体取第一张里最大的字\n  const panels = [...document.querySelectorAll('.as-panel,.as-strip')];\n  if (panels.length) {\n    out.panels = Math.min(panels.length, 3);\n    const pb = rgba(getComputedStyle(panels[0]).backgroundColor); if (pb[3] > 0.5) out.bg = pb;\n    let top = null, px = 0;\n    for (const el of panels[0].querySelectorAll('*')) {\n      if (el.closest('[data-ui]') || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;\n      const f = parseFloat(getComputedStyle(el).fontSize); if (f > px) { px = f; top = el; }\n    }\n    if (top) { const cs = getComputedStyle(top); const first = fam(cs.fontFamily); out.display = first;\n      out.headlineSerif = !/sans/i.test(first) && /(^serif$|garamond|newsreader|serif|caslon|playfair|fraunces|cormorant|tiempos|lora|baskerville|didot|bodoni|georgia|times|songti|宋|明朝|mincho)/i.test(first); }\n  }\n  // App Store 宣传图：记录每张 panel 在页面中的绝对坐标，供截图裁切/拼图\n  out.panelRects = panels.map((p) => { const r = p.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; });\n  return out;\n}\n";
+const DESIGN_COLLECT_JS = "\n() => {\n  __SCOPE_HELPER__\n  const SCREEN_SEL = window.__SCREEN_SEL || '';\n  const scopeRes = resolveScope(SCREEN_SEL);\n  if (scopeRes.scopeError) return { scopeError: scopeRes.scopeError };\n  const screenEl = scopeRes.screenEl;\n  const SR = scopeRes.SR;\n  const scopeRoot = scopeRes.screenRoot;\n  const scopeVW = scopeRes.vw;\n  const scopeVH = scopeRes.vh;\n  const cv = document.createElement('canvas'); cv.width = cv.height = 1;\n  const cx = cv.getContext('2d', { willReadFrequently: true });\n  const cache = {};\n  // 任何 CSS 颜色（含 oklch/color-mix）→ [r,g,b,a]，靠画一个像素读回来，不自己解析\n  const rgba = (s) => {\n    if (!s || s === 'transparent') return [0, 0, 0, 0];\n    if (cache[s]) return cache[s];\n    cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = s; cx.fillRect(0, 0, 1, 1);\n    const d = cx.getImageData(0, 0, 1, 1).data;\n    // alpha 只在「第四个分量」或「/ 后面」才有：rgb(187,187,187) 的最后一个数不是 alpha\n    let a = 1; const inner = (/\\(([^)]*)\\)/.exec(s) || [])[1] || '';\n    const parts = inner.split(/[\\s,/]+/).filter(Boolean);\n    const raw = inner.includes('/') ? parts[parts.length - 1] : (/^(rgba|hsla)\\(/.test(s) && parts.length === 4 ? parts[3] : null);\n    if (raw) a = raw.endsWith('%') ? parseFloat(raw) / 100 : parseFloat(raw);\n    return (cache[s] = [d[0], d[1], d[2], a]);\n  };\n  const lum = ([r, g, b]) => { const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };\n  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };\n  const opaqueBg = (e) => {   // 返回 [r,g,b,1]、null（图/渐变/画布，算不了）或 undefined（透明，继续往下找）\n    if (/^(IMG|VIDEO|CANVAS|PICTURE|IFRAME)$/.test(e.tagName) || e instanceof SVGElement) return null;\n    const cs = getComputedStyle(e);\n    if (cs.backgroundImage && cs.backgroundImage !== 'none') return null;\n    const c = rgba(cs.backgroundColor); return c[3] > 0.9 ? c : undefined;\n  };\n  const bgOf = (el) => {\n    const own = opaqueBg(el); if (own !== undefined) return own;   // 按钮、标签自带的底色先算\n    const r = el.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;\n    if (!screenEl && x >= 0 && y >= 0 && x < innerWidth && y < innerHeight) {\n      for (const e of document.elementsFromPoint(x, y)) {\n        if (e === el || el.contains(e)) continue;\n        const b = opaqueBg(e); if (b !== undefined) return b;\n      }\n      return [255, 255, 255, 1];\n    }\n    for (let e = el.parentElement; e && e.nodeType === 1; e = e.parentElement) { const b = opaqueBg(e); if (b !== undefined) return b; }\n    return [255, 255, 255, 1];\n  };\n  const opacityOf = (el) => { let o = 1; for (let e = el; e && e.nodeType === 1; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity); return o; };\n  // SVG 里的字按渲染后的大小算（viewBox 会放大缩小）\n  // SVG 里的字要乘上 viewBox 的缩放才是它画出来的大小；但外层 CSS transform（比如展示板上缩到 0.8 倍的手机）要扣掉，\n  // HTML 的字也不算这层，两边口径一致\n  const scaleOf = (el) => {\n    if (!(el instanceof SVGElement) || !el.getScreenCTM) return 1;\n    const m = el.getScreenCTM(); if (!m) return 1;\n    const root = el.ownerSVGElement ? (function r(n) { return n.ownerSVGElement ? r(n.ownerSVGElement) : n; })(el) : el;\n    const css = root.clientWidth ? root.getBoundingClientRect().width / root.clientWidth : 1;\n    return (Math.hypot(m.a, m.b) || 1) / (css || 1);\n  };\n  const CAPTION = 'figcaption, footer, small, caption, aside, sup, sub, [class*=caption], [class*=credit], [class*=footnote], [class*=meta]';\n  const visible = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);\n    return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && parseFloat(cs.opacity) > 0.05; };\n  const ownText = (el) => Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();\n  const fam = (s) => (s || '').split(',')[0].replace(/[\"']/g, '').trim();\n\n  const out = { small: [], lowContrast: [], eyebrows: [], dots: 0, emDashLabels: 0, arrows: 0, numbered: [],\n                accentWord: [], cardKit: 0, hairlines: 0, radiusZero: 0, radiusTotal: 0, monoSmall: 0,\n                broken: [], fonts: {}, display: null, body: null, headlineSerif: false, textColors: {}, bg: null,\n                bodySmall: [], relImgs: [], textTotal: 0, devices: [] };\n\n  const all = Array.from(screenEl ? screenEl.querySelectorAll('*') : (document.body ? document.body.querySelectorAll('*') : []));\n  const cardSig = {};\n  let displayEl = null, maxFs = 0;   // 标题字体 = 页面上字号最大的那段文字用的字体\n  for (const el of all) {\n    if (!visible(el)) continue;\n    if (el.closest('[data-lint-skip]')) continue;   // 设备外壳、微信胶囊和原生 tabBar 这类不归设计稿管的东西\n    const cs = getComputedStyle(el);\n    const t = ownText(el);\n    const fs = parseFloat(cs.fontSize) * scaleOf(el);\n    if (t.length > 1) {\n      out.textTotal += t.length;\n      if (fs > maxFs) { maxFs = fs; displayEl = el; }\n      const f = fam(cs.fontFamily); out.fonts[f] = (out.fonts[f] || 0) + t.length;\n      const col = rgba(cs.color); const key = col.slice(0, 3).join(',');\n      out.textColors[key] = (out.textColors[key] || 0) + t.length * fs;\n      if (fs < (window.__MIN_LABEL || 12)) out.small.push({ text: t.slice(0, 30), px: Math.round(fs) });\n      // 像正文的字：一段超过 28 字、又不是图注页脚，按正文下限算（不管它是 p、li 还是 div）\n      if (t.length >= 28 && !el.closest(CAPTION) && fs < (window.__MIN_BODY || 14)) out.bodySmall.push({ text: t.slice(0, 30), px: Math.round(fs) });\n      const bg = bgOf(el);\n      if (bg) { const a = col[3] * opacityOf(el);   // 半透明的字先和底色混合再算对比度\n        const fg = [0, 1, 2].map((i) => col[i] * a + bg[i] * (1 - a));\n        const c = contrast(fg, bg); const large = fs >= 24 || (fs >= 18.66 && parseInt(cs.fontWeight) >= 700);\n        if (c < (large ? 3 : 4.5)) out.lowContrast.push({ text: t.slice(0, 30), ratio: Math.round(c * 100) / 100, px: fs }); }\n      const latin = t.replace(/[^A-Za-z]/g, '');\n      const caps = cs.textTransform === 'uppercase' || (latin.length >= 3 && latin === latin.toUpperCase());\n      const ls = cs.letterSpacing === 'normal' ? 0 : parseFloat(cs.letterSpacing) / fs;\n      if (caps && latin.length >= 2 && ls >= 0.06 && fs <= 15) out.eyebrows.push(t.slice(0, 30));\n      if (/\\s·\\s/.test(t)) out.dots += (t.match(/\\s·\\s/g) || []).length;\n      if (/^[A-Z][A-Z\\s]{1,20}\\s—\\s\\S/.test(t)) out.emDashLabels++;\n      if (/→\\s*$/.test(t) && (el.closest('a,button') || cs.cursor === 'pointer')) out.arrows++;\n      if (/^0\\d([\\s./—-]|$)/.test(t) && t.length <= 6) out.numbered.push(t);\n      if (/mono/i.test(cs.fontFamily) && fs <= 14) out.monoSmall++;\n    }\n    // 卡片套件：同一圆角 + 同一阴影反复出现\n    const r = el.getBoundingClientRect();\n    // 手机机身不算：展示板上并排四台手机，是同一圆角同一阴影重复四次，但那是设备，不是卡片\n    const device = r.width >= 160 && r.height / r.width >= 1.7 && r.height / r.width <= 2.4 && parseFloat(cs.borderRadius) >= 24;\n    if (device && !out.devices.some((d) => d.el.contains(el))) out.devices.push({ el, x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height });\n    if (cs.boxShadow !== 'none' && parseFloat(cs.borderRadius) > 0 && !device) {\n      const sig = cs.borderRadius + '|' + cs.boxShadow; cardSig[sig] = (cardSig[sig] || 0) + 1;\n    }\n    if (r.width > 200 && ['Top', 'Bottom', 'Left', 'Right'].some((s) => cs['border' + s + 'Style'] !== 'none' && parseFloat(cs['border' + s + 'Width']) > 0 && parseFloat(cs['border' + s + 'Width']) <= 1)) out.hairlines++;\n    if (r.width > 120 && r.height > 60 && (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || cs.borderStyle !== 'none')) {\n      out.radiusTotal++; if (parseFloat(cs.borderRadius) === 0) out.radiusZero++;\n    }\n  }\n  out.cardKit = Math.max(0, ...Object.values(cardSig));\n  out.devices = out.devices.map(({ x, y, w, h }) => ({ x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }));\n  out.scope = scopeRes.meta;\n\n  // 标题里只给一个词换色/斜体\n  for (const h of (scopeRoot || document).querySelectorAll('h1, h2')) {\n    if (!visible(h)) continue;\n    const hs = getComputedStyle(h); const total = h.textContent.trim().length;\n    for (const c of h.querySelectorAll('em, i, span, strong, b, mark')) {\n      const cs = getComputedStyle(c); const n = c.textContent.trim().length;\n      if (n > 0 && n <= total * 0.4 && (cs.color !== hs.color || cs.fontStyle !== hs.fontStyle || cs.fontFamily !== hs.fontFamily)) { out.accentWord.push(h.textContent.trim().slice(0, 40)); break; }\n    }\n  }\n  const h = displayEl;\n  if (h) { const cs = getComputedStyle(h); out.display = fam(cs.fontFamily);\n    // 只看第一个真正被用上的字体：「Inter, sans-serif」里的 sans-serif 不能被当成 serif\n    const first = cs.fontFamily.split(',').map((x) => x.replace(/[\"']/g, '').trim()).find((x) => document.fonts.check(`16px \"${x}\"`) || /^(serif|sans-serif|monospace)$/.test(x)) || out.display;\n    out.headlineSerif = !/sans/i.test(first) && /(^serif$|garamond|newsreader|serif|caslon|playfair|fraunces|cormorant|tiempos|lora|baskerville|didot|bodoni|georgia|times|songti|宋|明朝|mincho)/i.test(first); }\n  const p = Array.from((scopeRoot || document).querySelectorAll('p, li')).find((e) => visible(e) && e.textContent.trim().length > 20);\n  if (p) { const cs = getComputedStyle(p); out.body = fam(cs.fontFamily); out.bodyPx = parseFloat(cs.fontSize); }\n  for (const img of (scopeRoot || document).querySelectorAll('img')) {\n    const src = img.getAttribute('src') || '';\n    if (img.complete && img.naturalWidth === 0 && visible(img)) out.broken.push(src.slice(0, 80) || '(无 src)');\n    else if (src && !/^(data:|https?:|blob:)/.test(src)) out.relImgs.push(src.slice(0, 60));\n  }\n  const bgEl = screenEl || document.body; const ownBg = rgba(getComputedStyle(bgEl).backgroundColor)[3] > 0.5 ? rgba(getComputedStyle(bgEl).backgroundColor) : null; out.bg = ownBg || (screenEl ? [255, 255, 255, 1] : rgba(getComputedStyle(document.documentElement).backgroundColor));\n  // App Store 宣传图：页面的灰底只是预览用的边距，外观看的是那几张图。底色取第一张的，标题字体取第一张里最大的字\n  const panels = screenEl ? [...screenEl.querySelectorAll('.as-panel,.as-strip')] : [...document.querySelectorAll('.as-panel,.as-strip')];\n  if (panels.length) {\n    out.panels = Math.min(panels.length, 3);\n    const pb = rgba(getComputedStyle(panels[0]).backgroundColor); if (pb[3] > 0.5) out.bg = pb;\n    let top = null, px = 0;\n    for (const el of panels[0].querySelectorAll('*')) {\n      if (el.closest('[data-ui]') || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;\n      const f = parseFloat(getComputedStyle(el).fontSize); if (f > px) { px = f; top = el; }\n    }\n    if (top) { const cs = getComputedStyle(top); const first = fam(cs.fontFamily); out.display = first;\n      out.headlineSerif = !/sans/i.test(first) && /(^serif$|garamond|newsreader|serif|caslon|playfair|fraunces|cormorant|tiempos|lora|baskerville|didot|bodoni|georgia|times|songti|宋|明朝|mincho)/i.test(first); }\n  }\n  // App Store 宣传图：记录每张 panel 在页面中的绝对坐标，供截图裁切/拼图\n  out.panelRects = panels.map((p) => { const r = p.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; });\n  return out;\n}\n";
 const DESIGN_AUDIT_JS = `(() => {
+  window.__SCREEN_SEL = __SCREEN_SEL__;
   window.__MIN_BODY = __MIN_BODY__;
   window.__MIN_LABEL = __MIN_LABEL__;
   return (__COLLECT__)();
@@ -1166,13 +1347,33 @@ async function auditUrl(chrome, url) {
     await waitPageReady(inst.cdp, inst, auditWait);
     const expr = DESIGN_AUDIT_JS
       .replaceAll('__COLLECT__', () => DESIGN_COLLECT_JS)
+      .replaceAll('__SCOPE_HELPER__', () => SCOPE_HELPER_JS)
+      .replaceAll('__SCREEN_SEL__', JSON.stringify(screenSelector || ''))
       .replaceAll('__MIN_BODY__', String(auditMinBody ?? fontMin))
       .replaceAll('__MIN_LABEL__', String(auditMinLabel ?? Math.min(fontMin, 12)));
     const res = await inst.cdp.send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: false });
     if (res.exceptionDetails) throw new Error(JSON.stringify(res.exceptionDetails).slice(0, 500));
     const facts = res.result.value || {};
+    if (facts.scopeError) throw new Error(facts.scopeError);
     let shot = null;
-    if (shotPath) shot = await captureShot(inst.cdp, shotPath, fullPage, width, height);
+    if (shotPath && screenSelector) {
+      const rect = await evalValue(inst.cdp, `(() => {
+        ${SCOPE_HELPER_JS}
+        const scopeRes = resolveScope(${JSON.stringify(screenSelector)});
+        if (scopeRes.scopeError) return { error: scopeRes.scopeError };
+        const el = scopeRes.screenEl;
+        el.scrollIntoView({block:'center', inline:'center'});
+        const r = el.getBoundingClientRect();
+        return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
+      })()`);
+      if (!rect || rect.error) throw new Error((rect && rect.error) || '找不到 --screen 截图目标');
+      if (rect.width <= 0 || rect.height <= 0) throw new Error('找不到 --screen 截图目标');
+      const grabbed = await inst.cdp.send('Page.captureScreenshot', { format: 'png', clip: { x: rect.x, y: rect.y, width: Math.ceil(rect.width), height: Math.ceil(rect.height), scale: 1 }, captureBeyondViewport: true });
+      mkdirSync(path.dirname(shotPath), { recursive: true });
+      const buf = Buffer.from(grabbed.data, 'base64');
+      writeFileSync(shotPath, buf);
+      shot = { path: shotPath, bytes: buf.length, full: false, screen: screenSelector };
+    } else if (shotPath) shot = await captureShot(inst.cdp, shotPath, fullPage, width, height);
     let tiles = null;
     if (tileHeight > 0) {
       const metrics = await inst.cdp.send('Page.getLayoutMetrics');
@@ -1193,6 +1394,8 @@ async function auditUrl(chrome, url) {
       title: facts.title || '',
       viewport: `${width}x${height}`,
       scale: deviceScale,
+      screen: screenSelector || null,
+      scope: facts.scope || null,
       facts,
       errors: [...inst.consoleErrors, ...inst.exceptions],
       shot,

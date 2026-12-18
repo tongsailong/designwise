@@ -88,15 +88,61 @@ def _make_record(mod, copilot_dir: Path, *, requested: str, actual: str,
     request_key = mod.request_key_from_inputs(inputs)
     reply_sha = hashlib.sha256(reply_text.encode("utf-8")).hexdigest()
     request_sha = "0" * 64
-    attempts = attempts if attempts is not None else [
+    attempts_in = attempts if attempts is not None else [
         {"model": requested, "model_resolved": actual, "ok": True}
     ]
-    fallback_tier = None
-    if fallback_used:
-        for idx, row in enumerate(attempts):
-            if row.get("ok") is True:
-                fallback_tier = idx
-                break
+    # 按当前 Copilot 记录契约（V13）从尝试序列派生路由字段与逐行事实，
+    # 使受控合成记录保持合法；非法/篡改场景由测试在派生后定点改写。
+    rows = []
+    prev_reason = ""
+    for idx, row in enumerate(attempts_in):
+        model_name = row.get("model")
+        ok_value = row.get("ok")
+        row_out = {
+            "attempt_index": idx + 1,
+            "fallback_tier": idx,
+            "model": model_name,
+            "model_resolved": row.get("model_resolved", ""),
+            "ok": ok_value,
+            "reasoning_effort": (mod.effort_for_model(model_name)
+                                 if model_name in mod.SUPPORTED_MODELS else ""),
+            "fallback_reason": "",
+        }
+        if ok_value is True:
+            row_out["fallback_reason"] = prev_reason
+            if not row_out["model_resolved"]:
+                row_out["model_resolved"] = actual
+        elif ok_value is False:
+            error_class = row.get("error_class") or "upstream_server_error"
+            allow = error_class not in {
+                "upstream_auth", "upstream_client_error",
+                "upstream_credential_cooling",
+            }
+            reason = (f"allowed:{error_class}" if allow
+                      else f"denied:{error_class}")
+            row_out["error_class"] = error_class
+            row_out["error"] = ""
+            row_out["upstream_code"] = ""
+            row_out["fallback_decision"] = {
+                "allow": bool(allow), "reason": reason,
+                "error_class": error_class, "error_code": "",
+                "upstream_code": "", "http_status": None,
+            }
+            row_out["fallback_reason"] = prev_reason
+            if idx < len(attempts_in) - 1 and allow:
+                prev_reason = reason
+        rows.append(row_out)
+    success_indices = [i for i, row in enumerate(rows) if row.get("ok") is True]
+    success_index = success_indices[0] if len(success_indices) == 1 else 0
+    fallback_tier = success_index if fallback_used else 0
+    fallback_model_value = (rows[success_index]["model"]
+                            if fallback_used and success_indices else "")
+    fallback_reason_value = (rows[success_index]["fallback_reason"]
+                             if fallback_used and success_indices else "")
+    configured_chain = (list(mod.FALLBACK_MODELS)
+                        if requested == mod.DEFAULT_MODEL else [])
+    runtime = mod.runtime_provenance(str(copilot_dir / "scripts" / "sol_call.py"))
+    attempts = rows
     record = {
         "schema": "copilot-sol-consult/v2",
         "schema_version": 2,
@@ -111,9 +157,13 @@ def _make_record(mod, copilot_dir: Path, *, requested: str, actual: str,
         "model_resolved": actual,
         "model_key": actual,
         "fallback_used": fallback_used,
-        "fallback_reason": "controlled-test",
+        "fallback_reason": fallback_reason_value,
         "fallback_tier": fallback_tier,
+        "fallback_model": fallback_model_value,
+        "attempts_count": len(attempts),
         "model_attempt_order": [row.get("model") for row in attempts],
+        "configured_fallback_models": configured_chain,
+        "requested_effort": request_effort,
         "attempts": attempts,
         "identity_valid": True,
         "response_valid": True,
@@ -148,6 +198,14 @@ def _make_record(mod, copilot_dir: Path, *, requested: str, actual: str,
         "binding_problems": [],
         "candidate_drift": False,
         "needs_comparison": False,
+        "runtime_source": runtime.get("runtime_source"),
+        "runtime_script": runtime.get("runtime_script"),
+        "runtime_script_sha256": runtime.get("runtime_script_sha256"),
+        "runtime_modules_sha256": runtime.get("runtime_modules_sha256"),
+        "runtime_manifest_schema": runtime.get("runtime_manifest_schema"),
+        "runtime_modules": runtime.get("runtime_modules"),
+        "runtime_module_origins_ok": runtime.get("runtime_module_origins_ok"),
+        "runtime_modules_stable": True,
     }
     for key in mod.CONSULT_V5_TEXT_FIELDS:
         record[key] = parsed.get(key, "")

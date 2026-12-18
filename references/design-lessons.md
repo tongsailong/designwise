@@ -115,7 +115,7 @@
 
 ## 3. 已机械化（保留一行，防回潮）
 
-- 方向数量、六候选/三方向与差异 → `directions.md` + `design_lint.py compare` / `ref_card.py compare`。
+- 方向候选（默认 2–3 个机制差异候选或单方向依据）、用户选择与差异 → `directions.md` + `design_lint.py compare --screen` / `ref_card.py compare`。
 - 覆盖缺项/旧格式/原生未实现 → `check-deliverables.py` + `coverage.json`。
 - 文案幻觉数字/悬空形容词 → `content-guidelines.md` 与真实素材/文案出处核对。
 - 对比度/触控/字号 → `check-ui.mjs` / `check-contrast.py`。

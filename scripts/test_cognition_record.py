@@ -440,6 +440,46 @@ class CognitionRecordTests(unittest.TestCase):
         bad["generations"][1]["diagnosis_history"][0]["images"][0]["sha256"] = "2" * 64
         self.assertTrue(any("sha256 mismatch" in e for e in self.validate(bad)))
 
+    def test_native_diagnosis_without_generation_passes(self):
+        rec = copy.deepcopy(self.record)
+        rec["prompts"] = []
+        rec["generations"] = []
+        rec["iterations"] = []
+        del rec["asset_manifest"]
+        rec["native_diagnoses"] = [
+            {
+                "id": "native-1",
+                "status": "done",
+                "issue_type": "usage_effect",
+                "consult_record": self.c_diag1,
+                "images": [
+                    {"path": "assets/images/v1.png", "sha256": self.sha1,
+                     "note": "原生代表页正常态真机截图"}
+                ],
+                "dispositions": [
+                    {"decision": "ADOPTED", "advice": "收紧目标与读数层级",
+                     "rationale": "原生代表页首屏任务更清楚"}
+                ],
+                "findings": [
+                    {"defect": "目标与主读数分离", "evidence": "图 1 目标在环外",
+                     "impact": "首眼要跨区域拼装", "priority": "P0",
+                     "action": "目标紧贴读数并同组"}
+                ],
+                "visual_understanding_check": {
+                    "features": ["主读数位于首屏中心"],
+                    "verified": True,
+                    "method": "ZCode 对照真机原图逐项核实",
+                },
+            }
+        ]
+        self.assertEqual(self.validate(rec), [])
+        bad = copy.deepcopy(rec)
+        bad["native_diagnoses"] = []
+        self.assertTrue(any("native_diagnoses entry required" in e for e in self.validate(bad)))
+        bad = copy.deepcopy(rec)
+        bad["native_diagnoses"][0]["images"][0]["sha256"] = "3" * 64
+        self.assertTrue(any("sha256 mismatch" in e for e in self.validate(bad)))
+
     def test_skipped_and_unavailable_need_reason(self):
         rec = copy.deepcopy(self.record)
         rec["requirement"] = {"status": "skipped"}

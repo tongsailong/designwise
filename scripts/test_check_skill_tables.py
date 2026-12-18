@@ -130,7 +130,7 @@ class FrontmatterVersionTest(unittest.TestCase):
         text = skill.read_text(encoding="utf-8")
         fm = text[4:text.find("\n---", 4)]
         self.assertEqual(check_skill.check_frontmatter(fm), [])
-        self.assertIn("\nversion: 5.0.0\n", "\n" + fm + "\n")
+        self.assertIn("\nversion: 6.0.0\n", "\n" + fm + "\n")
 
 
 if __name__ == "__main__":

@@ -134,7 +134,7 @@ def harvest(project: Path):
     lines = [f'收割  {project}']
     approved = project / 'direction-approved.md'
     if approved.exists():
-        lines += ['', 'direction-approved.md（三方向里他选了什么、怎么说的——最直接的品味证据）：',
+        lines += ['', 'direction-approved.md（候选方向里他选了什么、怎么说的——最直接的品味证据）：',
                   approved.read_text(encoding='utf-8').strip()[:3000]]
     directions = project / 'directions.md'
     if directions.exists():
