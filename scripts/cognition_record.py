@@ -668,12 +668,18 @@ def validate(task_dir: Path, record: dict[str, Any]) -> tuple[list[str], dict[st
     if manifest_rel is not None and not has_value(manifest_rel):
         errors.append("asset_manifest: path must be non-empty when provided")
     generations_list = record.get("generations")
+    native_list = record.get("native_diagnoses", [])
     generations: dict[str, dict[str, Any]] = {}
     if not isinstance(generations_list, list):
         errors.append("generations: must be a list")
         generations_list = []
-    if not generations_list:
-        errors.append("generations: at least one real generation entry required")
+    if not isinstance(native_list, list):
+        errors.append("native_diagnoses: must be a list")
+        native_list = []
+    if not generations_list and not native_list:
+        errors.append(
+            "generations: at least one real generation or native_diagnoses entry required"
+        )
     for i, gen in enumerate(generations_list):
         label = f"generations[{i}]"
         check_generation(task_dir, gen, prompts, manifest_rel, label, errors, disclosures)
@@ -698,6 +704,20 @@ def validate(task_dir: Path, record: dict[str, Any]) -> tuple[list[str], dict[st
                     errors.append(f"{label}: generate action cannot have parent")
             if gen.get("action") in ("regenerate", "local_edit") and not parent:
                 errors.append(f"{label}: action={gen.get('action')} requires parent")
+    native_ids: set[str] = set()
+    for i, diag in enumerate(native_list):
+        label = f"native_diagnoses[{i}]"
+        if not isinstance(diag, dict):
+            errors.append(f"{label}: must be an object")
+            continue
+        did = diag.get("id")
+        if not has_value(did):
+            errors.append(f"{label}: id missing")
+        elif str(did) in native_ids:
+            errors.append(f"native_diagnoses: duplicate id {did!r}")
+        else:
+            native_ids.add(str(did))
+        check_diagnosis_entry(task_dir, diag, label, errors, disclosures)
     check_iterations(task_dir, record, generations, errors)
     summary = {
         "schema": SCHEMA,
@@ -707,6 +727,7 @@ def validate(task_dir: Path, record: dict[str, Any]) -> tuple[list[str], dict[st
         "direction_status": (record.get("direction") or {}).get("status", "done"),
         "prompts": len(prompts),
         "generations": len(generations_list),
+        "native_diagnoses": len(native_list),
         "diagnoses": sum(
             (1 if isinstance(g, dict) and (g.get("diagnosis") or {}).get("status") == "done" else 0)
             + (

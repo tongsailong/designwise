@@ -120,7 +120,7 @@ python3 scripts/ref_board.py --out ./ref-board --image ./a.png --image ./b.png
 | 资产状态 | 用途 | 边界 |
 |---|---|---|
 | **参考图**（reference） | 判断输入；可作为 `scripts/zcode_image.py --ref` 的图生图输入 | 只提供结构与气质，其中的数字/文案不得当事实写进 prompt |
-| **方向初稿图/探针图**（direction draft） | SG1 三方向初稿与参考比较，供用户选择 | 不能当成品 UI，也不能当正式素材交付 |
+| **方向候选图/探针图**（direction draft） | SG1 可比较候选与参考比较，供用户选择 | 不能当成品 UI，也不能当正式素材交付；原生路线候选证据优先用真实原生单屏 |
 | **正式素材**（production） | 真实图片、授权素材、程序化生成 | 见 `references/image-assets.md` 与 `references/brand-asset-protocol.md` |
 
 参考截图**永远不是**本项目的产出。把竞品截图放进交付包、或用参考图冒充自己的设计，
@@ -163,8 +163,8 @@ python3 "$HD/scripts/design_lint.py" ledger add <文件> --project <名字>
 python3 "$HD/scripts/design_lint.py" ledger --last 10
 python3 "$HD/scripts/design_lint.py" ledger check <文件> [<文件> …]
 
-# 多方向/候选之间比较；App 多机并排可加 --ignore-layout，品牌约束加 --brand
-python3 "$HD/scripts/design_lint.py" compare dir-1.html dir-2.html dir-3.html --ignore-layout
+# 多方向/候选之间比较（仅可作单屏的 HTML 候选；--ignore-layout 已弃用，骨架始终参与比较）
+python3 "$HD/scripts/design_lint.py" compare cand-a.html cand-b.html --screen ".screen" --brand
 ```
 
 判定只提示，不改退出码，也不构成「必须改」的指令；不设未经校准的相似度阈值。`design_lint.py` 用 Pillow 量色板/版面，浏览器采集统一经 `check-ui.mjs`；缺 Pillow/Node/Chrome 时如实报告未测，不假装量过。差异归因与处置见 `cross-product-differentiation.md` §7；身份档案见 `visual-identity.md`。`check-visual-identity.py` 只给当下 frame 事实，不写账本。

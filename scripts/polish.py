@@ -98,8 +98,29 @@ def next_round(base):
     return n
 
 
+def _polish_fields(block):
+    """按字段标题切分 V6 打磨记录正文；字段正文只属于该字段，不吞并后续标题。"""
+    fields = {"问题": "", "改动": "", "同条件复看": ""}
+    current = None
+    for raw in block.splitlines():
+        line = raw.strip()
+        m = re.match(r"^(问题|改动|同条件复看)(?:[（(][^）)]*[）)])?\s*[：:]\s*(.*)$", line)
+        if m:
+            current = m.group(1)
+            rest = m.group(2).strip()
+            if rest:
+                fields[current] += rest + "\n"
+            continue
+        if current is not None:
+            if re.match(r"^#{1,6}\s", line):
+                current = None
+                continue
+            fields[current] += raw + "\n"
+    return fields
+
+
 def unfilled_rounds(log, page_name):
-    """打磨记录里，这个页面哪几轮的「最伤的三处」一条都没填。"""
+    """打磨记录里，这个页面哪一轮没写问题或改动（兼容 V5「最伤的三处」与 V6「问题/改动」）。"""
     if not log.exists():
         return []
     out = []
@@ -107,8 +128,13 @@ def unfilled_rounds(log, page_name):
         m = re.match(re.escape(page_name) + r" · 第 (\d+) 轮", block)
         if not m:
             continue
-        seg = block.split("最伤的三处", 1)[-1].split("这一轮改了什么", 1)[0]
-        if not any(re.sub(r"^\d+\.\s*", "", ln).strip() for ln in seg.split("\n") if re.match(r"^\d+\.", ln)):
+        if "最伤的三处" in block:
+            seg = block.split("最伤的三处", 1)[-1].split("这一轮改了什么", 1)[0]
+            filled = any(re.sub(r"^\d+\.\s*", "", ln).strip() for ln in seg.split("\n") if re.match(r"^\d+\.", ln))
+        else:
+            fields = _polish_fields(block)
+            filled = bool(fields["问题"].strip()) and bool(fields["改动"].strip())
+        if not filled:
             out.append(int(m.group(1)))
     return out
 
@@ -126,9 +152,9 @@ def cmd_log(a):
         rounds = len(re.findall(r"^## " + re.escape(pg) + r" · 第 \d+ 轮", text, re.MULTILINE))
         empty = unfilled_rounds(log, pg)
         bad += bool(empty)
-        print(f"  {'✗' if empty else '✓'} {pg}：{rounds} 轮" + (f"，第 {'、'.join(map(str, empty))} 轮没写「最伤的三处」" if empty else ""))
+        print(f"  {'✗' if empty else '✓'} {pg}：{rounds} 轮" + (f"，第 {'、'.join(map(str, empty))} 轮没写问题/改动" if empty else ""))
     if bad:
-        print("\n有空着的轮次：打开那一轮的截图逐张看，把最伤的三处和改了什么补上。")
+        print("\n有空着的轮次：打开那一轮的截图逐张看，把问题、改动和同条件复看结论补上。")
     return 1 if bad else 0
 
 
@@ -148,7 +174,84 @@ def cmd_shot(a):
     base = page_path.parent / "polish" / page_path.stem
     rnd = next_round(base)
     out = base / f"round-{rnd}"
-    out.mkdir(parents=True, exist_ok=True)
+
+    if a.screen:
+        tmp = Path(tempfile.mkdtemp(prefix="dw-polish-"))
+        audit = tmp / "audit.json"
+        shot_png = tmp / "screen.png"
+        cmd = [
+            node, str(CHECK_UI), "--url", page_path.as_uri(),
+            "--width", str(a.viewport[0]), "--height", str(a.viewport[1]),
+            "--design-audit", str(audit), "--shot", str(shot_png),
+            "--screen", a.screen, "--audit-wait", str(a.wait),
+        ]
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+        except subprocess.TimeoutExpired:
+            print("单屏截图超时（90s）")
+            return 2
+        if proc.returncode != 0 or not audit.exists() or not shot_png.exists():
+            detail = (proc.stderr.strip().splitlines() or ["未知错误"])[0]
+            print(f"check-ui 失败（退出码 {proc.returncode}）：{detail}")
+            return 2
+        data = json.loads(audit.read_text(encoding="utf-8"))
+        errors = list(data.get("errors") or [])
+        scope = data.get("scope") if isinstance(data.get("scope"), dict) else {}
+        scope_reason = ""
+        count = scope.get("screenCount")
+        if (scope.get("mode") != "screen" or scope.get("screenScoped") is not True
+                or scope.get("selector") != a.screen
+                or scope.get("comparableAsSingleScreen") is not True
+                or scope.get("multiScreen") is not False
+                or isinstance(count, bool) or not isinstance(count, int) or count != 1
+                or scope.get("reason") not in (None, "")
+                or data.get("screen") != a.screen):
+            scope_reason = scope.get("reason") or f"scope 与 --screen {a.screen} 不一致或不是有效单屏范围"
+        if scope_reason:
+            print(f"无效单屏范围：{scope_reason}；不写截图与打磨记录。")
+            return 2
+        try:
+            img = Image.open(shot_png)
+            img.load()
+        except Exception as exc:
+            print(f"无效单屏截图：无法解码：{exc}；不写截图与打磨记录。")
+            return 2
+        rect = scope.get("renderedRect")
+        if not isinstance(rect, dict):
+            print("无效单屏范围：缺少 renderedRect；不写截图与打磨记录。")
+            return 2
+        try:
+            rw, rh = int(rect.get("w")), int(rect.get("h"))
+        except (TypeError, ValueError):
+            rw = rh = -1
+        if rw <= 0 or rh <= 0 or img.size != (rw, rh):
+            print(f"无效单屏截图：实际像素 {img.size} 与 scope.renderedRect {(rw, rh)} 不一致；不写截图与打磨记录。")
+            return 2
+        if scope.get("viewport") != f"{rw}x{rh}":
+            print(f"无效单屏范围：viewport={scope.get('viewport')!r} 与渲染尺寸 {rw}x{rh} 不一致；不写截图与打磨记录。")
+            return 2
+        out.mkdir(parents=True, exist_ok=True)
+        img.save(out / "screen-01.png")
+        br = blank_ratio(img)
+        lines = [f"单屏 {a.screen} @ {a.viewport[0]}x{a.viewport[1]}：范围={scope.get('mode')} 实际视口={scope.get('viewport')} 可单屏比较={scope.get('comparableAsSingleScreen')}",
+                 f"  screen-01.png  底色占 {br:.0%}" + ("  ← 接近空屏" if br >= BLANK_RATIO else "")]
+        print(f"第 {rnd} 轮截图：{out}")
+        print("\n".join(lines))
+        if errors:
+            print(f"控制台报错 {len(errors)} 条，先修：")
+            for e in errors[:5]:
+                print("  " + e[:160])
+        log = page_path.parent / "polish-log.md"
+        head = "" if log.exists() else "# 打磨记录\n\n每一轮：看原尺寸单屏截图，记录问题 → 改动 → 同条件复看 → 保留或撤销。\n"
+        with log.open("a", encoding="utf-8") as f:
+            f.write(f"{head}\n## {page_path.name} · 第 {rnd} 轮 · {date.today().isoformat()}\n\n"
+                    f"截图：`polish/{page_path.stem}/round-{rnd}/screen-01.png`（--screen {a.screen}）\n\n"
+                    + "\n".join("    " + x for x in lines) + "\n\n"
+                    "问题（最伤的一处或多处；致命项全列，写到具体屏/元素/状态）：\n\n"
+                    "改动（改前→改后；未改保留依据）：\n\n"
+                    "同条件复看（同数据/同设备/同状态；保留或撤销）：\n\n")
+        print(f"已在 {log} 追加这一轮的记录，把问题、改动与复看结论填上。")
+        return 0
 
     views = [("桌面", a.viewport)]
     if a.mobile:
@@ -185,6 +288,7 @@ def cmd_shot(a):
         scale = full.height / total if total else full.width / w
         n = max(1, min(a.max, -(-total // h)))
         thin_run = 0
+        out.mkdir(parents=True, exist_ok=True)
         lines.append(f"{label} {w}x{h}：全页 {total}px，共 {-(-total // h)} 屏"
                      + (f"（只截前 {n} 屏）" if n < -(-total // h) else ""))
         for i in range(n):
@@ -217,19 +321,21 @@ def cmd_shot(a):
     if any("连续" in x for x in lines):
         print("\n有连续几屏只有文字和框：这几屏还没被设计。照 references/steady-track.md 第 3 节写逐屏稿，"
               "给每一屏换一种形式（产品界面＋标注、数据即图像、前后对比、可以玩的演示……），再重做这几屏。")
-    print("\n现在逐张打开上面的截图看原图（不要只看这份数字），照 references/polish-loop.md 的问题写下最伤的三处，改完再跑一轮。")
+    print("\n现在逐张打开上面的截图看原图（不要只看这份数字），照 references/polish-loop.md 写下问题与改动，同条件复看后再决定保留或撤销。")
 
     log = page_path.parent / "polish-log.md"
     unfilled = unfilled_rounds(log, page_path.name)
     if unfilled:
-        print(f"\n⚠ {page_path.name} 第 {'、'.join(map(str, unfilled))} 轮的「最伤的三处」还是空的。截了图没写下看到什么，等于没看："
-              "先回去打开那一轮的截图，把三处和改动补上。")
-    head = "" if log.exists() else "# 打磨记录\n\n每一轮：逐屏看原尺寸截图，写下最伤的三处，改，再截。\n"
+        print(f"\n⚠ {page_path.name} 第 {'、'.join(map(str, unfilled))} 轮的问题/改动还是空的。截了图没写下看到什么，等于没看："
+              "先回去打开那一轮的截图，把问题和改动补上。")
+    head = "" if log.exists() else "# 打磨记录\n\n每一轮：看原尺寸截图，记录问题 → 改动 → 同条件复看 → 保留或撤销。\n"
     with log.open("a", encoding="utf-8") as f:
         f.write(f"{head}\n## {page_path.name} · 第 {rnd} 轮 · {date.today().isoformat()}\n\n"
                 f"截图：`polish/{page_path.stem}/round-{rnd}/`\n\n" + "\n".join("    " + x for x in lines) + "\n\n"
-                "最伤的三处（写到哪一屏、哪个元素）：\n1. \n2. \n3. \n\n这一轮改了什么：\n\n")
-    print(f"已在 {log} 追加这一轮的记录，把「最伤的三处」和「改了什么」填上。")
+                "问题（最伤的一处或多处；致命项全列，写到具体屏/元素/状态）：\n\n"
+                "改动（改前→改后；未改保留依据）：\n\n"
+                "同条件复看（同数据/同设备/同状态；保留或撤销）：\n\n")
+    print(f"已在 {log} 追加这一轮的记录，把问题、改动与复看结论填上。")
     return 0
 
 
@@ -242,6 +348,7 @@ def main(argv=None):
     s.add_argument("--mobile", action="store_true", help="加截 390x844")
     s.add_argument("--max", type=int, default=12, help="每个视口最多截几屏")
     s.add_argument("--wait", type=int, default=1200, help="载入后等多少毫秒再截（等字体和入场动画）")
+    s.add_argument("--screen", help="只截该 CSS 选择器对应的单屏（展示板/多屏必须指定，避免整页切片冒充单屏）")
     g = sub.add_parser("log")
     g.add_argument("dir", help="polish-log.md 所在的目录")
     a = ap.parse_args(argv)

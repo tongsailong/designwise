@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-design_lint.py — 只量事实的设计体检，外加「外观指纹」：三方向撞没撞、和最近的项目撞没撞。
+design_lint.py — 只量事实的设计体检，外加「外观指纹」：候选撞没撞、和最近的项目撞没撞。
 
 它不判断好不好看（品味归用户），只回答能核对的问题：
   红灯  图裂了、字小到读不了、对比度不够、控制台报错——交付前必须修
@@ -11,7 +11,7 @@ design_lint.py — 只量事实的设计体检，外加「外观指纹」：三�
 
 用法：
   python3 scripts/design_lint.py check a.html [b.html …] [--min-body 14] [--viewport 1440x900] [--json]
-  python3 scripts/design_lint.py compare dir-1.html dir-2.html dir-3.html     三方向是不是换皮
+  python3 scripts/design_lint.py compare cand-a.html cand-b.html --screen ".screen"   候选是不是换皮
   python3 scripts/design_lint.py ledger [--last 8]                           最近交付过的样子
   python3 scripts/design_lint.py ledger add final.html --project 名字 [--note "…"]
   python3 scripts/design_lint.py ledger check dir-1.html dir-2.html …        新方向和最近的项目撞没撞
@@ -132,7 +132,7 @@ def expand(paths):
     return out
 
 
-def _audit_once(path, viewport, min_body, min_label, full=False, extra=()):
+def _audit_once(path, viewport, min_body, min_label, full=False, extra=(), screen=None):
     node = shutil.which("node")
     if not node:
         raise RuntimeError("找不到 node（需要 Node >= 22 运行 scripts/check-ui.mjs）")
@@ -151,6 +151,8 @@ def _audit_once(path, viewport, min_body, min_label, full=False, extra=()):
     ]
     if full:
         cmd.append("--full")
+    if screen:
+        cmd += ["--screen", screen]
     cmd += list(extra)
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
@@ -185,16 +187,28 @@ def _stitch_panels(full_shot, rects, out_path):
         board.save(out_path, "PNG")
 
 
-def collect(paths, viewport=(1440, 900), min_body=14, min_label=12):
+def collect(paths, viewport=(1440, 900), min_body=14, min_label=12, screen=None):
     results = []
     for path in expand(paths):
         p = Path(path).resolve()
         try:
-            data, shot = _audit_once(p, viewport, min_body, min_label)
+            data, shot = _audit_once(p, viewport, min_body, min_label, screen=screen)
             facts = data.get("facts") or {}
+            top_scope = data.get("scope")
+            nested_scope = facts.get("scope")
+            if isinstance(top_scope, dict) and isinstance(nested_scope, dict) and top_scope != nested_scope:
+                raise RuntimeError("采集结果 scope 来源冲突（顶层与 facts.scope 不一致）")
+            facts["scope"] = top_scope or nested_scope or {
+                "mode": "unknown",
+                "screenScoped": False,
+                "comparableAsSingleScreen": False,
+                "reason": "采集结果缺少 scope 事实",
+            }
             errors = list(data.get("errors") or [])
-            if facts.get("panels") and facts.get("panelRects"):
-                full_data, full_shot = _audit_once(p, viewport, min_body, min_label, full=True)
+            scope = facts.get("scope") if isinstance(facts.get("scope"), dict) else {}
+            # 单屏范围禁止使用全局 App Store 拼板裁切，避免外部页面内容混入单屏像素
+            if not screen and scope.get("mode") == "document" and facts.get("panels") and facts.get("panelRects"):
+                full_data, full_shot = _audit_once(p, viewport, min_body, min_label, full=True, screen=screen)
                 stitched = Path(tempfile.mkdtemp(prefix="dw-lint-panels-")) / "panels.png"
                 _stitch_panels(full_shot, facts["panelRects"], stitched)
                 shot_bytes = stitched.read_bytes()
@@ -265,7 +279,7 @@ def judge(f):
     row = device_row(f.get('devices') or [])
     if row:
         yellow.append(f'展示板：{row} 台一样大的手机排成一排——像一张表格，不像海报。换主次（主屏放大、其余错落）、'
-                      '流程串联或局部特写，见 references/app-prototype.md「展示板」，起步可用 assets/showboard.jsx；三个方向的构图也要各不一样')
+                      '流程串联或局部特写，见 references/app-prototype.md「展示板」，起步可用 assets/showboard.jsx；各候选的构图也要有机制差异')
     if f['display'] and f['display'].lower() in ('inter', 'roboto', 'arial', 'helvetica', 'system-ui', '-apple-system'):
         yellow.append(f'标题字体是 {f["display"]}（UI 小字体当 display）')
     return red, yellow
@@ -321,11 +335,16 @@ def _image_facts(path):
         "path": str(p.resolve()), "kind": "image", "errors": [],
         "bg": [*bg, 1], "palette": bg_pal, "layout": layout_vector(raw),
         "display": "(image)", "body": "", "headlineSerif": False,
+        "scope": {
+            "mode": "image", "selector": None, "screenScoped": True,
+            "multiScreen": False, "screenCount": 1,
+            "comparableAsSingleScreen": True, "reason": None,
+        },
         "sha256": hashlib.sha256(raw).hexdigest(),
     }
 
 
-def collect_any(paths, viewport=(1440, 900), min_body=14, min_label=12):
+def collect_any(paths, viewport=(1440, 900), min_body=14, min_label=12, screen=None):
     out = []
     for path in expand(paths):
         suffix = Path(path).suffix.lower()
@@ -335,7 +354,7 @@ def collect_any(paths, viewport=(1440, 900), min_body=14, min_label=12):
             except Exception as e:
                 out.append({"fatal": str(e), "path": str(Path(path).resolve())})
         else:
-            out += collect([path], viewport, min_body, min_label)
+            out += collect([path], viewport, min_body, min_label, screen=screen)
     return out
 
 
@@ -379,7 +398,7 @@ def accents_differ(p, q):
 
 
 def similar(a, b, brand=False, ignore_layout=False):
-    """返回两版撞在哪里（空表示没撞）。brand=颜色字体受品牌约束，只比骨架；ignore_layout=App 多机并排这类骨架天然相同的形态。"""
+    """返回两版撞在哪里（空表示没撞）。brand=颜色字体受品牌约束，只比骨架；ignore_layout 仅为兼容旧 CLI 保留，不再跳过骨架比较：忽略布局不能证明方向结构不同。"""
     hits = []
     if a.get('blank') or b.get('blank'):
         return ['有一版截图是空白，没法比（先确认页面能渲染出来）'], 1.0, 0.0
@@ -387,7 +406,7 @@ def similar(a, b, brand=False, ignore_layout=False):
     lc = corr(a['layout'], b['layout'])
     if pd < 0.06 and not brand and not accents_differ(a['palette'], b['palette']):
         hits.append(f'色板几乎相同（距离 {pd}）')
-    if lc > 0.55 and not ignore_layout:
+    if lc > 0.55:
         hits.append(f'版式骨架高度相似（相关 {lc:.2f}）')
     def hue(fp):
         h = fp.get('bg') or ''
@@ -402,15 +421,62 @@ def similar(a, b, brand=False, ignore_layout=False):
 
 # ---------- 命令 ----------
 
+def _scope_comparable(f, screen=None):
+    """只有明确、完整且与本次 --screen 一致的单屏范围才可比较；缺失/矛盾一律不可比较。"""
+    scope = f.get("scope")
+    if not isinstance(scope, dict) or not scope:
+        return False, "缺少 scope 事实"
+    mode = scope.get("mode")
+    if mode not in ("screen", "document", "image"):
+        return False, f"未知 scope.mode={mode!r}"
+    if scope.get("comparableAsSingleScreen") is not True:
+        return False, scope.get("reason") or "comparableAsSingleScreen 不为 true"
+    if scope.get("multiScreen") is not False:
+        return False, scope.get("reason") or "scope.multiScreen 必须明确为 false"
+    reason = scope.get("reason")
+    if reason not in (None, ""):
+        return False, f"scope 声明可比较但仍有失败原因：{reason}"
+    if "screenCount" not in scope or isinstance(scope.get("screenCount"), bool):
+        return False, "scope 缺少 screenCount"
+    try:
+        count = int(scope.get("screenCount"))
+    except (TypeError, ValueError):
+        return False, f"scope.screenCount={scope.get('screenCount')!r} 不是整数"
+    if mode == "screen":
+        if scope.get("screenScoped") is not True:
+            return False, "scope.mode=screen 但 screenScoped 不为 true"
+        selector = scope.get("selector")
+        if not isinstance(selector, str) or not selector.strip():
+            return False, "scope.mode=screen 缺少 selector"
+        if screen is not None and selector != screen:
+            return False, f"scope.selector={selector!r} 与 --screen {screen!r} 不一致"
+        if count != 1:
+            return False, f"scope.screenCount={scope.get('screenCount')!r} 不是 1"
+        return True, ""
+    if mode == "document":
+        if scope.get("screenScoped") is not False:
+            return False, "scope.mode=document 但 screenScoped 不为 false"
+        if screen is not None:
+            return False, "传入 --screen 但采集结果是 document 范围"
+        if count not in (0, 1):
+            return False, f"文档范围 screenCount={scope.get('screenCount')!r}，不是可单屏比较的文档"
+        return True, ""
+    if screen is not None:
+        return False, "传入 --screen 但对象是单张图片，非单屏选择器范围"
+    if scope.get("screenScoped") is not True or count != 1:
+        return False, "image 范围声明矛盾"
+    return True, ""
+
+
 def cmd_check(a):
-    res = collect(a.files, a.viewport, a.min_body, a.min_label)
+    res = collect(a.files, a.viewport, a.min_body, a.min_label, screen=getattr(a, 'screen', None))
     worst = 0
     out = []
     for f in res:
         red, yellow = judge(f)
         fp = fingerprint(f) if not f.get('fatal') else {'desc': '（打不开）'}
         worst = max(worst, 1 if red else 0)
-        out.append({'path': f['path'], 'red': red, 'yellow': yellow, 'families': families(f), 'look': fp['desc']})
+        out.append({'path': f['path'], 'red': red, 'yellow': yellow, 'families': families(f), 'look': fp['desc'], 'scope': f.get('scope')})
         if not a.json:
             print(f'\n■ {f["path"]}\n  样子：{fp["desc"]}')
             for r in red:
@@ -430,32 +496,47 @@ def cmd_check(a):
 
 
 def cmd_compare(a):
-    res = collect(a.files, a.viewport, a.min_body, a.min_label)
+    res = collect(a.files, a.viewport, a.min_body, a.min_label, screen=getattr(a, 'screen', None))
     failed = [f for f in res if f.get('fatal')]
     if failed:
         for f in failed:
             print(f'打不开，无法完成比较：{f["path"]}：{f["fatal"]}')
         return 2
+    screen = getattr(a, 'screen', None)
+    incomparable = []
+    for f in res:
+        ok, reason = _scope_comparable(f, screen)
+        if not ok:
+            incomparable.append((f, reason))
+    if incomparable:
+        for f, reason in incomparable:
+            print(f'不可作单屏比较：{f["path"]}（{reason}；请用 --screen <selector> 指定唯一独立单屏，或对每屏独立渲染）')
+        return 2
+    if getattr(a, 'ignore_layout', False):
+        print('注意：--ignore-layout 已弃用；骨架比较不会被跳过（方向机制差异不能靠忽略布局来证明）。')
     fps = [fingerprint(f) for f in res]
     names = [Path(f['path']).name for f in res]
-    print('三方向外观：')
+    print('方向外观（单屏范围）：')
     for n, fp in zip(names, fps):
         print(f'  {n}：{fp["desc"]}')
     bad = 0
     for i in range(len(fps)):
         for j in range(i + 1, len(fps)):
-            hits, pd, lc = similar(fps[i], fps[j], a.brand, a.ignore_layout)
-            print(f'  {names[i]} ↔ {names[j]}：色板距离 {pd}，骨架相关 {lc:.2f}' + (f' → 撞了：{"；".join(hits)}' if hits else ''))
+            hits, pd, lc = similar(fps[i], fps[j], a.brand, False)
+            print(f'  {names[i]} ↔ {names[j]}：色板距离 {pd}，骨架相关 {lc:.2f}' + (f' → 对比信号：{"；".join(hits)}' if hits else ''))
             bad += bool(hits)
-    if len(fps) >= 3 and len({fp['bg_class'] for fp in fps}) == 1 and not a.brand:
-        print(f'  🟡 三版底色是同一类（{fps[0]["bg_class"]}）——用户看到的是同一种气质的三个变体')
+    if len(fps) >= 2 and len({fp['bg_class'] for fp in fps}) == 1 and not a.brand:
+        print(f'  🟡 各版底色是同一类（{fps[0]["bg_class"]}）——小心只是同一种气质的变体')
         bad += 1
     fams = [{x.split('·')[0] for x in families(f)} for f in res]
-    shared = set.intersection(*fams) if len(fams) >= 3 else set()
+    shared = set.intersection(*fams) if len(fams) >= 2 else set()
     if shared and not a.brand:
-        print(f'  🟡 三版落在同一个外观家族（{"、".join(sorted(shared))}）——留一两版在里面没关系，三版都在就是一种气质的三个变体')
+        print(f'  🟡 各版落在同一个外观家族（{"、".join(sorted(shared))}）——留一版在里面没关系，多版都在就是一种气质的变体')
         bad += 1
-    print('  ✓ 三版拉开了' if not bad else '  → 撞了的那版回到方向卡重做：换骨架或换来源，不是换颜色')
+    if not bad:
+        print('  ℹ️ 对比信号未触发（只说明色板/骨架事实，不代表任务关系/信息架构/交互机制真的不同；仍按方向卡与同条件证据判断）')
+    else:
+        print('  ⚠️ 对比信号触发：核对是否换皮；颜色受品牌/深色约束时看骨架，骨架也不足以证明方向机制不同——回方向卡核对任务关系/信息架构/交互机制（不是换颜色）')
     return 1 if bad else 0
 
 
@@ -525,7 +606,8 @@ def main(argv=None):
         sp.add_argument('--min-body', type=float, default=14, help='正文最小字号；deck 24；手机上看的 1080 宽长图 36')
         sp.add_argument('--min-label', type=float, default=12, help='标签注释最小字号；deck 16；手机上看的 1080 宽长图 28')
         sp.add_argument('--brand', action='store_true', help='compare：颜色字体受品牌约束，只比骨架')
-        sp.add_argument('--ignore-layout', action='store_true', help='compare：App 多机并排等骨架天然相同的形态')
+        sp.add_argument('--ignore-layout', action='store_true', help='已弃用（兼容旧命令）：骨架始终参与比较，忽略布局不能证明方向机制不同')
+        sp.add_argument('--screen', help='只检查/比较该 CSS 选择器对应的单屏元素（展示板必须指定）')
         sp.add_argument('--json', action='store_true')
     c = sub.add_parser('check')
     c.add_argument('files', nargs='+')

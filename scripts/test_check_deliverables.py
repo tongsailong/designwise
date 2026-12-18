@@ -576,10 +576,12 @@ class CheckDeliverablesTest(unittest.TestCase):
 
     def test_single_direction_is_accepted(self):
         self.write_concept_index(tags=("A",))
-        self.write_direction(tags=("A",))
+        self.write_direction(tags=("A",), extra=(
+            "\n单方向依据：用户明确指定现有结构，仅比较交互与工艺\n"))
         proc, data = self.run_check()
         self.assertEqual(proc.returncode, 0, data)
         self.assertNotIn("concept-count", self.codes(data))
+        self.assertNotIn("direction-single-direction-unreasoned", self.codes(data))
 
     def test_default_answer_test_is_required(self):
         """默认答案测试只写在方法文件里不会被执行，必须落进决策记录。"""
@@ -740,19 +742,38 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.assertIn("direction-user-choice-missing", self.codes(data))
 
     def test_exemption_is_accepted_without_three_directions(self):
-        self.write_direction(tags=("A",), extra="\n## 用户选择\n- 豁免：用户原话「别出三版，一版就行」\n")
+        self.write_direction(
+            tags=("A",),
+            extra="\n## 用户选择\n- 豁免：用户本次明说跳过方向选择（原话：「别出三版，一版就行」）\n")
         (self.task / "directions.md").write_text(
-            "# 三方向探索\n用户明说跳过三方向，原话：别出三版，一版就行\n", encoding="utf-8")
+            "# 三方向探索\n- 豁免：用户本次明说跳过方向选择（原话：「别出三版，一版就行」）\n",
+            encoding="utf-8")
         proc, data = self.run_check("--skip-artifacts")
         self.assertEqual(proc.returncode, 0, data)
 
     def test_directions_missing_candidates_is_rejected(self):
+        # V6：仍要求可比较候选记录或合法豁免，但不再要求六候选/三方向/三份 HTML。
         (self.task / "directions.md").write_text("# 探索\n随便写一句话\n", encoding="utf-8")
         self.write_direction()
         proc, data = self.run_check("--skip-artifacts")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("directions-candidates-missing", self.codes(data))
-        self.assertIn("directions-three-missing", self.codes(data))
+        self.assertNotIn("directions-three-missing", self.codes(data))
+
+    def test_single_direction_requires_basis(self):
+        self.write_direction(tags=("A",))
+        (self.task / "directions.md").write_text(
+            "# 方向探索\n候选：单方向 A，比较交互与工艺。\n", encoding="utf-8")
+        proc, data = self.run_check("--skip-artifacts")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("directions-single-direction-unreasoned", self.codes(data))
+
+    def test_single_direction_with_basis_is_accepted(self):
+        self.write_direction(tags=("A",))
+        (self.task / "directions.md").write_text(
+            "# 方向探索\n单方向依据：用户明确指定现有结构与交互，仅比较工艺。\n", encoding="utf-8")
+        proc, data = self.run_check("--skip-artifacts")
+        self.assertEqual(proc.returncode, 0, data)
 
     def test_directions_draft_html_path_must_exist(self):
         (self.task / "directions.md").write_text(
@@ -2914,6 +2935,434 @@ class CheckDeliverablesTest(unittest.TestCase):
         proc, data = self.run_check("--skip-artifacts", stage="6")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("coverage-design-validation-unproven", self.codes(data))
+
+
+    # --- V6 方向门 / 原生 HTML 适用性 / 原生 SG3–SG4 证据门 ---
+    def _load_checker(self):
+        spec = importlib.util.spec_from_file_location("dw_check_deliverables_v6", SCRIPT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_v6_single_direction_requires_explicit_legal_basis(self):
+        cases = [
+            ("heading_only", "\n## 单方向\n"),
+            ("empty_basis", "\n单方向依据：\n"),
+            ("urgency", "\n单方向依据：赶时间只做一个\n"),
+            ("gpt_decided", "\n单方向依据：GPT代选\n"),
+        ]
+        for name, extra in cases:
+            with self.subTest(case=name):
+                self.write_concept_index(tags=("A",))
+                self.write_direction(tags=("A",), extra=extra)
+                proc, data = self.run_check(stage="1")
+                self.assertEqual(proc.returncode, 1, data)
+                self.assertIn("direction-single-direction-unreasoned", self.codes(data))
+
+    def test_v6_three_legal_exemptions_pass_and_invalid_claims_fail(self):
+        legal = [
+            "用户本次明说跳过方向选择（原话：「按现有结构继续」）",
+            "同项目已选定方向后的后续迭代（依据：direction-approved.md 2026-12-01）",
+            "非设计机械操作（依据：仅同步依赖版本号与资源替换）",
+        ]
+        for phrase in legal:
+            with self.subTest(legal=phrase):
+                (self.task / "directions.md").write_text(
+                    "# 方向\n\n## 候选\n| id | 方向 | 结构定位 |\n|---|---|---|\n"
+                    "| A | 现有结构 | 结构锁定 |\n\n## 豁免\n- 合法豁免：" + phrase + "\n",
+                    encoding="utf-8")
+                proc, data = self.run_check(stage="1")
+                self.assertEqual(proc.returncode, 0, data)
+                self.assertNotIn("direction-exemption-invalid", self.codes(data))
+                self.assertNotIn("directions-single-direction-unreasoned", self.codes(data))
+        invalid = [
+            "本次不豁免",
+            "赶时间先跳过",
+            "同项目迭代",  # 缺少原话/可追溯依据
+        ]
+        for phrase in invalid:
+            with self.subTest(invalid=phrase):
+                (self.task / "directions.md").write_text(
+                    "# 方向\n\n## 候选\n| id | 方向 | 结构定位 |\n|---|---|---|\n"
+                    "| A | 现有结构 | 结构锁定 |\n\n## 豁免\n- 豁免：" + phrase + "\n",
+                    encoding="utf-8")
+                proc, data = self.run_check(stage="1")
+                self.assertEqual(proc.returncode, 1, data)
+                self.assertIn("direction-exemption-invalid", self.codes(data))
+
+    def test_v6_declared_optional_html_draft_must_exist(self):
+        directions = self.task / "directions.md"
+        directions.write_text(
+            directions.read_text(encoding="utf-8") + "\n可选初稿：prototype/draft-a.html\n",
+            encoding="utf-8")
+        proc, data = self.run_check(stage="1")
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertIn("directions-draft-missing", self.codes(data))
+        draft = self.task / "prototype" / "draft-a.html"
+        draft.parent.mkdir(parents=True, exist_ok=True)
+        draft.write_text("<!doctype html><html><body>draft</body></html>", encoding="utf-8")
+        proc, data = self.run_check(stage="1")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertNotIn("directions-draft-missing", self.codes(data))
+
+    def test_v6_direction_claims_reject_pending_crossline_duplicates_and_paths(self):
+        # 用户选择未决 / GPT 代选不算有效选择
+        for raw, case in (("待定", "pending"), ("由 GPT 代选 A", "gpt")):
+            with self.subTest(kind="user-choice", case=case):
+                self.write_direction()
+                p = self.task / "direction-approved.md"
+                p.write_text(p.read_text(encoding="utf-8").replace(
+                    "用户选择原话：选 A（2026-01-01）",
+                    f"用户选择原话：{raw}"), encoding="utf-8")
+                proc, data = self.run_check("--skip-artifacts")
+                self.assertEqual(proc.returncode, 1, data)
+                self.assertIn("direction-user-choice-missing", self.codes(data))
+
+        # 豁免类型与依据跨行拼接不算同一份声明
+        self.write_direction(tags=("A",), extra=(
+            "\n## 用户选择\n- 豁免：用户本次明说跳过方向选择\n"
+            "- 原话：别出三版，一版就行\n"))
+        (self.task / "directions.md").write_text(
+            "# 方向\n- 豁免：用户本次明说跳过方向选择\n- 原话：别出三版，一版就行\n",
+            encoding="utf-8")
+        proc, data = self.run_check("--skip-artifacts")
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertIn("direction-exemption-invalid", self.codes(data))
+
+        # 单方向依据否定、无出处或带未决字样都不成立
+        for basis in ("用户未指定方向，仅比较工艺", "结构被业务锁定",
+                      "待定：用户明确指定方向"):
+            with self.subTest(kind="basis", basis=basis):
+                self.write_direction(tags=("A",))
+                (self.task / "directions.md").write_text(
+                    f"# 方向\n单方向依据：{basis}。\n", encoding="utf-8")
+                proc, data = self.run_check("--skip-artifacts")
+                self.assertEqual(proc.returncode, 1, data)
+                self.assertIn("directions-single-direction-unreasoned",
+                              self.codes(data))
+
+        # 重复候选行（同 path + sha）只算一个方向，不能绕过单方向依据
+        self.write_direction(tags=("A",))
+        p = self.task / "direction-approved.md"
+        row = ("| A | design-demos/t1/concepts/A.png | "
+               f"{self.sha('A')} | 方向A | 结构 |")
+        p.write_text(p.read_text(encoding="utf-8").replace(
+            row, row + "\n" + row, 1), encoding="utf-8")
+        (self.task / "directions.md").write_text(
+            "# 方向\n## 候选\n| id | 文件 | sha256 |\n|---|---|---|\n"
+            f"| A | design-demos/t1/concepts/A.png | {self.sha('A')} |\n"
+            f"| A2 | design-demos/t1/concepts/A.png | {self.sha('A')} |\n",
+            encoding="utf-8")
+        proc, data = self.run_check("--skip-artifacts")
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertIn("direction-single-direction-unreasoned", self.codes(data))
+
+        # ./ 与中文路径的可选初稿声明同样要校验存在性，不能被正则漏掉
+        for ref in ("./prototype/missing-a.html", "初稿：中文路径/初稿.html"):
+            with self.subTest(kind="html-path", ref=ref):
+                self.tearDown()
+                self.setUp()
+                self.write_direction()
+                d = self.task / "directions.md"
+                d.write_text(d.read_text(encoding="utf-8") + f"\n可选初稿：{ref}\n",
+                             encoding="utf-8")
+                proc, data = self.run_check(stage="1")
+                self.assertEqual(proc.returncode, 1, data)
+                self.assertIn("directions-draft-missing", self.codes(data))
+
+    def test_v6_html_prototype_applies_is_affirmative(self):
+        mod = self._load_checker()
+
+        def cov(scope, items, dv=None):
+            data = {"schema": "designwise-coverage/v1", "scope": scope, "items": items}
+            if dv is not None:
+                data["design_validation"] = dv
+            (self.task / "coverage.json").write_text(
+                json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+        deferred = {"id": "P1", "kind": "page", "prototype": "deferred-native"}
+        notapp = {"id": "P1", "kind": "page", "prototype": "not-applicable"}
+        rendered = {"id": "P1", "kind": "page", "prototype": "rendered"}
+        cases = [
+            ("single all deferred", "single-page", [deferred], None, False),
+            ("single not-applicable", "single-page", [notapp], None, False),
+            ("missing prototype", "single-page", [{"id": "P1"}], None, None),
+            ("invalid prototype", "single-page", [{"id": "P1", "prototype": "html"}], None, None),
+            ("duplicate ids", "single-page", [deferred, deferred], None, None),
+            ("bad scope", "everything", [deferred], None, None),
+            ("single with dv", "single-page", [deferred],
+             {"medium": "native-runtime"}, None),
+            ("local-patch with dv", "local-patch", [deferred],
+             {"medium": "native-runtime"}, None),
+            ("local-patch all deferred", "local-patch", [deferred], None, False),
+            ("multi native-runtime no rendered", "multi-page", [deferred],
+             {"medium": "native-runtime"}, False),
+            ("multi native-runtime with rendered", "multi-page", [rendered],
+             {"medium": "native-runtime"}, None),
+            ("multi html-prototype no rendered", "multi-page", [deferred],
+             {"medium": "html-prototype"}, None),
+            ("multi html-prototype with rendered", "multi-page", [rendered],
+             {"medium": "html-prototype"}, True),
+            ("multi mixed with rendered", "multi-page", [rendered],
+             {"medium": "mixed"}, True),
+            ("multi mixed no rendered", "multi-page", [deferred],
+             {"medium": "mixed"}, None),
+            ("full-app native-runtime", "full-app", [deferred],
+             {"medium": "native-runtime"}, False),
+            ("legacy media field", "multi-page", [deferred],
+             {"media": "native-runtime"}, None),
+            ("invalid medium", "multi-page", [deferred],
+             {"medium": "web"}, None),
+            ("multi rendered no dv", "multi-page", [rendered], None, None),
+            ("multi deferred no dv", "multi-page", [deferred], None, None),
+        ]
+        for name, scope, items, dv, expected in cases:
+            with self.subTest(case=name):
+                cov(scope, items, dv)
+                self.assertIs(mod.html_prototype_applies(self.task), expected)
+
+        # 顶层旧 media 字段、错误 schema 与空 items 都不能构成原生路线豁免
+        extras = [
+            ("top-level legacy media", {
+                "schema": "designwise-coverage/v1", "scope": "multi-page",
+                "media": "native-runtime", "items": [deferred],
+            }),
+            ("wrong schema", {
+                "schema": "coverage/v0", "scope": "multi-page",
+                "items": [deferred],
+            }),
+            ("empty items", {
+                "schema": "designwise-coverage/v1", "scope": "multi-page",
+                "items": [],
+            }),
+        ]
+        for name, data in extras:
+            with self.subTest(case=name):
+                (self.task / "coverage.json").write_text(
+                    json.dumps(data, ensure_ascii=False), encoding="utf-8")
+                self.assertIsNone(mod.html_prototype_applies(self.task))
+
+    @staticmethod
+    def _native_obs(candidate="test-build-0001", observable="默认态可见核心读数"):
+        return {
+            "schema": "designwise-runtime-observation/v1",
+            "candidate": candidate,
+            "device": "MI 6 Android 9",
+            "scenario": "P1 default state",
+            "target_scope": "P1",
+            "observable": observable,
+            "operation": {"type": "tap", "target": "P1.main"},
+            "expected": "P1 default visible",
+            "observed": "P1 default visible",
+            "before": {"P1.screen": "launcher"},
+            "after": {"P1.screen": "default", "P1.reading": "visible"},
+            "assertions": [{"target": "P1.reading", "expected": "visible",
+                            "observed": "visible", "passed": True}],
+            "allPass": True,
+        }
+
+    def _write_native_stage4_fixture(self, evidence, obs=None):
+        """其他产物齐全的原生任务夹具，只改变 coverage 证据形态。"""
+        self.write_brief(("P1",))
+        self.write_concept_index()
+        self.write_direction()
+        ev = self.task / "evidence"
+        ev.mkdir(exist_ok=True)
+        (ev / "p1-native.png").write_bytes(make_png())
+        (ev / "p1-action.json").write_text(json.dumps({
+            "allPass": True,
+            "reports": [{"pass": True, "interactions": [{
+                "click": "#goal", "expect": "#goal-sheet.open",
+                "ok": True, "change": "appeared", "newErrors": 0}]}],
+        }, ensure_ascii=False), encoding="utf-8")
+        if obs is not None:
+            (ev / "p1-native-obs.json").write_text(
+                json.dumps(obs, ensure_ascii=False), encoding="utf-8")
+        self.write_coverage(items=[{
+            "id": "P1", "kind": "page", "title": "今日",
+            "prototype": "deferred-native", "screens": [],
+            "defer_reason": "原生代表切片直接实现并验证，不建 HTML 原型",
+            "native_verify": True, "native": "todo", "device": {},
+            "evidence": evidence,
+            "notes": "原生路线验证",
+        }], scope="single-page",
+            mutate=lambda data: data.update({"conclusion": "partial"}))
+
+    def test_v6_legal_native_route_passes_stage4_without_html_artifacts(self):
+        self._write_native_stage4_fixture(
+            evidence=[
+                {"kind": "native", "path": "evidence/p1-native.png",
+                 "build": "test-build-0001"},
+                {"kind": "native", "path": "evidence/p1-native-obs.json",
+                 "build": "test-build-0001"},
+            ],
+            obs=self._native_obs())
+        proc, data = self.run_check(stage="4")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertEqual(data["errors"], [])
+        self.assertIn("native-first-artifacts-skipped", self.codes(data))
+        self.assertFalse((self.task / "prototype" / "index.html").exists())
+
+    def test_v6_native_sg3_sg4_reject_static_or_html_or_source_only(self):
+        png = {"kind": "native", "path": "evidence/p1-native.png",
+               "build": "test-build-0001"}
+        substitutes = [
+            ("static", [png]),
+            ("html", [png, {"kind": "native", "path": "prototype/index.html"}]),
+            ("source", [png, {"kind": "native", "path": "app/src/Main.kt"}]),
+        ]
+        for name, evidence in substitutes:
+            for stage in ("3", "4"):
+                with self.subTest(kind=name, stage=stage):
+                    # 每次用独立临时任务，避免 setUp 的契约与上一次 coverage 污染
+                    self.tearDown()
+                    self.setUp()
+                    (self.task / "prototype").mkdir(exist_ok=True)
+                    (self.task / "prototype" / "index.html").write_text(
+                        "<html></html>", encoding="utf-8")
+                    src = self.task / "app" / "src"
+                    src.mkdir(parents=True, exist_ok=True)
+                    (src / "Main.kt").write_text("class Main", encoding="utf-8")
+                    self._write_native_stage4_fixture(evidence=evidence)
+                    proc, data = self.run_check(stage=stage)
+                    self.assertEqual(proc.returncode, 1, data)
+                    self.assertIn("coverage-native-review-runtime-missing",
+                                  self.codes(data))
+                    self.assertNotIn("coverage-native-review-image-missing",
+                                     self.codes(data))
+
+    def test_v6_native_review_requires_current_build_and_same_target(self):
+        # 覆盖缺 build、旧构建图片、错目标运行观察、跨 cid 拼凑与 HTML action 代替。
+        def run_case(name, mutate_cov=None, obs=None, extra_evidence=(),
+                     make_files=None, expected=()):
+            with self.subTest(case=name):
+                self.tearDown()
+                self.setUp()
+                evidence = [
+                    {"kind": "native", "path": "evidence/p1-native.png",
+                     "build": "test-build-0001"},
+                    {"kind": "native", "path": "evidence/p1-native-obs.json",
+                     "build": "test-build-0001"},
+                    *extra_evidence,
+                ]
+                self._write_native_stage4_fixture(
+                    evidence=evidence, obs=obs or self._native_obs())
+                if make_files:
+                    make_files()
+                if mutate_cov:
+                    cov_path = self.task / "coverage.json"
+                    cov = json.loads(cov_path.read_text(encoding="utf-8"))
+                    mutate_cov(cov)
+                    cov_path.write_text(json.dumps(cov, ensure_ascii=False),
+                                        encoding="utf-8")
+                proc, data = self.run_check(stage="4")
+                self.assertEqual(proc.returncode, 1, data)
+                for code in expected:
+                    self.assertIn(code, self.codes(data))
+
+        def pop_build(cov):
+            cov.pop("build", None)
+
+        run_case("missing build", mutate_cov=pop_build,
+                 expected=("coverage-native-review-build-missing",))
+
+        def wrong_image_build(cov):
+            cov["items"][0]["evidence"][0]["build"] = "old-build"
+
+        run_case("stale image build", mutate_cov=wrong_image_build,
+                 expected=("coverage-native-review-image-missing",))
+
+        run_case("wrong target observation",
+                 obs=self._native_obs() | {"target_scope": "P2"},
+                 expected=("coverage-evidence-kind-unproven",
+                           "coverage-native-review-runtime-missing"))
+
+        def html_action_files():
+            proto = self.task / "prototype"
+            proto.mkdir(exist_ok=True)
+            (proto / "p1.html").write_text("<html></html>", encoding="utf-8")
+            act = self.task / "evidence" / "p1-action.json"
+            act.write_text(json.dumps({
+                "allPass": True,
+                "reports": [{"pass": True, "interactions": [{
+                    "click": "#goal", "expect": "#goal-sheet.open",
+                    "ok": True, "change": "appeared", "newErrors": 0}]}],
+            }, ensure_ascii=False), encoding="utf-8")
+
+        # HTML action 即使字段齐全也不能顶替原生运行观察
+        run_case(
+            "html action substitute",
+            obs=self._native_obs() | {"assertions": []},
+            extra_evidence=[{"kind": "action", "path": "prototype/p1.html",
+                             "build": "test-build-0001",
+                             "assertion": "#goal-sheet.open"}],
+            make_files=html_action_files,
+            expected=("coverage-evidence-kind-unproven",
+                      "coverage-native-review-runtime-missing"))
+
+        # 多目标时另一项用 P1 的观察冒充，不能跨 cid 拼凑
+        def add_p2(cov):
+            p2 = dict(cov["items"][0])
+            p2["id"] = "P2"
+            p2["title"] = "统计"
+            p2["evidence"] = [
+                {"kind": "native", "path": "evidence/p2-native.png",
+                 "build": "test-build-0001"},
+                {"kind": "native", "path": "evidence/p2-native-obs.json",
+                 "build": "test-build-0001"},
+            ]
+            cov["items"].append(p2)
+            cov["scope"] = "multi-page"
+            cov["design_validation"] = {"medium": "native-runtime",
+                                        "representative": ["P1", "P2"]}
+
+        def add_p2_files():
+            self.write_brief(("P1", "P2"))
+            ev = self.task / "evidence"
+            (ev / "p2-native.png").write_bytes(make_png())
+            (ev / "p2-native-obs.json").write_text(
+                json.dumps(self._native_obs(), ensure_ascii=False), encoding="utf-8")
+
+        run_case("cross-cid borrow", mutate_cov=add_p2, make_files=add_p2_files,
+                 expected=("coverage-evidence-kind-unproven",
+                           "coverage-native-review-runtime-missing"))
+
+    def test_v6_native_observation_schema_failure_and_mismatch_rejected(self):
+        bad_cases = [
+            ("empty assertions", {"schema": "designwise-runtime-observation/v1",
+                                  "candidate": "test-build-0001", "device": "MI 6 Android 9",
+                                  "scenario": "P1 default", "target_scope": "P1",
+                                  "observable": "默认态可见核心读数",
+                                  "operation": {"type": "tap", "target": "P1.main"},
+                                  "expected": "visible", "observed": "visible",
+                                  "before": {"P1.screen": "launcher"},
+                                  "after": {"P1.screen": "default"},
+                                  "assertions": [], "allPass": True}),
+            ("candidate mismatch", self._native_obs(candidate="other-build")),
+        ]
+        # 状态未变化 / 失败断言
+        unchanged = self._native_obs()
+        unchanged["after"] = {"P1.screen": "launcher"}
+        bad_cases.append(("state unchanged", unchanged))
+        failed = self._native_obs()
+        failed["assertions"][0]["passed"] = False
+        failed["allPass"] = False
+        bad_cases.append(("failed assertion", failed))
+        for name, obs in bad_cases:
+            with self.subTest(case=name):
+                self.tearDown()
+                self.setUp()
+                self._write_native_stage4_fixture(
+                    evidence=[
+                        {"kind": "native", "path": "evidence/p1-native.png"},
+                        {"kind": "native", "path": "evidence/p1-native-obs.json"},
+                    ],
+                    obs=obs)
+                proc, data = self.run_check(stage="4")
+                self.assertEqual(proc.returncode, 1, data)
+                self.assertIn("coverage-evidence-kind-unproven", self.codes(data))
+                self.assertIn("coverage-native-review-runtime-missing",
+                              self.codes(data))
 
 
 class EvidenceIdentityTest(unittest.TestCase):
