@@ -70,18 +70,70 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.task = self.root / "design-demos" / "t1"
         (self.task / "concepts" / "prompts").mkdir(parents=True)
+        (self.task / "evidence").mkdir(exist_ok=True)
+        (self.task / "evidence" / "src.png").write_bytes(make_png())
         (self.task / "design-brief.md").write_text("# brief\n", encoding="utf-8")
-        (self.task / "directions.md").write_text(
-            "# 三方向探索 · t1\n\n## 六候选方向卡\nC1/C2/C3/C4/C5/C6\n\n"
-            "## 挑三与理由\n三方向 三份完整初稿 + 真实截图\n", encoding="utf-8")
+        (self.task / "product-research.md").write_text(
+            "# 产品与竞品研究\n\n真实截图与可查来源：evidence/src.png；"
+            "从竞品界面观察视觉语言、构图、排印、层级、交互与动效。来源：现场截图。\n",
+            encoding="utf-8")
+        (self.task / "art-direction.md").write_text(
+            "# 设计理念与艺术指导\n\n设计哲学：先回答任务，再决定装饰。视觉母题来自产品数据形状；"
+            "依据：design-demos/t1/design-brief.md 与 design-demos/t1/product-research.md；"
+            "来源：references/art-direction.md。\n\n"
+            "## 默认答案测试\n"
+            "| # | 决定 | 换到同类产品是否仍成立 | 能否被截图检验 | 去掉是否变差 | 是否只是更贵的默认值 |\n"
+            "|---|---|---|---|---|---|\n"
+            "| 1 | 视觉论点 | 否，数据形状只在读数产品成立 | 能，截图可核对 | 会 | 否 |\n"
+            "| 2 | 色彩关系 | 是 | 能，面积可测 | 会 | 是，已补产品理由 |\n"
+            "| 3 | 字体声音 | 是 | 能，字号可测 | 会 | 是，已降级为可替换默认 |\n"
+            "| 4 | 构图与主角 | 否，比例由任务结构决定 | 能，占比可测 | 会 | 否 |\n",
+            encoding="utf-8")
         self.concepts = {}
+        self.concept_meta = {}
         for i, tag in enumerate(("A", "B", "C")):
             data = PNG_1PX + bytes([i + 1])
             path = self.task / "concepts" / f"{tag}.png"
             path.write_bytes(data)
-            (self.task / "concepts" / "prompts" / f"{tag}.md").write_text(
-                f"# {tag}\n", encoding="utf-8")
+            prompt = self.task / "concepts" / "prompts" / f"{tag}.md"
+            prompt.write_text(f"# {tag}\n", encoding="utf-8")
+            import hashlib
+            psha = hashlib.sha256(prompt.read_bytes()).hexdigest()
+            isha = hashlib.sha256(data).hexdigest()
+            meta = {
+                "schema": "designwise-image-meta/v1",
+                "status": "ok",
+                "request_id": f"req-{tag}",
+                "request": {"prompt_sha256": psha, "model": "gpt-image-2.6-sunburst"},
+                "assets": [{"sha256": isha}],
+            }
+            meta_path = self.task / "concepts" / "meta" / f"{tag}.json"
+            meta_path.parent.mkdir(parents=True, exist_ok=True)
+            meta_path.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
             self.concepts[tag] = data
+            self.concept_meta[tag] = (psha, isha)
+        (self.task / "design-system.md").write_text(
+            "# 设计体系与视觉还原基线\n\n跨页视觉语言、组件与交互规则；关键页 P1 的视觉还原基线："
+            f"design-demos/t1/concepts/A.png sha256 {self.sha('A')} 与可检查还原点。"
+            "来源：direction-approved.md。\n",
+            encoding="utf-8")
+        (self.task / "prototype-notes.md").write_text(
+            "# 原型记录\n\n## 设计评审\n- 评审范围：P1 核心页\n- 打磨记录：已修复首屏层级\n",
+            encoding="utf-8")
+        rows = "\n".join(
+            f"| {tag} | 创意探索 | design-demos/t1/concepts/{tag}.png | "
+            f"{self.concept_meta[tag][1]} | design-demos/t1/concepts/meta/{tag}.json | "
+            f"design-demos/t1/concepts/prompts/{tag}.md | {self.concept_meta[tag][0]} | "
+            f"req-{tag} | gpt-image-2.6-sunburst | 机制差异 {tag} |"
+            for tag in ("A", "B", "C")
+        )
+        (self.task / "directions.md").write_text(
+            "# 方向探索 · t1\n\n## 候选方向\n"
+            "| id | 模式 | 设计稿路径 | sha256 | meta_file | prompt_file | prompt_sha256 | request_id | model | 理念/机制差异/取舍 |\n"
+            "|---|---|---|---|---|---|---|---|---|---|\n"
+            f"{rows}\n\n"
+            "## 方向比较\nA/B/C 按真实 GPT Image 生成并记录 meta/prompt/sha256。\n",
+            encoding="utf-8")
         ev = self.task / "evidence"
         ev.mkdir(exist_ok=True)
         (ev / "native-device.png").write_bytes(make_png())
@@ -289,6 +341,55 @@ class CheckDeliverablesTest(unittest.TestCase):
         )
         (self.task / "direction-approved.md").write_text(body, encoding="utf-8")
 
+    def write_directions(self, tags=("A", "B", "C"), extra="", mode="创意探索",
+                         rows=None):
+        """按 V7 候选表契约写 directions.md。"""
+        if rows is None:
+            rows = "\n".join(
+                f"| {tag} | {mode} | design-demos/t1/concepts/{tag}.png | "
+                f"{self.concept_meta[tag][1]} | design-demos/t1/concepts/meta/{tag}.json | "
+                f"design-demos/t1/concepts/prompts/{tag}.md | {self.concept_meta[tag][0]} | "
+                f"req-{tag} | gpt-image-2.6-sunburst | 机制差异 {tag} |"
+                for tag in tags
+            )
+        text = (
+            "# 方向探索 · t1\n\n## 候选方向\n"
+            "| id | 模式 | 设计稿路径 | sha256 | meta_file | prompt_file | prompt_sha256 | request_id | model | 理念/机制差异/取舍 |\n"
+            "|---|---|---|---|---|---|---|---|---|---|\n"
+            f"{rows}\n"
+        )
+        if extra:
+            text += extra
+        (self.task / "directions.md").write_text(text, encoding="utf-8")
+
+    def native_review_evidence(self, cid, build="test-build-0001"):
+        """生成绑定当前 build 的原生审阅截图与同目标运行观察。"""
+        ev = self.task / "evidence"
+        ev.mkdir(exist_ok=True)
+        img = ev / f"native-review-{cid.lower()}.png"
+        img.write_bytes(make_png())
+        obs = ev / f"native-review-{cid.lower()}-obs.json"
+        obs.write_text(json.dumps({
+            "schema": "designwise-runtime-observation/v1",
+            "candidate": build,
+            "device": "MI 6 Android 9",
+            "scenario": f"{cid} native review",
+            "target_scope": cid,
+            "observable": "默认态可见核心读数",
+            "operation": {"type": "tap", "target": f"{cid}.main"},
+            "expected": "P1 default visible",
+            "observed": "P1 default visible",
+            "before": {f"{cid}.screen": "launcher"},
+            "after": {f"{cid}.screen": "default", f"{cid}.reading": "visible"},
+            "assertions": [{"target": f"{cid}.reading", "expected": "visible",
+                            "observed": "visible", "passed": True}],
+            "allPass": True,
+        }, ensure_ascii=False), encoding="utf-8")
+        return [
+            {"kind": "native", "path": f"evidence/{img.name}", "build": build},
+            {"kind": "native", "path": f"evidence/{obs.name}", "build": build},
+        ]
+
     def write_brief(self, ids=("P1", "X6"), priority=True):
         rows = "\n".join(f"| {i} | 页面 |" for i in ids)
         extra = ""
@@ -441,19 +542,42 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, data)
         self.assertIn("brief-priority-missing", self.codes(data))
 
-    def test_stage5_inherited_handoff_warns_not_errors(self):
-        """从阶段 5 承接既有 handoff：缺本目录方向记录要提示，但不当作伪造通过。"""
+    def test_stage5_handoff_readme_alone_does_not_reuse_direction(self):
+        """仅有 handoff/README.md 不能证明方向记录可追溯，缺有效记录仍须报错。"""
         (self.task / "handoff").mkdir(exist_ok=True)
         (self.task / "handoff" / "README.md").write_text("# handoff\n", encoding="utf-8")
         proc, data = self.run_check("--skip-artifacts", stage="5")
-        self.assertEqual(proc.returncode, 0, data)
-        self.assertEqual(data["errors"], [])
-        self.assertIn("direction-record-missing",
-                      [w["code"] for w in data["warnings"]])
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertIn("direction-record-missing", self.codes(data))
+        self.assertNotIn("direction-record-missing",
+                         [w["code"] for w in data["warnings"]])
 
-    def test_stage2_requires_direction_record(self):
+    def test_local_patch_can_reuse_valid_external_direction_record(self):
+        """合法局部修正可复用可解析的既有有效方向记录，不必重造新记录。"""
+        legacy = self.root / "design-demos" / "legacy" / "direction-approved.md"
+        legacy.parent.mkdir(parents=True, exist_ok=True)
+        legacy.write_text(
+            "# 既有方向\n- 状态：实施基线\n- 决策出口：采用\n\n"
+            "## 用户选择\n- 用户选择原话：选 A（2026-01-01）\n",
+            encoding="utf-8")
+        brief = self.task / "design-brief.md"
+        brief.write_text(brief.read_text(encoding="utf-8")
+                         + "\n既有方向依据：design-demos/legacy/direction-approved.md\n",
+                         encoding="utf-8")
+        self.write_coverage(scope="local-patch")
+        proc, data = self.run_check("--skip-artifacts", stage="3")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertIn("direction-record-reused-external", self.codes(data))
+        self.assertNotIn("direction-record-missing", self.codes(data))
+        # 空/无效引用不能获得历史复用资格。
+        legacy.write_text("# 空记录\n", encoding="utf-8")
+        proc2, data2 = self.run_check("--skip-artifacts", stage="3")
+        self.assertEqual(proc2.returncode, 1, data2)
+        self.assertIn("direction-record-missing", self.codes(data2))
+
+    def test_stage3_requires_direction_record(self):
         self.write_concept_index()
-        proc, data = self.run_check(stage="2")
+        proc, data = self.run_check(stage="3")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("direction-record-missing", self.codes(data))
 
@@ -576,6 +700,7 @@ class CheckDeliverablesTest(unittest.TestCase):
 
     def test_single_direction_is_accepted(self):
         self.write_concept_index(tags=("A",))
+        self.write_directions(tags=("A",))
         self.write_direction(tags=("A",), extra=(
             "\n单方向依据：用户明确指定现有结构，仅比较交互与工艺\n"))
         proc, data = self.run_check()
@@ -587,7 +712,7 @@ class CheckDeliverablesTest(unittest.TestCase):
         """默认答案测试只写在方法文件里不会被执行，必须落进决策记录。"""
         self.write_concept_index()
         self.write_direction(default_answer="")
-        proc, data = self.run_check("--skip-artifacts", stage="2")
+        proc, data = self.run_check("--skip-artifacts", stage="3")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("direction-default-answer-missing", self.codes(data))
 
@@ -595,7 +720,7 @@ class CheckDeliverablesTest(unittest.TestCase):
         """只留标题、不逐条回答，等于没做。"""
         self.write_concept_index()
         self.write_direction(default_answer="## 默认答案测试\n- 已按 art-direction.md 执行\n")
-        proc, data = self.run_check("--skip-artifacts", stage="2")
+        proc, data = self.run_check("--skip-artifacts", stage="3")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("direction-default-answer-incomplete", self.codes(data))
 
@@ -605,7 +730,7 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.write_direction(default_answer=(
             "## 默认答案测试\n"
             "换到同类产品是否仍成立？成立。换产品名是否仍成立？成立。\n"))
-        proc, data = self.run_check("--skip-artifacts", stage="2")
+        proc, data = self.run_check("--skip-artifacts", stage="3")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("direction-default-answer-incomplete", self.codes(data))
 
@@ -615,7 +740,7 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.write_direction(
             extra="- 设计备注：去掉首字下沉，截图检验留待原生\n",
             default_answer="## 默认答案测试\n换到同类产品是否仍成立？否。\n")
-        proc, data = self.run_check("--skip-artifacts", stage="2")
+        proc, data = self.run_check("--skip-artifacts", stage="3")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("direction-default-answer-incomplete", self.codes(data))
 
@@ -626,7 +751,7 @@ class CheckDeliverablesTest(unittest.TestCase):
             "## 默认答案测试\n"
             "| # | 决定 | 换到同类产品是否仍成立 | 能否被截图检验 | 去掉是否变差 | 是否只是更贵的默认值 |\n"
             "|---|---|---|---|---|---|\n"))
-        proc, data = self.run_check("--skip-artifacts", stage="2")
+        proc, data = self.run_check("--skip-artifacts", stage="3")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("direction-default-answer-incomplete", self.codes(data))
 
@@ -641,7 +766,7 @@ class CheckDeliverablesTest(unittest.TestCase):
             "| 2 | 色彩 | 否 | - | 会 | 是 |\n"
             "| 3 | 字体 | 否 | - | 会 | 是 |\n"
             "| 4 | 构图 | 是 | - | 会 | 否 |\n"))
-        proc, data = self.run_check("--skip-artifacts", stage="2")
+        proc, data = self.run_check("--skip-artifacts", stage="3")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("direction-default-answer-incomplete", self.codes(data))
 
@@ -654,7 +779,7 @@ class CheckDeliverablesTest(unittest.TestCase):
             "- 能否被截图检验：能（重心可测）\n"
             "- 去掉是否变差：会\n"
             "- 只是更贵的默认值：是 → 降级\n"))
-        proc, data = self.run_check("--skip-artifacts", stage="2")
+        proc, data = self.run_check("--skip-artifacts", stage="3")
         self.assertEqual(proc.returncode, 0, data)
 
     def test_default_answer_partial_prose_is_rejected(self):
@@ -663,7 +788,7 @@ class CheckDeliverablesTest(unittest.TestCase):
             "## 默认答案测试\n"
             "- 换到同类产品仍成立：是 → 重写\n"
             "- 去掉是否变差：会\n"))
-        proc, data = self.run_check("--skip-artifacts", stage="2")
+        proc, data = self.run_check("--skip-artifacts", stage="3")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("direction-default-answer-incomplete", self.codes(data))
 
@@ -676,7 +801,7 @@ class CheckDeliverablesTest(unittest.TestCase):
             "|---|---|---|---|---|---|\n"
             "| 1 | 论点 | 是 | 能 | 会 | 否 |\n"
             "| 2 | 色彩 | 否 | 能 | 会 | 是 |\n"))
-        proc, data = self.run_check("--skip-artifacts", stage="2")
+        proc, data = self.run_check("--skip-artifacts", stage="3")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("direction-default-answer-too-few-rows", self.codes(data))
 
@@ -691,7 +816,7 @@ class CheckDeliverablesTest(unittest.TestCase):
             "| 2 | 视觉论点 | 是 | 能 | 会 | 否 |\n"
             "| 3 | 视觉论点 | 是 | 能 | 会 | 否 |\n"
             "| 4 | 视觉论点 | 是 | 能 | 会 | 否 |\n"))
-        proc, data = self.run_check("--skip-artifacts", stage="2")
+        proc, data = self.run_check("--skip-artifacts", stage="3")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("direction-default-answer-duplicate-decisions", self.codes(data))
 
@@ -706,7 +831,7 @@ class CheckDeliverablesTest(unittest.TestCase):
             "| 2 | 色彩 | 稍后补充 | 稍后补充 | 稍后补充 | 稍后补充 |\n"
             "| 3 | 字体 | 稍后补充 | 稍后补充 | 稍后补充 | 稍后补充 |\n"
             "| 4 | 构图 | 稍后补充 | 稍后补充 | 稍后补充 | 稍后补充 |\n"))
-        proc, data = self.run_check("--skip-artifacts", stage="2")
+        proc, data = self.run_check("--skip-artifacts", stage="3")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("direction-default-answer-incomplete", self.codes(data))
 
@@ -719,7 +844,7 @@ class CheckDeliverablesTest(unittest.TestCase):
             "- 能否被截图检验：稍后会补充\n"
             "- 去掉是否变差：稍后会补充\n"
             "- 只是更贵的默认值：稍后会补充\n"))
-        proc, data = self.run_check("--skip-artifacts", stage="2")
+        proc, data = self.run_check("--skip-artifacts", stage="3")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("direction-default-answer-incomplete", self.codes(data))
 
@@ -729,7 +854,7 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.write_direction(default_answer=(
             "## 默认答案测试\n"
             "- 换到同类产品成立；能否被截图检验：能；去掉会变差；只是更贵的默认值：否\n"))
-        proc, data = self.run_check("--skip-artifacts", stage="2")
+        proc, data = self.run_check("--skip-artifacts", stage="3")
         self.assertEqual(proc.returncode, 0, data)
 
     # --- coverage.json（SKILL.md §6.3 / references/state-map.md §7） ---
@@ -745,9 +870,10 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.write_direction(
             tags=("A",),
             extra="\n## 用户选择\n- 豁免：用户本次明说跳过方向选择（原话：「别出三版，一版就行」）\n")
-        (self.task / "directions.md").write_text(
-            "# 三方向探索\n- 豁免：用户本次明说跳过方向选择（原话：「别出三版，一版就行」）\n",
-            encoding="utf-8")
+        # 用户跳过方向选择仍需保留已真实生成的视觉创作作品；豁免只免除展示/选择流程。
+        self.write_directions(
+            tags=("A",),
+            extra="\n- 豁免：用户本次明说跳过方向选择（原话：「别出三版，一版就行」）\n")
         proc, data = self.run_check("--skip-artifacts")
         self.assertEqual(proc.returncode, 0, data)
 
@@ -770,8 +896,9 @@ class CheckDeliverablesTest(unittest.TestCase):
 
     def test_single_direction_with_basis_is_accepted(self):
         self.write_direction(tags=("A",))
-        (self.task / "directions.md").write_text(
-            "# 方向探索\n单方向依据：用户明确指定现有结构与交互，仅比较工艺。\n", encoding="utf-8")
+        self.write_directions(
+            tags=("A",),
+            extra="\n## 单方向依据\n- 单方向依据：用户明确指定现有结构与交互，仅比较工艺。\n")
         proc, data = self.run_check("--skip-artifacts")
         self.assertEqual(proc.returncode, 0, data)
 
@@ -885,9 +1012,10 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.assertTrue(data["ok"])
         self.assertEqual(data["errors"], [])
         self.assertEqual(data["warnings"], [])
-        for artifact in ("prototype/index.html", "prototype-notes.md",
-                         "handoff/README.md", "handoff/adaptation-a11y.md",
-                         "verification-report.md"):
+        for artifact in ("product-research.md", "art-direction.md",
+                         "design-system.md", "directions.md", "direction-approved.md",
+                         "prototype-notes.md", "handoff/README.md",
+                         "handoff/adaptation-a11y.md", "verification-report.md"):
             self.assertIn(artifact, data["checked"])
 
     def test_native_first_stage6_skips_html_artifacts(self):
@@ -920,7 +1048,7 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.write_brief(("P1",))
         self.write_concept_index()
         self.write_direction()
-        proc, data = self.run_check(stage="2")
+        proc, data = self.run_check(stage="4")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("missing-artifact", self.codes(data))
         self.assertNotIn("native-first-artifacts-skipped", self.codes(data))
@@ -1496,6 +1624,7 @@ class CheckDeliverablesTest(unittest.TestCase):
             p1["evidence"] = [
                 {"kind": "render", "path": "  evidence/p1-render.png  "},
                 {"kind": "device", "path": " evidence/p1-device.png ", "scale": "1.0"},
+                *self.native_review_evidence("P1"),
             ]
             p1.pop("proof", None)
 
@@ -1767,6 +1896,7 @@ class CheckDeliverablesTest(unittest.TestCase):
             p1.pop("proof", None)
             p1["device"] = {}
             p1["native"] = "not-applicable"
+            data["items"][1]["evidence"].extend(self.native_review_evidence("X6"))
 
         self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
         proc5, data5 = self.run_check("--skip-artifacts", stage="5")
@@ -1935,8 +2065,9 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.assertIn("P1@1.0", msg)
         self.assertIn("X6@1.0", msg)
 
-    def test_stage5_native_done_render_evidence_is_enough(self):
-        """阶段 5 只要求证据存在；device/native 类型证据留到阶段 6 真机验收。"""
+    def test_stage5_native_done_requires_bound_native_review_proof(self):
+        """V7 SG5：native=done 页面须有绑定本版构建的原生单屏图+同目标运行观察，
+        仅有 render/device 静态证据不能冻结；设备档验收仍留到 SG6。"""
         self.write_brief(("P1", "X6"))
         self.write_concept_index()
         self.write_direction()
@@ -1950,11 +2081,22 @@ class CheckDeliverablesTest(unittest.TestCase):
 
         self.write_coverage(mutate=mutate)
         proc5, data5 = self.run_check("--skip-artifacts", stage="5")
-        self.assertEqual(proc5.returncode, 0, data5)
+        self.assertEqual(proc5.returncode, 1, data5)
+        self.assertIn("coverage-native-review-image-missing", self.codes(data5))
+        self.assertIn("coverage-native-review-runtime-missing", self.codes(data5))
         self.assertNotIn("coverage-native-evidence-missing", self.codes(data5))
+
+        def mutate_with_proof(data):
+            mutate(data)
+            data["items"][0]["evidence"].extend(self.native_review_evidence("P1"))
+
+        self.write_coverage(mutate=mutate_with_proof)
+        proc5b, data5b = self.run_check("--skip-artifacts", stage="5")
+        self.assertEqual(proc5b.returncode, 0, data5b)
+        self.assertNotIn("coverage-native-evidence-missing", self.codes(data5b))
         proc6, data6 = self.run_check("--skip-artifacts", stage="6")
-        self.assertEqual(proc6.returncode, 1)
-        self.assertIn("coverage-native-evidence-missing", self.codes(data6))
+        self.assertEqual(proc6.returncode, 1, data6)
+        self.assertIn("coverage-native-incomplete", self.codes(data6))
 
     def test_blank_build_id_is_rejected(self):
         self.write_brief(("P1", "X6"))
@@ -2128,13 +2270,13 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1)
         self.assertIn("coverage-scales-missing", self.codes(data))
 
-    def test_stage3_prototype_notes_require_review_record(self):
+    def test_stage5_prototype_notes_require_review_record(self):
         self.write_concept_index()
         self.write_direction()
         (self.task / "prototype").mkdir()
         (self.task / "prototype" / "index.html").write_text("<html></html>", encoding="utf-8")
         (self.task / "prototype-notes.md").write_text("# notes\n", encoding="utf-8")
-        proc, data = self.run_check(stage="3")
+        proc, data = self.run_check("--skip-artifacts", stage="5")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("prototype-notes-review-missing", self.codes(data))
 
@@ -2666,7 +2808,7 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.write_concept_index()
         self.write_direction()
         self.write_coverage(items=self.legal_stage6_items(), mutate=mutate)
-        proc, data = self.run_check(stage="2")
+        proc, data = self.run_check(stage="4")
         self.assertEqual(proc.returncode, 1)
         codes = self.codes(data)
         self.assertIn("missing-artifact", codes)
@@ -2959,18 +3101,23 @@ class CheckDeliverablesTest(unittest.TestCase):
                 self.assertEqual(proc.returncode, 1, data)
                 self.assertIn("direction-single-direction-unreasoned", self.codes(data))
 
-    def test_v6_three_legal_exemptions_pass_and_invalid_claims_fail(self):
+    def test_v7_three_legal_exemptions_pass_and_invalid_claims_fail(self):
+        # 用户跳过选择仍需真实创作作品；同项目迭代/非设计机械操作可合法不新建作品。
         legal = [
-            "用户本次明说跳过方向选择（原话：「按现有结构继续」）",
-            "同项目已选定方向后的后续迭代（依据：direction-approved.md 2026-12-01）",
-            "非设计机械操作（依据：仅同步依赖版本号与资源替换）",
+            ("用户本次明说跳过方向选择（原话：「按现有结构继续」）", True),
+            ("同项目已选定方向后的后续迭代（依据：direction-approved.md 2026-12-01）", False),
+            ("非设计机械操作（依据：仅同步依赖版本号与资源替换）", False),
         ]
-        for phrase in legal:
+        for phrase, need_work in legal:
             with self.subTest(legal=phrase):
-                (self.task / "directions.md").write_text(
-                    "# 方向\n\n## 候选\n| id | 方向 | 结构定位 |\n|---|---|---|\n"
-                    "| A | 现有结构 | 结构锁定 |\n\n## 豁免\n- 合法豁免：" + phrase + "\n",
-                    encoding="utf-8")
+                if need_work:
+                    self.write_directions(
+                        tags=("A",),
+                        extra="\n## 豁免\n- 合法豁免：" + phrase + "\n")
+                else:
+                    (self.task / "directions.md").write_text(
+                        "# 方向探索\n\n## 豁免\n- 合法豁免：" + phrase + "\n",
+                        encoding="utf-8")
                 proc, data = self.run_check(stage="1")
                 self.assertEqual(proc.returncode, 0, data)
                 self.assertNotIn("direction-exemption-invalid", self.codes(data))
@@ -2982,10 +3129,9 @@ class CheckDeliverablesTest(unittest.TestCase):
         ]
         for phrase in invalid:
             with self.subTest(invalid=phrase):
-                (self.task / "directions.md").write_text(
-                    "# 方向\n\n## 候选\n| id | 方向 | 结构定位 |\n|---|---|---|\n"
-                    "| A | 现有结构 | 结构锁定 |\n\n## 豁免\n- 豁免：" + phrase + "\n",
-                    encoding="utf-8")
+                self.write_directions(
+                    tags=("A",),
+                    extra="\n## 豁免\n- 豁免：" + phrase + "\n")
                 proc, data = self.run_check(stage="1")
                 self.assertEqual(proc.returncode, 1, data)
                 self.assertIn("direction-exemption-invalid", self.codes(data))
@@ -3203,7 +3349,7 @@ class CheckDeliverablesTest(unittest.TestCase):
         self.assertIn("native-first-artifacts-skipped", self.codes(data))
         self.assertFalse((self.task / "prototype" / "index.html").exists())
 
-    def test_v6_native_sg3_sg4_reject_static_or_html_or_source_only(self):
+    def test_v7_native_sg5_rejects_static_or_html_or_source_only(self):
         png = {"kind": "native", "path": "evidence/p1-native.png",
                "build": "test-build-0001"}
         substitutes = [
@@ -3212,7 +3358,7 @@ class CheckDeliverablesTest(unittest.TestCase):
             ("source", [png, {"kind": "native", "path": "app/src/Main.kt"}]),
         ]
         for name, evidence in substitutes:
-            for stage in ("3", "4"):
+            for stage in ("5",):
                 with self.subTest(kind=name, stage=stage):
                     # 每次用独立临时任务，避免 setUp 的契约与上一次 coverage 污染
                     self.tearDown()
@@ -3255,7 +3401,7 @@ class CheckDeliverablesTest(unittest.TestCase):
                     mutate_cov(cov)
                     cov_path.write_text(json.dumps(cov, ensure_ascii=False),
                                         encoding="utf-8")
-                proc, data = self.run_check(stage="4")
+                proc, data = self.run_check(stage="5")
                 self.assertEqual(proc.returncode, 1, data)
                 for code in expected:
                     self.assertIn(code, self.codes(data))
@@ -3358,11 +3504,818 @@ class CheckDeliverablesTest(unittest.TestCase):
                         {"kind": "native", "path": "evidence/p1-native-obs.json"},
                     ],
                     obs=obs)
-                proc, data = self.run_check(stage="4")
+                proc, data = self.run_check(stage="5")
                 self.assertEqual(proc.returncode, 1, data)
                 self.assertIn("coverage-evidence-kind-unproven", self.codes(data))
                 self.assertIn("coverage-native-review-runtime-missing",
                               self.codes(data))
+
+
+    # --- V7 重构回归：方向证据、阶段归属、结构文档与原生/HTML 解耦 ---
+    def test_v7_same_direction_multiple_pages_counts_once(self):
+        """同一方向多页作品按唯一 id 聚合，单方向依据成立。"""
+        self.write_direction(tags=("A",))
+        rows = [
+            f"| A | 创意探索 | design-demos/t1/concepts/A.png | {self.concept_meta['A'][1]} | "
+            "design-demos/t1/concepts/meta/A.json | design-demos/t1/concepts/prompts/A.md | "
+            f"{self.concept_meta['A'][0]} | req-A | gpt-image-2.6-sunburst | 方向 A 首页与核心页 |",
+            f"| A | 方向深化 | design-demos/t1/concepts/B.png | {self.concept_meta['B'][1]} | "
+            "design-demos/t1/concepts/meta/B.json | design-demos/t1/concepts/prompts/B.md | "
+            f"{self.concept_meta['B'][0]} | req-B | gpt-image-2.6-sunburst | 同方向扩展页 |",
+        ]
+        self.write_directions(
+            rows="\n".join(rows),
+            extra="\n## 单方向依据\n- 单方向依据：结构被业务锁定（依据：design-brief.md）；仅比较页间交互与工艺。\n")
+        proc, data = self.run_check("--skip-artifacts", stage="3")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertNotIn("directions-single-direction-unreasoned", self.codes(data))
+
+    def test_v7_zero_work_with_basis_is_rejected(self):
+        """单方向依据不能替代真实作品：零候选记录仍是阻断缺口。"""
+        self.write_direction(tags=("A",))
+        self.write_directions(
+            rows="",
+            extra="\n## 单方向依据\n- 单方向依据：用户明确指定现有结构与交互，仅比较工艺。\n")
+        proc, data = self.run_check("--skip-artifacts", stage="3")
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertIn("directions-candidates-missing", self.codes(data))
+        self.assertNotIn("direction-exemption-invalid", self.codes(data))
+
+    def test_v7_exemption_does_not_waive_declared_work_evidence(self):
+        """三类合法豁免都只免用户选择，不免已声明作品的真实生成证据；SG3 同样阻断。"""
+        exemption_lines = (
+            "豁免：用户本次明说跳过方向选择（原话：「按现有结构继续」）",
+            "豁免：同项目已选定方向后的后续迭代（依据：direction-approved.md 2026-12-01 已选 A）",
+            "豁免：非设计机械操作（依据：仅同步依赖版本号与资源替换）",
+        )
+        cases = ("failed-meta", "missing-image", "wrong-sha", "wrong-request",
+                 "wrong-prompt-sha")
+        for exemption in exemption_lines:
+            for case in cases:
+                with self.subTest(exemption=exemption, case=case):
+                    self.tearDown()
+                    self.setUp()
+                    extra = f"\n## 豁免\n- {exemption}\n"
+                    self.write_direction(tags=("A",), extra=extra)
+                    if case == "failed-meta":
+                        meta = self.task / "concepts" / "meta" / "A.json"
+                        data = json.loads(meta.read_text(encoding="utf-8"))
+                        data["status"] = "failed"
+                        meta.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+                        self.write_directions(tags=("A",), extra=extra)
+                        expect = "directions-generation-unbound"
+                    elif case == "missing-image":
+                        (self.task / "concepts" / "A.png").unlink()
+                        self.write_directions(tags=("A",), extra=extra)
+                        expect = "directions-candidate-missing"
+                    elif case == "wrong-sha":
+                        rows = (
+                            f"| A | 创意探索 | design-demos/t1/concepts/A.png | {'0' * 64} | "
+                            "design-demos/t1/concepts/meta/A.json | design-demos/t1/concepts/prompts/A.md | "
+                            f"{self.concept_meta['A'][0]} | req-A | gpt-image-2.6-sunburst | 机制差异 A |")
+                        self.write_directions(rows=rows, extra=extra)
+                        expect = "directions-candidate-sha-mismatch"
+                    elif case == "wrong-prompt-sha":
+                        rows = (
+                            f"| A | 创意探索 | design-demos/t1/concepts/A.png | {self.concept_meta['A'][1]} | "
+                            "design-demos/t1/concepts/meta/A.json | design-demos/t1/concepts/prompts/A.md | "
+                            f"{'0' * 64} | req-A | gpt-image-2.6-sunburst | 机制差异 A |")
+                        self.write_directions(rows=rows, extra=extra)
+                        expect = "directions-prompt-mismatch"
+                    else:
+                        rows = (
+                            f"| A | 创意探索 | design-demos/t1/concepts/A.png | {self.concept_meta['A'][1]} | "
+                            "design-demos/t1/concepts/meta/A.json | design-demos/t1/concepts/prompts/A.md | "
+                            f"{self.concept_meta['A'][0]} | req-wrong | gpt-image-2.6-sunburst | 机制差异 A |")
+                        self.write_directions(rows=rows, extra=extra)
+                        expect = "directions-generation-unbound"
+                    proc, data = self.run_check("--skip-artifacts", stage="3")
+                    self.assertEqual(proc.returncode, 1, data)
+                    self.assertIn(expect, self.codes(data))
+                    self.assertNotIn("direction-exemption-invalid", self.codes(data))
+
+    def test_v7_directions_table_schema_is_strict(self):
+        """候选表模板列唯一、精确模式枚举、非空字段；空模式/非法模式/缺字段/重复列/异常表头均报错。"""
+        cases = [
+            ("empty-mode", lambda: self.write_directions(mode=""), "directions-mode-invalid"),
+            ("bad-mode", lambda: self.write_directions(mode="随便探索"), "directions-mode-invalid"),
+            ("missing-field", lambda: self.write_directions(rows=(
+                f"| A | 创意探索 | design-demos/t1/concepts/A.png | {self.concept_meta['A'][1]} | "
+                "design-demos/t1/concepts/meta/A.json | design-demos/t1/concepts/prompts/A.md | "
+                f"{self.concept_meta['A'][0]} | req-A | gpt-image-2.6-sunburst |  |")),
+             "directions-field-missing"),
+            ("truncated", lambda: self.write_directions(
+                rows="| A | 创意探索 | design-demos/t1/concepts/A.png |"),
+             "directions-table-invalid"),
+            ("unknown-header", lambda: (self.task / "directions.md").write_text(
+                "# 方向探索\n\n## 候选方向\n"
+                "| id | 模式 | 设计稿路径 | sha256 | meta_file | prompt_file | prompt_sha256 | "
+                "request_id | model | 理念/机制差异/取舍 | 额外 |\n"
+                "|---|---|---|---|---|---|---|---|---|---|---|\n"
+                f"| A | 创意探索 | design-demos/t1/concepts/A.png | {self.concept_meta['A'][1]} | "
+                "design-demos/t1/concepts/meta/A.json | design-demos/t1/concepts/prompts/A.md | "
+                f"{self.concept_meta['A'][0]} | req-A | gpt-image-2.6-sunburst | 机制差异 | x |\n",
+                encoding="utf-8"), "directions-table-invalid"),
+            ("duplicate-header", lambda: (self.task / "directions.md").write_text(
+                "# 方向探索\n\n## 候选方向\n"
+                "| id | 模式 | 设计稿路径 | sha256 | meta_file | prompt_file | prompt_sha256 | "
+                "request_id | model | 理念/机制差异/取舍 | 模式 |\n"
+                "|---|---|---|---|---|---|---|---|---|---|---|\n"
+                f"| A | 创意探索 | design-demos/t1/concepts/A.png | {self.concept_meta['A'][1]} | "
+                "design-demos/t1/concepts/meta/A.json | design-demos/t1/concepts/prompts/A.md | "
+                f"{self.concept_meta['A'][0]} | req-A | gpt-image-2.6-sunburst | 机制差异 | 创意探索 |\n",
+                encoding="utf-8"), "directions-table-invalid"),
+        ]
+        for name, write, expect in cases:
+            with self.subTest(case=name):
+                self.tearDown()
+                self.setUp()
+                write()
+                proc, data = self.run_check("--skip-artifacts", stage="3")
+                self.assertEqual(proc.returncode, 1, data)
+                self.assertIn(expect, self.codes(data))
+
+    def test_v7_multipage_native_runtime_evidence_forced_from_sg5(self):
+        """SG2–SG4 只验范围/地图/延后结构，不因尚未运行而失败；SG5 起缺运行证据才阻断。"""
+        self.write_brief(("P1", "P2"))
+        self.write_direction()
+        items = [
+            {"id": "P1", "kind": "page", "title": "今日", "prototype": "deferred-native",
+             "screens": [], "defer_reason": "原生代表页直接实现",
+             "native_verify": True, "native": "todo", "device": {},
+             "defer": {"pages": "P1", "why": "原生代表页", "alternative_evidence": "原生运行验证",
+                       "risk": "SG4 前未运行", "affects_design": True}},
+            {"id": "P2", "kind": "page", "title": "统计", "prototype": "deferred-native",
+             "screens": [], "defer_reason": "原生扩展页",
+             "native_verify": True, "native": "todo", "device": {},
+             "defer": {"pages": "P2", "why": "原生扩展页", "alternative_evidence": "原生运行验证",
+                       "risk": "SG5 后才扩展", "affects_design": True}},
+        ]
+        self.write_coverage(items=items, scope="multi-page")
+        for stage in ("2", "3", "4"):
+            with self.subTest(stage=stage):
+                proc, data = self.run_check("--skip-artifacts", stage=stage)
+                self.assertEqual(proc.returncode, 0, (stage, data))
+        proc5, data5 = self.run_check("--skip-artifacts", stage="5")
+        self.assertEqual(proc5.returncode, 1, data5)
+        self.assertIn("coverage-multipage-no-validation", self.codes(data5))
+        self.assertIn("coverage-native-review-image-missing", self.codes(data5))
+        self.assertIn("coverage-native-review-runtime-missing", self.codes(data5))
+        proc6, data6 = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc6.returncode, 1, data6)
+        self.assertIn("coverage-multipage-no-validation", self.codes(data6))
+        self.assertIn("coverage-native-incomplete", self.codes(data6))
+
+    def test_v7_sg5_mixed_html_action_does_not_remove_native_gate(self):
+        """合法 HTML 原型/action 不消除原生代表页的 SG5 原生截图与运行观察要求。"""
+        self.write_brief(("P1", "P2"))
+        self.write_direction()
+        items = [
+            {"id": "P1", "kind": "page", "title": "今日", "prototype": "deferred-native",
+             "screens": [], "defer_reason": "原生代表页",
+             "native_verify": True, "native": "todo", "device": {},
+             "defer": {"pages": "P1", "why": "原生代表页", "alternative_evidence": "原生运行验证",
+                       "risk": "缺原生证明", "affects_design": True}},
+            {"id": "P2", "kind": "page", "title": "统计", "prototype": "rendered",
+             "screens": ["p2-stats"], "scales_rendered": ["1.0"], "review": "reviewed",
+             "native": "todo", "device": {},
+             "evidence": [{"kind": "action", "path": "evidence/p1-action.json",
+                           "assertion": "#goal-sheet.open"}],
+             "proof": ["action"]},
+        ]
+
+        def mutate(data):
+            data["design_validation"] = {
+                "medium": "mixed", "core": ["P1", "P2"], "representative": ["P1", "P2"],
+                "evidence": [{"item": "P2", "kind": "action", "path": "evidence/p1-action.json",
+                              "build": "test-build-0001", "assertion": "#goal-sheet.open"}],
+            }
+
+        self.write_coverage(items=items, scope="multi-page", mutate=mutate)
+        proc, data = self.run_check("--skip-artifacts", stage="5")
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertIn("coverage-native-review-image-missing", self.codes(data))
+        self.assertIn("coverage-native-review-runtime-missing", self.codes(data))
+
+        def mutate_with_proof(data):
+            mutate(data)
+            data["items"][0]["evidence"] = self.native_review_evidence("P1")
+
+        self.write_coverage(items=items, scope="multi-page", mutate=mutate_with_proof)
+        proc2, data2 = self.run_check("--skip-artifacts", stage="5")
+        self.assertEqual(proc2.returncode, 0, data2)
+        self.assertNotIn("coverage-native-review-image-missing", self.codes(data2))
+        self.assertNotIn("coverage-native-review-runtime-missing", self.codes(data2))
+
+    def test_v7_pure_expression_task_not_forced_into_native_gate(self):
+        """纯表达原型任务（无 deferred-native/native=done）可诚实停留在表达阶段。"""
+        self.write_brief(("P1",))
+        self.write_direction()
+        items = [{
+            "id": "P1", "kind": "page", "title": "展示页", "prototype": "rendered",
+            "screens": ["p1-html"], "scales_rendered": ["1.0"], "review": "reviewed",
+            "native": "not-applicable",
+            "evidence": [{"kind": "action", "path": "evidence/p1-action.json",
+                          "assertion": "#goal-sheet.open"}],
+            "proof": ["action"],
+        }]
+        self.write_coverage(items=items, scope="single-page")
+        proc, data = self.run_check("--skip-artifacts", stage="5")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertNotIn("coverage-native-review-image-missing", self.codes(data))
+
+    def test_v7_stage_document_checks_reject_keyword_only_fakes(self):
+        """SG1/SG2/SG4/SG5 最小结构不能用关键词堆砌冒充真实来源/基线/评审记录。"""
+        cases = [
+            ("product-research.md", "竞品 视觉 来源\n", "1", "product-research-incomplete"),
+            ("art-direction.md", "设计哲学 母题 来源\n", "2", "art-direction-incomplete"),
+            ("design-system.md", "组件 基线 来源\n", "4", "design-system-incomplete"),
+        ]
+        for filename, text, stage, expect in cases:
+            with self.subTest(filename=filename):
+                self.tearDown()
+                self.setUp()
+                self.write_direction()
+                (self.task / filename).write_text(text, encoding="utf-8")
+                proc, data = self.run_check("--skip-artifacts", stage=stage)
+                self.assertEqual(proc.returncode, 1, data)
+                self.assertIn(expect, self.codes(data))
+        # 设计基线引用文件必须存在且 sha 匹配
+        with self.subTest(case="baseline-missing"):
+            self.tearDown()
+            self.setUp()
+            self.write_direction()
+            (self.task / "design-system.md").write_text(
+                "# 设计体系\nP1 视觉还原基线：design-demos/t1/concepts/nope.png sha256 "
+                + "a" * 64 + "\n", encoding="utf-8")
+            proc, data = self.run_check("--skip-artifacts", stage="4")
+            self.assertEqual(proc.returncode, 1, data)
+            self.assertIn("design-system-baseline-missing", self.codes(data))
+        with self.subTest(case="baseline-sha-mismatch"):
+            self.tearDown()
+            self.setUp()
+            self.write_direction()
+            (self.task / "design-system.md").write_text(
+                "# 设计体系\nP1 视觉还原基线：design-demos/t1/concepts/A.png sha256 "
+                + "0" * 64 + "\n", encoding="utf-8")
+            proc, data = self.run_check("--skip-artifacts", stage="4")
+            self.assertEqual(proc.returncode, 1, data)
+            self.assertIn("design-system-baseline-sha-mismatch", self.codes(data))
+        # SG5 存在切片/原型却缺 prototype-notes 必须报错；纯局部任务不强制创建
+        with self.subTest(case="sg5-notes"):
+            self.tearDown()
+            self.setUp()
+            self.write_direction()
+            (self.task / "prototype-notes.md").unlink()
+            proc, data = self.run_check("--skip-artifacts", stage="5")
+            self.assertEqual(proc.returncode, 1, data)
+            self.assertIn("prototype-notes-missing", self.codes(data))
+            self.write_coverage(scope="local-patch",
+                                items=[{"id": "P1", "kind": "page", "title": "今日",
+                                        "prototype": "not-applicable", "screens": [],
+                                        "notes": "仅局部样式调整，不建原型",
+                                        "native": "todo", "device": {}}])
+            proc2, data2 = self.run_check("--skip-artifacts", stage="5")
+            self.assertNotIn("prototype-notes-missing", self.codes(data2))
+
+
+    # --- V7 follow-up F12–F17: 方向身份、历史复用、SG5 原生目标、整机阶段与基线/来源 ---
+    def _v7_row(self, cid, tag, *, mode="创意探索", rationale=None, request_id=None,
+                meta_tag=None, prompt_tag=None, image_tag=None, sha=None, meta_file=None):
+        image_tag = image_tag or tag
+        meta_tag = meta_tag or tag
+        prompt_tag = prompt_tag or tag
+        psha = self.concept_meta[prompt_tag][0]
+        isha = sha if sha is not None else self.concept_meta[image_tag][1]
+        meta = meta_file or f"design-demos/t1/concepts/meta/{meta_tag}.json"
+        return (
+            f"| {cid} | {mode} | design-demos/t1/concepts/{image_tag}.png | {isha} | "
+            f"{meta} | design-demos/t1/concepts/prompts/{prompt_tag}.md | {psha} | "
+            f"{request_id or 'req-' + tag} | gpt-image-2.6-sunburst | "
+            f"{rationale or '机制差异 ' + tag} |"
+        )
+
+    def test_v7_same_work_cannot_prove_two_directions(self):
+        """F12：同一真实作品不能独立撑多个方向；显式共享参考可留档但不能替代独立作品。"""
+        self.write_direction(tags=("A", "B"))
+        # 相同真实作品 A 同时挂到 A/B 两个方向：即使声称单方向依据也阻断。
+        rows = "\n".join([self._v7_row("A", "A"), self._v7_row("B", "A")])
+        extra = ("\n## 单方向依据\n- 单方向依据：结构被业务锁定（依据：design-brief.md）；"
+                 "仅比较页间工艺。\n")
+        self.write_directions(rows=rows, extra=extra)
+        proc, data = self.run_check("--skip-artifacts", stage="3")
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertIn("directions-direction-work-reused", self.codes(data))
+        self.assertIn("directions-direction-unbound", self.codes(data))
+
+        # 合法选择豁免也不允许同一作品冒充两个独立方向。
+        ex_extra = ("\n## 单方向依据\n- 单方向依据：结构被业务锁定（依据：design-brief.md）；"
+                    "仅比较页间工艺。\n\n## 豁免\n"
+                    "- 豁免：用户本次明说跳过方向选择（原话：「按现有结构继续」）\n")
+        self.write_directions(rows=rows, extra=ex_extra)
+        proc, data = self.run_check("--skip-artifacts", stage="3")
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertIn("directions-direction-work-reused", self.codes(data))
+        self.assertNotIn("direction-exemption-invalid", self.codes(data))
+
+        # 同一方向多页可用不同真实作品（既有正例）；B 有独立作品并显式共享 A 为参考可过。
+        rows = "\n".join([
+            self._v7_row("A", "A"),
+            self._v7_row("B", "B"),
+            self._v7_row("B", "A", rationale="共享参考 A（不独立证明 B）"),
+        ])
+        self.write_directions(rows=rows)
+        proc, data = self.run_check("--skip-artifacts", stage="3")
+        self.assertEqual(proc.returncode, 0, data)
+        self.assertNotIn("directions-direction-work-reused", self.codes(data))
+
+        # 仅有共享参考、没有自己独立作品的方向仍无证据。
+        rows = "\n".join([
+            self._v7_row("A", "A"),
+            self._v7_row("B", "A", rationale="共享参考 A（不独立证明 B）"),
+        ])
+        self.write_directions(rows=rows)
+        proc, data = self.run_check("--skip-artifacts", stage="3")
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertIn("directions-direction-unbound", self.codes(data))
+        self.assertNotIn("directions-direction-work-reused", self.codes(data))
+
+        # 同一真实 request 生成多个不同资产/作品：按作品真实 sha 区分，可独立证明方向。
+        meta = self.task / "concepts" / "meta" / "B.json"
+        meta_data = json.loads(meta.read_text(encoding="utf-8"))
+        meta_data["request_id"] = "req-A"
+        meta.write_text(json.dumps(meta_data, ensure_ascii=False), encoding="utf-8")
+        rows = "\n".join([
+            self._v7_row("A", "A", request_id="req-A"),
+            self._v7_row("B", "B", request_id="req-A"),
+        ])
+        self.write_directions(rows=rows)
+        proc, data = self.run_check("--skip-artifacts", stage="3")
+        self.assertEqual(proc.returncode, 0, data)
+
+    def test_v7_multiple_pages_same_id_rows_all_bound(self):
+        """F13：同一方向 id 多行（主页/统计/历程/我的）每行都须通过生成绑定；任一件破坏即报错。"""
+        self.write_direction(tags=("A",))
+        extra = ("\n## 单方向依据\n- 单方向依据：结构被业务锁定（依据：design-brief.md）；"
+                 "仅比较页间工艺。\n")
+        base_rows = [
+            self._v7_row("A", "A", mode="创意探索"),
+            self._v7_row("A", "B", mode="方向深化"),
+            self._v7_row("A", "C", mode="精确制作"),
+        ]
+        self.write_directions(rows="\n".join(base_rows), extra=extra)
+        proc, data = self.run_check("--skip-artifacts", stage="3")
+        self.assertEqual(proc.returncode, 0, data)
+
+        cases = []
+        cases.append(("sha", 0, base_rows[0].replace(self.concept_meta["A"][1], "0" * 64),
+                      "directions-candidate-sha-mismatch"))
+        cases.append(("meta", 1, base_rows[1].replace(
+            "design-demos/t1/concepts/meta/B.json",
+            "design-demos/t1/concepts/meta/NOPE.json"), "directions-generation-unbound"))
+        cases.append(("prompt-sha", 2, base_rows[2].replace(
+            self.concept_meta["C"][0], "0" * 64), "directions-prompt-mismatch"))
+        cases.append(("request", 0, base_rows[0].replace("| req-A |", "| req-WRONG |"),
+                      "directions-generation-unbound"))
+        cases.append(("missing-image", 1, base_rows[1].replace(
+            "design-demos/t1/concepts/B.png",
+            "design-demos/t1/concepts/B-missing.png"), "directions-candidate-missing"))
+        for name, index, bad_row, expect in cases:
+            with self.subTest(case=name):
+                rows = list(base_rows)
+                rows[index] = bad_row
+                self.write_directions(rows="\n".join(rows), extra=extra)
+                proc, data = self.run_check("--skip-artifacts", stage="3")
+                self.assertEqual(proc.returncode, 1, data)
+                self.assertIn(expect, self.codes(data))
+        # 恢复四图原始绑定后再次通过；完整 SG3 仍因用户未选择被 direction-record-missing 阻断。
+        self.write_directions(rows="\n".join(base_rows), extra=extra)
+        proc, data = self.run_check("--skip-artifacts", stage="3")
+        self.assertEqual(proc.returncode, 0, data)
+        (self.task / "direction-approved.md").unlink()
+        proc, data = self.run_check("--skip-artifacts", stage="3")
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertIn("direction-record-missing", self.codes(data))
+
+    def test_v7_reused_direction_record_must_be_actionable(self):
+        """F14：局部任务复用既有方向记录须可实施且自洽（采用/融合）；拒绝全部拒绝、矛盾、空记录；重大改版不降级。"""
+        def write_brief_ref(ref):
+            brief = self.task / "design-brief.md"
+            base_brief = brief.read_text(encoding="utf-8")
+            brief.write_text(base_brief + f"\n既有方向依据：{ref}\n", encoding="utf-8")
+
+        valid_records = {
+            "adopt": ("# 既有方向\n- 状态：实施基线\n- 决策出口：采用\n"
+                      "- 采用方向：A\n\n## 用户选择\n"
+                      "- 用户选择原话：选 A（2026-01-01）\n"),
+            "merge": ("# 既有方向\n- 状态：实施基线\n- 决策出口：融合\n\n"
+                      "## 用户选择\n- 用户选择原话：融合 A 与 B 的长处（2026-01-01）\n"),
+            "mechanical": ("# 既有方向\n- 状态：实施基线\n- 决策出口：采用\n\n"
+                           "## 豁免\n- 合法豁免：非设计机械操作（依据：仅同步依赖版本号）\n"),
+        }
+        for ref_kind in ("relative", "absolute"):
+            for name, text in valid_records.items():
+                with self.subTest(ref=ref_kind, record=name):
+                    self.tearDown()
+                    self.setUp()
+                    legacy = self.root / "design-demos" / "legacy" / "direction-approved.md"
+                    legacy.parent.mkdir(parents=True, exist_ok=True)
+                    legacy.write_text(text, encoding="utf-8")
+                    ref = ("design-demos/legacy/direction-approved.md"
+                           if ref_kind == "relative" else str(legacy))
+                    write_brief_ref(ref)
+                    self.write_coverage(scope="local-patch")
+                    proc, data = self.run_check("--skip-artifacts", stage="3")
+                    self.assertEqual(proc.returncode, 0, data)
+                    self.assertIn("direction-record-reused-external", self.codes(data))
+                    self.assertNotIn("direction-record-missing", self.codes(data))
+
+        invalid_records = {
+            "empty": "# 空记录\n",
+            "reject-all": ("# 既有方向\n- 状态：实施基线\n- 决策出口：全部拒绝\n\n"
+                           "## 用户选择\n- 用户选择原话：全部拒绝（2026-01-01）\n"),
+            "contradictory": ("# 既有方向\n- 状态：实施基线\n- 决策出口：采用\n"
+                              "- 采用方向：A\n\n## 用户选择\n"
+                              "- 用户选择原话：全部拒绝（2026-01-01）\n"),
+            "merge-reject": ("# 既有方向\n- 状态：实施基线\n- 决策出口：融合\n\n"
+                             "## 用户选择\n- 用户选择原话：全部拒绝（2026-01-01）\n"),
+            "pending": ("# 既有方向\n- 状态：实施基线\n- 决策出口：采用\n\n"
+                        "## 用户选择\n- 用户选择原话：待定（稍后补充）\n"),
+            "no-choice-no-exemption": ("# 既有方向\n- 状态：实施基线\n- 决策出口：采用\n"
+                                       "- 采用方向：A\n"),
+        }
+        for name, text in invalid_records.items():
+            with self.subTest(invalid=name):
+                self.tearDown()
+                self.setUp()
+                legacy = self.root / "design-demos" / "legacy" / "direction-approved.md"
+                legacy.parent.mkdir(parents=True, exist_ok=True)
+                legacy.write_text(text, encoding="utf-8")
+                write_brief_ref("design-demos/legacy/direction-approved.md")
+                self.write_coverage(scope="local-patch")
+                proc, data = self.run_check("--skip-artifacts", stage="3")
+                self.assertEqual(proc.returncode, 1, data)
+                self.assertIn("direction-record-missing", self.codes(data))
+                self.assertNotIn("direction-record-reused-external", self.codes(data))
+
+        # 重大改版（full-app）不能靠既有局部记录引用跳过方向门。
+        with self.subTest(case="major-revamp"):
+            self.tearDown()
+            self.setUp()
+            legacy = self.root / "design-demos" / "legacy" / "direction-approved.md"
+            legacy.parent.mkdir(parents=True, exist_ok=True)
+            legacy.write_text(valid_records["adopt"], encoding="utf-8")
+            self.write_brief(("P1", "X6"))
+            write_brief_ref("design-demos/legacy/direction-approved.md")
+            self.write_coverage(scope="full-app")
+            proc, data = self.run_check("--skip-artifacts", stage="3")
+            self.assertEqual(proc.returncode, 1, data)
+            self.assertIn("direction-record-missing", self.codes(data))
+            self.assertNotIn("direction-record-reused-external", self.codes(data))
+
+    def test_v7_sg5_native_targets_include_pages_and_representative_overlays(self):
+        """F15：显式代表集里的页面/弹层/状态原生目标都要证明；仅有状态原生目标不能空过。"""
+        self.write_brief(("P1", "X6"))
+        self.write_direction()
+        ev = self.task / "evidence"
+        for name in ("p1-render.png", "p1-device.png"):
+            (ev / name).write_bytes(make_png())
+        (ev / "x6-static.png").write_bytes(make_png())
+
+        def items():
+            return [
+                {"id": "P1", "kind": "page", "title": "今日",
+                 "prototype": "deferred-native", "screens": [],
+                 "defer_reason": "原生代表页", "native_verify": True,
+                 "native": "done", "device": {},
+                 "defer": {"pages": "P1", "why": "原生代表页",
+                           "alternative_evidence": "原生运行", "risk": "已建切片",
+                           "affects_design": True},
+                 "evidence": self.native_review_evidence("P1"),
+                 "proof": ["native"]},
+                {"id": "X6", "kind": "state", "title": "权限不可用",
+                 "prototype": "deferred-native", "screens": [],
+                 "defer_reason": "HTML 无法模拟系统权限", "native_verify": True,
+                 "native": "done", "device": {},
+                 "defer": {"pages": "X6", "why": "HTML 无法模拟系统权限",
+                           "alternative_evidence": "原生运行", "risk": "已建切片",
+                           "affects_design": True},
+                 "evidence": [{"kind": "native", "path": "evidence/x6-static.png",
+                               "build": "test-build-0001"}],
+                 "proof": ["native"]},
+            ]
+
+        def add_missing_x6_runtime(data):
+            data["design_validation"] = {
+                "medium": "native-runtime", "core": ["P1", "X6"],
+                "representative": ["P1", "X6"],
+                "evidence": [
+                    {"item": "P1", "kind": "native",
+                     "path": "evidence/native-review-p1-obs.json",
+                     "build": "test-build-0001"},
+                    {"item": "X6", "kind": "native",
+                     "path": "evidence/native-review-p1-obs.json",
+                     "build": "test-build-0001"},
+                ],
+            }
+
+        self.write_coverage(items=items(), scope="multi-page", mutate=add_missing_x6_runtime)
+        proc, data = self.run_check("--skip-artifacts", stage="5")
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertIn("coverage-native-review-runtime-missing", self.codes(data))
+        self.assertIn("X6", self.message(data, "coverage-native-review-runtime-missing"))
+        self.assertNotIn("P1", self.message(data, "coverage-native-review-runtime-missing"))
+
+        def add_full_x6_proof(data):
+            add_missing_x6_runtime(data)
+            data["items"][1]["evidence"] = self.native_review_evidence("X6")
+            data["design_validation"]["evidence"][1]["path"] = \
+                "evidence/native-review-x6-obs.json"
+
+        self.write_coverage(items=items(), scope="multi-page", mutate=add_full_x6_proof)
+        proc, data = self.run_check("--skip-artifacts", stage="5")
+        self.assertEqual(proc.returncode, 0, data)
+
+        # 仅状态项 native=done（页面 native=not-applicable）也必须进入原生证据门，不能空过。
+        self.write_brief(("P1", "X6"))
+        self.write_direction()
+        state_only = [
+            {"id": "P1", "kind": "page", "title": "今日", "prototype": "rendered",
+             "screens": ["p1"], "scales_rendered": ["1.0"], "review": "reviewed",
+             "native": "not-applicable", "device": {},
+             "evidence": [{"kind": "render", "path": "evidence/p1-render.png"}],
+             "proof": ["render"]},
+            {"id": "X6", "kind": "state", "title": "权限不可用", "prototype": "rendered",
+             "screens": ["x6"], "scales_rendered": ["1.0"], "review": "reviewed",
+             "native": "done", "device": {},
+             "evidence": [{"kind": "render", "path": "evidence/p1-render.png"}],
+             "proof": ["render"]},
+        ]
+        self.write_coverage(items=state_only, scope="single-page")
+        proc, data = self.run_check("--skip-artifacts", stage="5")
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertIn("coverage-native-review-image-missing", self.codes(data))
+        self.assertIn("coverage-native-review-runtime-missing", self.codes(data))
+        self.assertIn("X6", self.message(data, "coverage-native-review-image-missing"))
+
+        # 混合路线：纯 HTML 代表集不能替代原生目标，必须显式包含原生目标。
+        self.write_brief(("P1", "P2"))
+        self.write_direction()
+        mixed_items = [
+            {"id": "P1", "kind": "page", "title": "今日",
+             "prototype": "deferred-native", "screens": [],
+             "defer_reason": "原生代表页", "native_verify": True,
+             "native": "done", "device": {},
+             "defer": {"pages": "P1", "why": "原生代表页",
+                       "alternative_evidence": "原生运行", "risk": "已建切片",
+                       "affects_design": True},
+             "evidence": self.native_review_evidence("P1"), "proof": ["native"]},
+            {"id": "P2", "kind": "page", "title": "统计", "prototype": "rendered",
+             "screens": ["p2"], "scales_rendered": ["1.0"], "review": "reviewed",
+             "native": "not-applicable", "device": {},
+             "evidence": [{"kind": "action", "path": "evidence/p1-action.json",
+                           "build": "test-build-0001", "assertion": "#goal-sheet.open"}],
+             "proof": ["action"]},
+        ]
+
+        def mixed_dv(reps):
+            def mutate(data):
+                data["design_validation"] = {
+                    "medium": "mixed", "core": ["P1", "P2"], "representative": reps,
+                    "evidence": [
+                        {"item": "P2", "kind": "action", "path": "evidence/p1-action.json",
+                         "build": "test-build-0001", "assertion": "#goal-sheet.open"},
+                    ],
+                }
+            return mutate
+
+        self.write_coverage(items=mixed_items, scope="multi-page", mutate=mixed_dv(["P2"]))
+        proc, data = self.run_check("--skip-artifacts", stage="5")
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertIn("coverage-native-review-target-missing", self.codes(data))
+        self.write_coverage(items=mixed_items, scope="multi-page",
+                            mutate=mixed_dv(["P1", "P2"]))
+        proc, data = self.run_check("--skip-artifacts", stage="5")
+        self.assertEqual(proc.returncode, 0, data)
+
+    def test_v7_full_app_sg5_slice_and_sg6_full_acceptance(self):
+        """F16：full-app SG2–SG4 可全 deferred；SG5 须代表切片（其余可 todo），SG6 保持完整验收。"""
+        self.write_brief(("P1", "P2"))
+        self.write_direction()
+        deferred = [
+            {"id": "P1", "kind": "page", "title": "今日", "prototype": "deferred-native",
+             "screens": [], "defer_reason": "原生代表页", "native_verify": True,
+             "native": "todo", "device": {},
+             "defer": {"pages": "P1", "why": "原生代表页",
+                       "alternative_evidence": "原生运行", "risk": "未运行",
+                       "affects_design": True}},
+            {"id": "P2", "kind": "page", "title": "统计", "prototype": "deferred-native",
+             "screens": [], "defer_reason": "原生扩展页", "native_verify": True,
+             "native": "todo", "device": {},
+             "defer": {"pages": "P2", "why": "原生扩展页",
+                       "alternative_evidence": "原生运行", "risk": "SG5 后扩展",
+                       "affects_design": True}},
+        ]
+        self.write_coverage(items=deferred, scope="full-app")
+        for stage in ("2", "3", "4"):
+            with self.subTest(stage=stage):
+                proc, data = self.run_check("--skip-artifacts", stage=stage)
+                self.assertEqual(proc.returncode, 0, (stage, data))
+
+        # SG5 合格代表切片夹具：P1/P2 两页有渲染/原生证明，P3 可仍是 native todo。
+        self.write_brief(("P1", "P2", "P3"))
+        self.write_direction()
+        ev = self.task / "evidence"
+        for name in ("p1-render.png", "p1-device.png"):
+            (ev / name).write_bytes(make_png())
+
+        def slice_items(include_p1_action=True, include_p1_native=True):
+            action = [{"kind": "action", "path": "evidence/p1-action.json",
+                       "build": "test-build-0001", "assertion": "#goal-sheet.open"}]
+            p1_ev = [{"kind": "render", "path": "evidence/p1-render.png"}]
+            p1_proof = ["render"]
+            if include_p1_action:
+                p1_ev.extend(action)
+                p1_proof.append("action")
+            if include_p1_native:
+                p1_ev.extend(self.native_review_evidence("P1"))
+                p1_proof.append("native")
+            p2_ev = [{"kind": "render", "path": "evidence/p1-render.png"},
+                     *action, *self.native_review_evidence("P2")]
+            return [
+                {"id": "P1", "kind": "page", "title": "今日", "prototype": "rendered",
+                 "screens": ["p1"], "scales_rendered": ["1.0"], "review": "reviewed",
+                 "native": "done", "device": {}, "evidence": p1_ev, "proof": p1_proof},
+                {"id": "P2", "kind": "page", "title": "统计", "prototype": "rendered",
+                 "screens": ["p2"], "scales_rendered": ["1.0"], "review": "reviewed",
+                 "native": "done", "device": {}, "evidence": p2_ev,
+                 "proof": ["render", "action", "native"]},
+                {"id": "P3", "kind": "page", "title": "我的", "prototype": "deferred-native",
+                 "screens": [], "defer_reason": "SG5 后扩展", "native_verify": True,
+                 "native": "todo", "device": {},
+                 "defer": {"pages": "P3", "why": "原生扩展页",
+                           "alternative_evidence": "SG6 原生运行", "risk": "尚未实现",
+                           "affects_design": True}},
+            ]
+
+        def dv(data):
+            data["design_validation"] = {
+                "medium": "mixed", "core": ["P1", "P2"],
+                "representative": ["P1", "P2"],
+                "evidence": [
+                    {"item": "P1", "kind": "native",
+                     "path": "evidence/native-review-p1-obs.json",
+                     "build": "test-build-0001"},
+                    {"item": "P2", "kind": "native",
+                     "path": "evidence/native-review-p2-obs.json",
+                     "build": "test-build-0001"},
+                ],
+            }
+
+        self.write_coverage(items=slice_items(), scope="full-app", mutate=dv)
+        proc, data = self.run_check("--skip-artifacts", stage="5")
+        self.assertEqual(proc.returncode, 0, data)
+
+        def mutate_case(fn):
+            def wrapped(data):
+                dv(data)
+                fn(data)
+            return wrapped
+
+        cases = [
+            ("missing-dv", mutate_case(lambda d: d.pop("design_validation")),
+             "coverage-design-validation-missing"),
+            ("duplicate-reps", mutate_case(lambda d: d["design_validation"].update(
+                {"representative": ["P1", "P1", "P2"]})),
+             "coverage-design-validation-invalid"),
+            ("too-few-pages", mutate_case(lambda d: (
+                d["design_validation"].update({"representative": ["P1"], "core": ["P1"]}))),
+             "coverage-design-validation-insufficient"),
+            ("missing-running-evidence",
+             mutate_case(lambda d: d["items"].__setitem__(
+                 0, {**d["items"][0],
+                     "evidence": [{"kind": "render", "path": "evidence/p1-render.png"},
+                                  *self.native_review_evidence("P1")],
+                     "proof": ["render", "native"]})),
+             "coverage-design-validation-unbacked"),
+        ]
+        for name, mutate, expect in cases:
+            with self.subTest(case=name):
+                self.write_coverage(items=slice_items(), scope="full-app", mutate=mutate)
+                proc, data = self.run_check("--skip-artifacts", stage="5")
+                self.assertEqual(proc.returncode, 1, data)
+                self.assertIn(expect, self.codes(data))
+
+        # 同一份 SG5 切片数据到 SG6 不能因已有代表切片就通过完整验收。
+        self.write_coverage(items=slice_items(), scope="full-app", mutate=dv)
+        proc, data = self.run_check("--skip-artifacts", stage="6")
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertIn("coverage-native-incomplete", self.codes(data))
+
+    def test_v7_baseline_per_item_and_citation_strictness(self):
+        """F17：逐项校验关键页/状态基线记录（缺项/错 sha/未知 id 不被正常记录掩盖）；来源排除时间与不存在路径。"""
+        self.write_brief(("P1", "X6"))
+        self.write_direction()
+        sha_a, sha_b = self.concept_meta["A"][1], self.concept_meta["B"][1]
+        doc = self.task / "design-system.md"
+
+        def write_system(body):
+            doc.write_text("# 设计体系与视觉还原基线\n\n视觉语言 组件 交互\n\n" + body,
+                           encoding="utf-8")
+
+        valid = (f"关键页/状态：P1、X6\n"
+                 f"P1 视觉还原基线：design-demos/t1/concepts/A.png sha256 {sha_a}\n"
+                 f"X6 视觉还原基线：design-demos/t1/concepts/B.png sha256 {sha_b}\n")
+        write_system(valid)
+        proc, data = self.run_check("--skip-artifacts", stage="4")
+        self.assertEqual(proc.returncode, 0, data)
+
+        bad_cases = [
+            ("missing-sha", f"关键页/状态：P1、X6\n"
+                            f"P1 视觉还原基线：design-demos/t1/concepts/A.png sha256 {sha_a}\n"
+                            "X6 视觉还原基线：design-demos/t1/concepts/B.png\n",
+             "design-system-baseline-incomplete"),
+            ("missing-file", f"关键页/状态：P1、X6\n"
+                             f"P1 视觉还原基线：design-demos/t1/concepts/A.png sha256 {sha_a}\n"
+                             f"X6 视觉还原基线：design-demos/t1/concepts/nope.png sha256 {sha_b}\n",
+             "design-system-baseline-missing"),
+            ("wrong-sha", f"关键页/状态：P1、X6\n"
+                          f"P1 视觉还原基线：design-demos/t1/concepts/A.png sha256 {sha_a}\n"
+                          f"X6 视觉还原基线：design-demos/t1/concepts/B.png sha256 {'0' * 64}\n",
+             "design-system-baseline-sha-mismatch"),
+            ("undeclared-item", f"关键页/状态：P1、X6\n"
+                                f"P1 视觉还原基线：design-demos/t1/concepts/A.png sha256 {sha_a}\n",
+             "design-system-baseline-missing"),
+            ("unknown-scope", f"关键页/状态：P1、X6\n"
+                              f"P1 视觉还原基线：design-demos/t1/concepts/A.png sha256 {sha_a}\n"
+                              f"X6 视觉还原基线：design-demos/t1/concepts/B.png sha256 {sha_b}\n"
+                              f"P9 视觉还原基线：design-demos/t1/concepts/A.png sha256 {sha_a}\n",
+             "design-system-baseline-scope-unknown"),
+            ("ambiguous-line", f"关键页/状态：P1、X6\n"
+                               f"P1/X6 视觉还原基线：design-demos/t1/concepts/A.png sha256 {sha_a}\n",
+             "design-system-baseline-format-ambiguous"),
+        ]
+        for name, body, expect in bad_cases:
+            with self.subTest(case=name):
+                write_system(body)
+                proc, data = self.run_check("--skip-artifacts", stage="4")
+                self.assertEqual(proc.returncode, 1, data)
+                self.assertIn(expect, self.codes(data))
+
+        mod = self._load_checker()
+        notes = self.task / "evidence" / "notes.md"
+        notes.write_text("line1\nline2\nline3\n", encoding="utf-8")
+        root_file = self.root / "root-note.md"
+        root_file.write_text("root\n", encoding="utf-8")
+        abs_png = self.task / "evidence" / "src.png"
+        good = [
+            "https://example.com/competitor",
+            "evidence/src.png",
+            "root-note.md",
+            str(abs_png),
+            "evidence/notes.md:2",
+            "file:evidence/notes.md:3",
+            "sha256 " + "a" * 64,
+        ]
+        bad = [
+            "12:30 今天的观察",
+            "evidence/nope.png",
+            "evidence/notes.md:99",
+            "file:evidence/nope.md:1",
+            "2026-12-19 竞品",
+        ]
+        for text in good:
+            self.assertTrue(mod._has_concrete_citation(text, self.root, self.task),
+                            text)
+        for text in bad:
+            self.assertFalse(mod._has_concrete_citation(text, self.root, self.task),
+                             text)
+
+        # 阶段检查同样拒绝只有时间/不存在路径的产品研究与艺术指导。
+        (self.task / "product-research.md").write_text(
+            "# 产品与竞品研究\n竞品 视觉 构图 排印 层级 交互 动效 来源：2026-12-19 12:30 "
+            "evidence/nope.png\n", encoding="utf-8")
+        proc, data = self.run_check("--skip-artifacts", stage="1")
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertIn("product-research-incomplete", self.codes(data))
+        (self.task / "product-research.md").write_text(
+            "# 产品与竞品研究\n竞品 视觉 构图 排印 层级 交互 动效 来源：evidence/src.png\n",
+            encoding="utf-8")
+        proc, data = self.run_check("--skip-artifacts", stage="1")
+        self.assertEqual(proc.returncode, 0, data)
+        (self.task / "art-direction.md").write_text(
+            "# 设计理念与艺术指导\n设计哲学 视觉论点 母题 隐喻 来源：12:30 evidence/nope.png\n\n"
+            "## 默认答案测试\n"
+            "| # | 决定 | 换到同类产品是否仍成立 | 能否被截图检验 | 去掉是否变差 | 是否只是更贵的默认值 |\n"
+            "|---|---|---|---|---|---|\n"
+            "| 1 | 视觉论点 | 否，只在读数产品成立 | 能，截图可核对 | 会 | 否 |\n"
+            "| 2 | 色彩关系 | 是 | 能，面积可测 | 会 | 是，已补理由 |\n"
+            "| 3 | 字体声音 | 是 | 能，字号可测 | 会 | 是，已降级 |\n"
+            "| 4 | 构图与主角 | 否，结构决定 | 能，占比可测 | 会 | 否 |\n\n",
+            encoding="utf-8")
+        proc, data = self.run_check("--skip-artifacts", stage="2")
+        self.assertEqual(proc.returncode, 1, data)
+        self.assertIn("art-direction-incomplete", self.codes(data))
 
 
 class EvidenceIdentityTest(unittest.TestCase):

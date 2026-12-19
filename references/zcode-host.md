@@ -11,7 +11,7 @@
 |---|---|---|
 | 工程执行 | 当前 Agent（Read / Write / Edit / Bash / Agent） | 设计与验收由主 Agent 负责；子 Agent 只用于可拆分的并行调查或独立只读复核 |
 | 真实生图 | `python3 scripts/zcode_image.py` | 本 skill 自带适配器，不依赖其他 skill |
-| **设计判断（阶段 1/3）** | ZCode 主 Agent 读真实图片、渲染截图与运行结果，按 `SKILL.md` §4 判据决策 | 不外包给远程模型；可选派 ZCode 内置子 Agent 做只读复核 |
+| **设计判断（SG1–SG5）** | ZCode 主 Agent 读真实图片、渲染截图与运行结果，按 `SKILL.md` §4 判据决策 | 不外包给远程模型；可选派 ZCode 内置子 Agent 做只读复核 |
 | GPT 认知咨询 | 正式 Copilot 咨询入口（入口、模型与图片参数按 `copilot-integration.md` §4.0 现场确认） | 按 `gpt-cognition-loop.md` 规定节点由 ZCode 实际调用；只给认知建议，**不做设计裁决**或审批；不要求治理合同；失败/fallback/图片传递按规范如实降级 |
 | 任务治理（可选） | `~/.zcode/skills/copilot/scripts/`（合同/状态/证据/收口） | 工程治理能力；**不做设计裁决**、不是普通开发前置门；与 GPT 认知咨询是两条独立能力链，不要求认知咨询以入管为前提 |
 | 浏览器渲染与截图 | `node scripts/check-ui.mjs --url file:///path/index.html`（本机 Chrome/Chromium + Node ≥22；`--shot` 截图、`--click/--expect` 交互断言、`--reach` 滚动可达与遮挡、`--record` 连续帧） | 无浏览器 → 报告渲染缺口，**不得声称已验证** |

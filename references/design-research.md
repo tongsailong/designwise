@@ -90,7 +90,7 @@ python3 scripts/ref_board.py --out ./ref-board --image ./a.png --image ./b.png
 **规则的落点只有两个**（不新增第七个文档）：
 
 1. 写进 `design-brief.md` 的「视觉母题」「参考资产」「可探索约束」
-   （模板见 `references/app-visual-workflow.md` 阶段 0）；
+   （模板见 `references/app-visual-workflow.md` SG0）；
 2. 写进 prompt 正文里可执行的一句（例如「12 栏、左边距 64px、强调色仅用于主按钮」）。
 
 拆出来的规则如果**无法被检查、也无法写进 prompt**，那它还是形容词，不算拆完了。
@@ -231,7 +231,7 @@ id：L-<项目>-<序号>（跨项目升级后改为 L-G-<序号>）
 | 项目内 | 该项目自己的 `verification-report.md` / `prototype-notes.md` 末尾「经验」节 | 使用方项目 |
 | 跨项目 | 本仓库 `references/aesthetic-cases.md`（附来源与适用边界） | 本仓库维护者 |
 
-**开工检索（阶段 0 必做一次，30 秒）**：查本项目上一次的 `verification-report.md` 经验节 →
+**开工检索（SG0 必做一次，30 秒）**：查本项目上一次的 `verification-report.md` 经验节 →
 查 `aesthetic-cases.md` 索引 → 查外观账本最近 10 条。命中就写进本次 `design-brief.md` 的
 「已知风险」；零命中不是问题，不阻塞开工。
 

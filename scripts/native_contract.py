@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""DesignWise 4.2 Native Design Contract (`designwise-native-contract/v1`) 校验（4.1 引入）。
+"""DesignWise Native Design Contract (`designwise-native-contract/v2`) 校验（V7 阶段映射）。
 
 只做机器可判定的结构、引用、阶段冻结、实现映射、偏差与验收证据绑定检查；
-不判断设计好坏、不把结构通过当成原生体验通过，也不替代 SG3-B/SG6 的语义评审。
+不判断设计好坏、不把结构通过当成原生体验通过，也不替代 SG5 两视角/SG6 的语义评审。
 
-阶段规则：
-- SG2/SG3：`handoff/native-contract.json` 建立并可渐进完善；SG3 起必须分别记录
-  sg3_a（视觉/产品）与 sg3_b（原生体验/平台可行性）的评审结论，互不替代。
-- SG4：契约必须冻结；十类覆盖域完整；核心 Intent 有可观察通过条件与证据要求；
-  无理由 N/A、缺失核心内容或未通过 SG3-B 时阻止交接。
-- SG5：核心 Intent 必须有 Intent-to-Code 映射与偏差记录；只声明改动 token/
-  颜色/圆角/字体不能满足要求结构或行为变化的 Intent。
-- SG6：每条 Intent 有验收记录，五类状态轴分开，义务结果可为 PASS/FAIL/
-  NOT_VERIFIED/NOT_TESTED/BLOCKED/N/A；真机已验证但结果 FAIL 合法；所有证据
-  绑定最终候选、设备/场景与真实文件；HTML 证据不能充作原生验收证据。
+阶段规则（DesignWise V7）：
+- SG0–SG3：视觉创作与方向选择阶段，不要求 `handoff/native-contract.json`（由 SG4 起草）。
+- SG4：契约草稿建立（draft）并可渐进完善；十类覆盖域与核心 Intent 可观察通过条件
+  必须可解释，无理由 N/A 或缺失核心内容需补齐；不冻结。
+- SG5：原生代表任务切片同条件两视角评审（兼容键名 sg3_a/sg3_b：视觉/产品 +
+  原生体验/平台可行性与迁移）必须均 pass；契约必须冻结（status=frozen）；核心
+  Intent 必须有 Intent-to-Code 映射与偏差记录，只声明改动 token/颜色/圆角/字体
+  不能满足要求结构或行为变化的 Intent。
+- SG6：每条 Intent 有验收记录，四事实轴（设计规格/原型表达/原生实现/真机验证）
+  分开并单列 result；义务结果可为 PASS/FAIL/NOT_VERIFIED/
+  NOT_TESTED/BLOCKED/N/A；真机已验证但结果 FAIL 合法；所有证据绑定最终候选、
+  设备/场景与真实文件；HTML/静态源码证据不能充作原生验收证据。
+- 历史 `designwise-native-contract/v1` 仅 `legacy_v1=True` 只读解释。
 """
 from __future__ import annotations
 
@@ -538,6 +541,67 @@ def _validate_haptic_policies(val, err_, prefix: str) -> None:
                  f"{tag}({pid or '?'}) 缺少 verification（触觉观察/验证方式）")
 
 
+def sg5_native_review_targets(coverage_data: object) -> dict:
+    """SG5 原生代表目标的唯一规范选择（coverage 证据门与契约映射/源码核验共用）。
+
+    返回 {"applicable": [...], "targets": [...], "problem": ""}：
+    - applicable：coverage.items 中适用原生目标的项（deferred-native 或 native=done，
+      且 native 不是 not-applicable；页面、状态、弹层一视同仁）。
+    - 若显式声明 design_validation.representative：targets = representative 中适用的
+      **全部**原生目标（不能因为已有页面项就丢掉状态/弹层，也不能让纯 HTML 代表项
+      替代原生目标）；若声明了 representative 却没有任何适用原生目标，problem 非空。
+    - 否则：若存在适用原生页面项，targets = 全部适用原生页面项；若没有适用原生页面
+      项（只有状态/弹层原生目标），targets = 全部适用原生项，避免空目标使原生证据门
+      空过。
+    - 纯表达任务（无原生适用项）返回空 targets 且无 problem，不强制原生门。
+    """
+    result = {"applicable": [], "targets": [], "problem": ""}
+    if not isinstance(coverage_data, dict):
+        return result
+    items = coverage_data.get("items")
+    if not isinstance(items, list):
+        return result
+    item_map: dict[str, dict] = {}
+    order: list[str] = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        cid = str(it.get("id") or "").strip()
+        if not cid or cid in item_map:
+            continue
+        item_map[cid] = it
+        order.append(cid)
+    applicable = [
+        cid for cid in order
+        if (item_map[cid].get("prototype") == "deferred-native"
+            or item_map[cid].get("native") == "done")
+        and item_map[cid].get("native") != "not-applicable"
+    ]
+    result["applicable"] = applicable
+    if not applicable:
+        return result
+    applicable_set = set(applicable)
+    dv = coverage_data.get("design_validation")
+    reps_raw = dv.get("representative") if isinstance(dv, dict) else None
+    reps = [str(r).strip() for r in reps_raw
+            if isinstance(r, str) and str(r).strip()] if isinstance(reps_raw, list) else []
+    if reps:
+        targets: list[str] = []
+        for rid in reps:
+            if rid in applicable_set and rid not in targets:
+                targets.append(rid)
+        result["targets"] = targets
+        if not targets:
+            result["problem"] = (
+                "design_validation.representative 未包含任何适用原生目标（"
+                + "、".join(applicable)
+                + "）；纯 HTML 代表项不能替代原生代表目标，原生证据门不能空过")
+        return result
+    applicable_pages = [cid for cid in applicable if item_map[cid].get("kind") == "page"]
+    result["targets"] = applicable_pages or list(applicable)
+    return result
+
+
 def check_native_contract(
     root: Path,
     task: Path,
@@ -554,15 +618,15 @@ def check_native_contract(
     默认直接拒绝，避免旧弱证据被静默升级成新验收事实。
     rep 只需提供 error/warn/mark 方法（check-deliverables.Report 兼容）。
     """
-    if stage < 2:
+    if stage < 4:
         return
     path = task / CONTRACT_REL
     rep.mark(CONTRACT_REL)
     if not path.is_file():
         rep.error(
             "native-contract-missing", str(path),
-            "阶段 2 起必须建立 handoff/native-contract.json（designwise-native-contract/v1）；"
-            "它是 SG2–SG6 同一份渐进式原生设计契约，缺失时不得进入交接或声明原生设计完成",
+            "SG4 起必须建立 handoff/native-contract.json（designwise-native-contract/v2）；"
+            "它是 SG4–SG6 同一份渐进式原生设计契约，SG4 起草、SG5 冻结，缺失时不得冻结交接或声明原生设计完成",
         )
         return
     data, err = _read_json(path)
@@ -603,10 +667,10 @@ def check_native_contract(
     status = data.get("status")
     if status not in CONTRACT_STATUS:
         err_("native-contract-status", f"status={status!r}，只能是 {'/'.join(CONTRACT_STATUS)}")
-    if stage >= 4 and status != "frozen":
+    if stage >= 5 and status != "frozen":
         err_("native-contract-freeze-required",
-             f"阶段 4 起 Native Design Contract 必须冻结（status=frozen），当前 {status!r}；"
-             "SG4 交接必须使用冻结版本")
+             f"SG5 起 Native Design Contract 必须冻结（status=frozen），当前 {status!r}；"
+             "体验成立后 SG5 才冻结并交接，SG4 只起草")
     if data.get("platform") not in PLATFORMS:
         err_("native-contract-field-missing",
              f"platform={data.get('platform')!r}，只能是 {'/'.join(PLATFORMS)}")
@@ -929,19 +993,19 @@ def check_native_contract(
     if stage >= 4 and missing_domains:
         err_("native-contract-domain-missing",
              "十类契约覆盖域缺少：" + "、".join(missing_domains)
-             + "；SG2/SG3 可渐进补齐，但 SG4 冻结前必须写齐 shared_rules，"
+             + "；SG4 起草时即须写齐 shared_rules，"
                "或由 Intent 的 overrides/na 明确覆盖")
 
-    # ---- SG3 双维评审 ----
+    # ---- SG5 同条件两视角评审（兼容键名 sg3_a/sg3_b 保留）----
     reviews = data.get("reviews")
-    if stage >= 3:
+    if stage >= 5:
         if not isinstance(reviews, dict):
             err_("native-contract-sg3-missing",
-                 "阶段 3 起必须记录 reviews.sg3_a 与 reviews.sg3_b（视觉/产品与原生体验"
-                 "两维评审结论，互不替代）")
+                 "SG5 起必须记录 reviews.sg3_a 与 reviews.sg3_b（兼容键名："
+                 "体验与视觉观察 + 设计意图/平台可行性与迁移两视角评审结论，互不替代）")
         else:
-            for key, label in (("sg3_a", "SG3-A 视觉/产品设计评审"),
-                               ("sg3_b", "SG3-B 原生体验与平台可行性评审")):
+            for key, label in (("sg3_a", "SG5-A 体验与视觉观察（兼容键 sg3_a）"),
+                               ("sg3_b", "SG5-B 设计意图/平台可行性与迁移（兼容键 sg3_b）")):
                 rv = reviews.get(key)
                 if not isinstance(rv, dict):
                     err_("native-contract-sg3-missing",
@@ -954,12 +1018,12 @@ def check_native_contract(
                 if not _has_substance(rv.get("evidence")):
                     err_("native-contract-sg3-missing",
                          f"reviews.{key} 缺少 evidence（评审依据/记录）")
-                if stage >= 4 and rv.get("status") != "pass":
+                if stage >= 5 and rv.get("status") != "pass":
                     err_(f"native-contract-{key.replace('_', '-')}-not-pass",
-                         f"阶段 4 冻结交接前 {label} 必须为 pass，当前 {rv.get('status')!r}")
+                         f"SG5 冻结交接前 {label} 必须为 pass，当前 {rv.get('status')!r}")
 
-    # ---- SG4 动效参考演示（条件性阻断，替代旧 warning-only） ----
-    if stage >= 4:
+    # ---- SG5 动效参考演示（SG4 只声明义务，SG5 冻结前才要求物化） ----
+    if stage >= 5:
         need_demo = any(
             isinstance(it, dict) and it.get("requires_motion_demo") is True
             for it in intents
@@ -979,21 +1043,17 @@ def check_native_contract(
         impl = data.get("implementation")
         if not isinstance(impl, dict):
             err_("native-contract-implementation-missing",
-                 "阶段 5 起必须提供 implementation（Intent-to-Code 映射与偏差记录）")
+                 "SG5 起必须提供 implementation（Intent-to-Code 映射与偏差记录）")
             impl = {}
         cand = _s(impl.get("candidate"))
-        if stage >= 6:
-            if not _text_ok(cand):
-                err_("native-contract-field-missing",
-                     "阶段 6 起 implementation.candidate 必须填写最终候选身份（与 coverage build.id 一致）")
-            elif coverage_build_id and cand != coverage_build_id:
-                err_("native-contract-evidence-candidate-mismatch",
-                     f"implementation.candidate={cand!r} 与 coverage.build.id="
-                     f"{coverage_build_id!r} 不一致；候选变化后旧映射/证据不能沿用")
-        elif cand and coverage_build_id and cand != coverage_build_id:
+        if not _text_ok(cand):
+            err_("native-contract-field-missing",
+                 "SG5 起 implementation.candidate 必须填写当前候选身份（与 coverage build.id 一致）；"
+                 "冻结评审与实现映射必须绑定同一候选")
+        elif coverage_build_id and cand != coverage_build_id:
             err_("native-contract-evidence-candidate-mismatch",
                  f"implementation.candidate={cand!r} 与 coverage.build.id="
-                 f"{coverage_build_id!r} 不一致")
+                 f"{coverage_build_id!r} 不一致；候选变化后旧映射/冻结证据不能沿用")
 
         devs = impl.get("deviations", [])
         if devs is None:
@@ -1038,7 +1098,7 @@ def check_native_contract(
                          f"{dtag} defect status 只能是 open/resolved/accepted")
                 elif stage >= 6 and st == "open":
                     err_("native-contract-open-deviation",
-                         f"{dtag} 在阶段 6 仍为 open 缺陷；未解决缺陷不能作为达成")
+                         f"{dtag} 在 SG6 仍为 open 缺陷；未解决缺陷不能作为达成")
                 elif st == "resolved" and not _text_ok(dv.get("resolution")):
                     err_("native-contract-deviation-invalid",
                          f"{dtag} resolved 必须写 resolution（修复与复验依据）")
@@ -1115,7 +1175,24 @@ def check_native_contract(
             if d_ids is not None and not _list_of_texts(d_ids):
                 err_("native-contract-mapping-field",
                      f"{mtag}({iid}) deviation_ids 若是数组必须非空且为字符串")
-        for cid in core_ids:
+        # SG5 代表切片阶段只要求与当前代表目标相关的核心 Intent 有实现映射；
+        # 未扩展范围不得伪称完成，SG6 才要求全部核心 Intent 完成映射与验收。
+        mapping_core_ids = list(core_ids)
+        if stage == 5 and isinstance(coverage_data, dict):
+            cov_items = {
+                _s(it.get("id")): it for it in (coverage_data.get("items") or [])
+                if isinstance(it, dict) and _text_ok(it.get("id"))
+            }
+            targets = sg5_native_review_targets(coverage_data)["targets"]
+            if targets:
+                target_set = set(targets)
+                selected = [
+                    cid for cid in core_ids
+                    if set(intent_map.get(cid, {}).get("scope") or []) & target_set
+                ]
+                if selected:
+                    mapping_core_ids = selected
+        for cid in mapping_core_ids:
             if cid not in mapped_by:
                 err_("native-contract-mapping-missing",
                      f"核心 Intent {cid} 缺少 implementation 映射；"
@@ -1153,7 +1230,7 @@ def check_native_contract(
         if not legacy:
             # 5.0 P0-4：声明不是证据——对照真实工程现场与任务基线做只读源码交叉核验。
             ic.crosscheck_implementation(
-                task, data, mappings, intent_map, core_ids, stage, rep,
+                task, data, mappings, intent_map, mapping_core_ids, stage, rep,
                 impl_root=impl_root, impl_base_ref=impl_base_ref,
             )
 
@@ -1162,7 +1239,7 @@ def check_native_contract(
         acc = data.get("acceptance")
         if not isinstance(acc, dict):
             err_("native-contract-acceptance-missing",
-                 "阶段 6 起必须提供 acceptance.records（按 Intent 绑定最终候选证据的验收记录）")
+                 "SG6 起必须提供 acceptance.records（按 Intent 绑定最终候选证据的验收记录）")
             acc = {}
         records = acc.get("records")
         if not isinstance(records, list) or not records:
@@ -1171,7 +1248,7 @@ def check_native_contract(
             records = []
         if not coverage_build_id:
             err_("native-contract-field-missing",
-                 "阶段 6 验收必须有 coverage.json build.id 作为最终候选身份")
+                 "SG6 验收必须有 coverage.json build.id 作为最终候选身份")
         records_by_intent: dict[str, list[dict]] = {}
         seen_rec = set()
         dimension_seen = set()

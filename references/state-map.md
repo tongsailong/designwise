@@ -1,6 +1,6 @@
 # 页面-状态地图与覆盖闭合
 
-> **读这份文档的时机**：阶段 0 建理解、阶段 2 判原型覆盖、阶段 4 交接、阶段 6 验收。
+> **读这份文档的时机**：SG0 建理解与状态地图、SG3 设计稿覆盖、SG4 契约草稿、SG5 原生代表切片覆盖、SG6 验收。
 > **一句话立场**：页面清单不是理解，**每个页面在哪些状态下被建模、被渲染、被验证**才是理解。
 > 权威流程在 `SKILL.md`；本文只给方法与格式。
 
@@ -136,7 +136,7 @@
 
 **不允许用 deferred 掩盖**：能做而没做、忘了做、懒得做。differential 判据是"HTML 里造得出吗"——造得出就必须渲染。
 
-**页面地图有而原型没有的项不得静默消失**：阶段 2 结束时逐项核对，缺失即 SG2 不通过。
+**页面地图有而设计稿/原型/原生切片没有的项不得静默消失**：SG3 设计稿与 SG5 原生代表切片逐项核对，覆盖缺口不得写成通过；最终以 SG6 `coverage.json` 与真实证据为准。
 
 ---
 
@@ -179,7 +179,7 @@
 
 | 字段 | 允许值 |
 |---|---|
-| `scope`（顶层） | `local-patch` / `single-page` / `multi-page` / `full-app`；有页面地图的任务**从阶段 2 起**必填（`coverage-scope-missing`），缺省不算「未定」；`local-patch`/`single-page` 带 `design_validation`，或出现 ≥2 个 `kind: page` 的 `rendered` 项，都是冲突（`coverage-scope-conflict`）——多页原型已属 multi-page/full-app，降 `scope` 或删 `design_validation` 都去不掉验证要求 |
+| `scope`（顶层） | `local-patch` / `single-page` / `multi-page` / `full-app`；有页面地图的任务**从 SG2 起**必填（`coverage-scope-missing`），缺省不算「未定」；`local-patch`/`single-page` 带 `design_validation`，或出现 ≥2 个 `kind: page` 的 `rendered` 项，都是冲突（`coverage-scope-conflict`）——多页原型已属 multi-page/full-app，降 `scope` 或删 `design_validation` 都去不掉验证要求 |
 | `kind` | `page` / `overlay` / `state` |
 | `prototype` | `rendered` / `deferred-native` / `not-applicable` |
 | `review` | `reviewed` / `not-reviewed` / `not-applicable` |
@@ -187,26 +187,27 @@
 | `device.<scale>` | `pass` / `fail` / `not-tested` / `not-applicable` |
 | `evidence[].kind` | `render` / `action` / `reach` / `device` / `native` |
 | `evidence[].scale` | `device` 证据必填：它证明的档位（多档 pass 各需一条，不能共用） |
-| `evidence[].build` | 证据所属 `build.id`；阶段 ≥5 的 `action`/`reach` **必填**（缺 `coverage-evidence-candidate-unbound`，不一致 `coverage-evidence-candidate-stale`）；其他 kind 可选但标注即须一致 |
+| `evidence[].build` | 证据所属 `build.id`；SG5 起的 `action`/`reach` **必填**（缺 `coverage-evidence-candidate-unbound`，不一致 `coverage-evidence-candidate-stale`）；其他 kind 可选但标注即须一致 |
 | `evidence[].assertion`（可选，action/reach 用） | 该页那条断言目标；必须**逐字等于**记录里的 `click`/`expect`/`selector`，找不到即不算通过 |
 | `defer`（多页/整机必填） | `pages` / `why` / `alternative_evidence` / `risk` 非空字符串 + `affects_design` 布尔 |
-| `design_validation`（full-app 必填） | `medium` ∈ `html-prototype|native-runtime|mixed`；`core` 必验核心页 id 列表（非空，`core` 缺失/漏列即不通过）；`representative` ≥2 个**唯一** item id（同一页列两次不算）；`evidence[]` 含 `item/kind/path`（action/reach 同样要绑本版 `build`） |
+| `design_validation`（full-app 从 SG5 起必填；SG2–SG4 已声明时只验形状） | `medium` ∈ `html-prototype|native-runtime|mixed`；`core` 必验核心页 id 列表（非空且被 `representative` 覆盖，`core` 缺失/漏列即不通过）；`representative` ≥2 个**唯一页面** id（同一页列两次不算；状态/弹层可额外列入但不替代页面）；`evidence[]` 含 `item/kind/path`（action/reach 同样要绑本版 `build`） |
 | `proof[]`（可选） | 声明本项结论依赖的证明类型；**只描述已声明的证明，不等于「未声明的证明无需做」**——交互/设备/可达性是否必测由任务范围决定，由设计评审判断，不由本字段豁免 |
 | `conclusion`（顶层） | `pass` / `partial` / `blocked` |
 
 约束：
 
-- `rendered` 项从阶段 3 起必须有 `review`；阶段 6 只能是 `reviewed`。`not-reviewed` 必须有 `notes` 说明还差哪一屏/哪一档；**「已渲染、未评审」不得被当成完成覆盖**。
+- `rendered` 项从 SG3 起必须有 `review`；SG6 只能是 `reviewed`。`not-reviewed` 必须有 `notes` 说明还差哪一屏/哪一档；**「已渲染、未评审」不得被当成完成覆盖**。
 - `deferred-native` 必须有 `defer_reason` 且 `native_verify: true`，并指向真实原生实现（`native` 为 `todo`/`done`）；与 `native: not-applicable` 同置是自相矛盾（`coverage-defer-native-contradiction`）——不实现原生就该按产品事实标 N/A 并写 `notes`，「改原生」不能当跳过原型的理由。`multi-page` / `full-app` 还要有结构化 `defer`（`pages` / `why` / `alternative_evidence` / `risk` 非空 + 布尔 `affects_design`）；**全册 `deferred-native` 不再自动豁免**。
-- **范围决定深度**：`full-app` 必须有 `design_validation`（至少 2 个代表性页面 + 真实 action/reach 证据）；全部页面项都 `deferred-native` 且没有页面级 action/reach 证据会被拒绝。`multi-page` 至少要有一个 `rendered` 项，或有 `native: done` 页面项的 action/reach 证据。`design_validation.evidence` 不能替 item 声明可达性：它只证明那次验证真实发生，原生路线必须把 action/reach 绑在 `native: done` 的页面项上。`representative` 中**每一项**（页面、状态、弹层）都要各自带 action/reach 且证据写明 `assertion`（`rendered` 或 `native: done`）；只列 id、把证据指向别处会触发 `coverage-design-validation-unbacked`。`core` 里的非页面项（状态/弹层）也要有自己的运行证据，否则 `coverage-design-validation-core-unproven`——不能靠把核心页改建成状态项省掉验证。
+- **范围决定深度（时点分开）**：SG2–SG4 只检查 `scope`、地图、`defer` 结构与已声明的 `design_validation` 形状，不要求提前产生运行证据；从 SG5 起 `full-app` 必须有 `design_validation`（至少 2 个不同页面代表 + 非空 `core` 且被 representative 覆盖 + 代表项各自真实运行证据）、`multi-page` 至少一个 `rendered` 或核心/原生代表切片证据，全部页面项都 `deferred-native` 且无代表证据会被拒绝。`design_validation.evidence` 不能替 item 声明可达性：它只证明那次验证真实发生，原生路线必须把证据绑在目标项/`native: done` 项上。`representative` 中**每一项**（页面、状态、弹层）都要各自带真实证据：`rendered` 项须 action/reach 且证据写明 `assertion`；SG5 原生代表须当前构建原生单屏图像与同目标运行观察；SG6 原生项须 `native: done` + action/reach/assertion；只列 id、把证据指向别处会触发 `coverage-design-validation-unbacked`。`core` 里的非页面项（状态/弹层）也要有自己的运行证据（SG5 非 rendered 原生项可用当前构建原生图像+同目标运行观察），否则 `coverage-design-validation-core-unproven`——不能靠把核心页改建成状态项省掉验证。
+- **原生适用目标集合（SG5 共用口径）**：`prototype=deferred-native` 或 `native=done` 且 `native != not-applicable` 的项（页面/状态/弹层同等）。显式 `representative` 时，目标为其内全部适用原生目标；声明代表项但无任何适用原生目标报 `coverage-native-review-target-missing`（纯 HTML 代表项不能替代）；未声明时优先全部适用原生页面项，否则全部适用项；纯表达任务无适用项时不强制原生门。SG5 每个目标必须同时具备绑定当前 `build.id` 的原生单屏图像（`kind: device|native`）与该目标自身的 `native` 运行观察（`runtime_observation`，`candidate`/`target_scope` 校验通过），缺图像/运行分别报 `coverage-native-review-image-missing`/`coverage-native-review-runtime-missing`；`native-contract.json` 的 SG5 Intent 映射/源码核验与 coverage 使用同一目标集合，SG6 保留全部核心 Intent 与完整验收。SG6 不能因 SG5 代表切片已通过而放行其余 native todo/未验收项。
 - **`rendered` 只有静态截图**（无 action/reach）时只能支撑 `PARTIAL`；宣称 `pass` 会失败。
-- **`action`/`reach` 证据必须是机器运行记录**：`check-ui.mjs` 输出的 JSON（`allPass`/`pass: true` 且含 `ok: true` 的 `interactions[]`/`reach[]`），或原生同形状记录；截图、日志、手写清单不算。记录里的成功项必须有可定位目标（`click`/`expect`/`selector`），只有 `ok` 的空目标不算；写 `assertion` 时，记录里必须有一项 `click`/`expect`/`selector` 与它逐字相同且通过；子串命中不算。阶段 ≥5 还要求证据标注本版 `build`。
+- **`action`/`reach` 证据必须是机器运行记录**：`check-ui.mjs` 输出的 JSON（`allPass`/`pass: true` 且含 `ok: true` 的 `interactions[]`/`reach[]`），或原生同形状记录；截图、日志、手写清单不算。记录里的成功项必须有可定位目标（`click`/`expect`/`selector`），只有 `ok` 的空目标不算；写 `assertion` 时，记录里必须有一项 `click`/`expect`/`selector` 与它逐字相同且通过；子串命中不算。SG5 起还要求证据标注本版 `build`。
 - `not-tested` / `fail` 必须有 `notes` 说明缺什么条件或怎么修。
 - `scales_rendered` 是实际渲染过的档位，不是打算渲染的档位；`rendered` 项至少记录一档，高风险结构必须包含最大档。
 - **地图与 coverage 的 id 集合必须一致**；不得新增未登记的 id，也不得让已登记 id 消失。
-- **阶段 6 自洽**：`native` 不得仍为 `todo`；`native: done` 必须有非空 `device`；**适用档位**（除 `not-applicable` 外）没有一档 `pass` 时只能支撑 `PARTIAL`；**`device` 出现任一 `not-applicable` 档就必须有 `notes` 说明该档（或共同的）适用性依据**，另一档 `pass` 不能代替该理由，否则可把未测改写成 N/A 绕过汇总；N/A 不能算已验收（口径见 `SKILL.md` §6.3）。
-- **证据绑定（阶段 5 起必填 `build.id`）**：`build.id` 是被测产物标识（APK sha256 / 构建号 / 提交）；标 `reviewed` 或 `native: done` 的项必须给 `evidence`，每条含 `kind`、**真实存在的文件** `path`（相对任务目录或绝对路径；目录不算）与 `scale`（仅 `device` 必填，写它证明的档位）。阶段 5 放宽的只是这两类项的**最低证据存在性**；`device`/`native` 类型证据从阶段 6 起要求，但只要某档 `device` 记 `pass`（任何阶段），就必须有同档 `kind: device` 证据，一条证据只算它标注的那一档，`scale` 必须在本项 `device` 里声明过，同一文件不能声明为两个档位（跨 item 共用同档截图允许）；声明了 `proof` 的，每类证明都要有对应 kind 的证据。**静态 `render` 不能替代 `action`（点击后状态变化），布局 pass 不能替代 `reach` 或原生交互证据。**
-- **汇总结论（阶段 6 必填）**：`conclusion: pass` 不得与 `open` 缺陷、设备 `fail`、`native` 未完成、**范围内有 `not-tested` 档位**、**适用设备档位没有一档 `pass`** 同时成立，且每个 `kind: page` 项必须有自己的验收路径——`rendered` 且有通过校验的 `action`/`reach`，或 `native: done` 且有 `device`/`native` 证据（`coverage-conclusion-unsupported`）。**只改 `scope`（含 `local-patch` 的 native-first 豁免）、改 `deferred-native` 或清空证据都不降低这条硬条件**：`local-patch` 省的是原型，不是受影响页面的验收。`partial` / `blocked` 如实写。`not-tested` 是"本版没验"、`not-applicable` 是"范围外"，两者都不支撑 `pass`。索引结构合法只证明记录自洽，不等于设计验收成立。
+- **SG6 自洽**：`native` 不得仍为 `todo`；`native: done` 必须有非空 `device`；**适用档位**（除 `not-applicable` 外）没有一档 `pass` 时只能支撑 `PARTIAL`；**`device` 出现任一 `not-applicable` 档就必须有 `notes` 说明该档（或共同的）适用性依据**，另一档 `pass` 不能代替该理由，否则可把未测改写成 N/A 绕过汇总；N/A 不能算已验收（口径见 `SKILL.md` §6.3）。
+- **证据绑定（SG5 起必填 `build.id`）**：`build.id` 是被测产物标识（APK sha256 / 构建号 / 提交）；标 `reviewed` 或 `native: done` 的项必须给 `evidence`，每条含 `kind`、**真实存在的文件** `path`（相对任务目录或绝对路径；目录不算）与 `scale`（仅 `device` 必填，写它证明的档位）。SG5 放宽的只是这两类项的**最低证据存在性**；原生适用目标在 SG5 的机械门另行强制绑定当前 `build.id` 的原生单屏图像与该目标自身的 `runtime_observation`（集合与缺证口径见上文/SKILL §6.3），`device`/`native` 类型的具体验收矩阵证据从 SG6 起要求，但只要某档 `device` 记 `pass`（任何阶段），就必须有同档 `kind: device` 证据，一条证据只算它标注的那一档，`scale` 必须在本项 `device` 里声明过，同一文件不能声明为两个档位（跨 item 共用同档截图允许）；声明了 `proof` 的，每类证明都要有对应 kind 的证据。**静态 `render` 不能替代 `action`（点击后状态变化），布局 pass 不能替代 `reach` 或原生交互证据。**
+- **汇总结论（SG6 必填）**：`conclusion: pass` 不得与 `open` 缺陷、设备 `fail`、`native` 未完成、**范围内有 `not-tested` 档位**、**适用设备档位没有一档 `pass`** 同时成立，且每个 `kind: page` 项必须有自己的验收路径——`rendered` 且有通过校验的 `action`/`reach`，或 `native: done` 且有 `device`/`native` 证据（`coverage-conclusion-unsupported`）。**只改 `scope`（含 `local-patch` 的 native-first 豁免）、改 `deferred-native` 或清空证据都不降低这条硬条件**：`local-patch` 省的是原型，不是受影响页面的验收。`partial` / `blocked` 如实写。`not-tested` 是"本版没验"、`not-applicable` 是"范围外"，两者都不支撑 `pass`。索引结构合法只证明记录自洽，不等于设计验收成立。
 - **缺陷状态**：`open` / `fixed` / `accepted-risk` / `invalid`。`invalid` 表示**有反证证明问题不成立、未改代码**，必须写 `evidence` 与 `reason`；仅一次未复现不算 `invalid`，仍记 `open` 并在 `notes` 写复现条件。
 - 文件由 `scripts/check-deliverables.py` 校验结构、枚举、证据存在性与汇总结论；**结构合法不等于覆盖合理**，语义仍由设计判断。
 
@@ -218,7 +219,7 @@
 
 - **`not-applicable` 的 notes**：item 级和 `device` 档级都必须在 `notes` 写清该页/状态/档位在产品里为什么本来就不存在或不适用；它是「本来就没有」，不是跳过必需状态的通道，也不能当已验收。
 - **缺陷账本的字段语义**：`defects[]` 字段为 `id/item/scale/kind/summary/status`，无已知缺陷时可整段省略。`fixed` 必带 `evidence` 与 `verified_version`（APK sha256 / 构建号 / 提交 / 截图集版本），**修复前的旧 PASS 不算复验**；`accepted-risk` 必带 `reason` 并写清接受主体、范围与理由；`invalid` 必带反证 `evidence` 与 `reason`，仅一次未复现不算 `invalid`（仍记 `open` 并在 `notes` 写复现条件）。**「未成立」不得记成「已修复」。** 4.2 起可选字段 `root_cause` 取 `product_design/visual_language/interaction_design/native_handoff/native_implementation/platform_device_adaptation`，用于与 `verification.md` §5.6 / `polish-loop.md` §8 六类归因对齐；不填不报错，填了非法值报错；根因不清先补证，不猜。
-- **旧证据不自动继承**：旧版本证据即使文件仍在，也不自动适用于新 `build`；复用必须写明依据，不靠文件时间推断。阶段 6 的 `verification-report.md` 必须引用本版 `build.id`；顶层 `review.candidate` 必须等于 `build.id` 且 `review.record` 文件存在；单条 `evidence.build` 如标注也必须一致。
+- **旧证据不自动继承**：旧版本证据即使文件仍在，也不自动适用于新 `build`；复用必须写明依据，不靠文件时间推断。SG6 的 `verification-report.md` 必须引用本版 `build.id`；顶层 `review.candidate` 必须等于 `build.id` 且 `review.record` 文件存在；单条 `evidence.build` 如标注也必须一致。
 - **检查器的核验边界**：`evidence`/`reason`/`verified_version` 允许引用验证报告章节，检查器只做非空与字段约束；反证是否成立、风险是否获准仍由人工核验，字段非空不等于事实已核实。
 - **动效与转场不新增 id**：写入 `prototype-notes.md` 的动效矩阵与 `handoff/states-interactions.md`；`coverage.json` 的 id 集合仍是 `P*`/`S*`/`X*`。
 - **4.1 Native Design Contract 与 coverage 分工（4.2 延续）**：`coverage.json` 仍是页面/状态覆盖、布局档、缺陷台账与最终候选身份的唯一事实源；`handoff/native-contract.json` 负责设计义务、组件/交互/动效/触感规格、Intent-to-Code 映射与偏差、七维验收。两者不重复记账，通过候选身份 `coverage.build.id = implementation.candidate = 每条原生证据 candidate` 交叉绑定；`coverage.conclusion=pass` 必须与契约核心 Intent 的验收结果一致（核心义务 FAIL/未验证时阻断）。证据文件与类型（原生截图/录屏/关键帧/运行观察/触觉观察）以 `verification.md` §5.5–§5.6 和 `check-deliverables.py` 为准；HTML 截图、静态分析不能作为 contract 原生验收证据。**同条件比较与证明边界**：静态截图只证明该帧视觉/布局，动态交互需运行观察/录屏/关键帧，触感需独立观察；自然滚动截断与永久不可达须区分，旧候选/不一致条件不能冒充当前真机结论。**状态轴独立**：页面、今日/累计、权限/授权等独立轴按各自覆盖状态记录，不按“页面+0 值”强行配成同条件，也不新增完整笛卡尔矩阵。
@@ -247,4 +248,4 @@
 5. 多列 / 同行 label+value / 固定高度结构，是否在最大缩放档渲染过？
 6. 弹层的关闭路径在最大档可达吗？
 7. 报告里的页数、截图数、测试数，能在文件里数出来吗？
-8. `handoff/native-contract.json` 是否在阶段 2 起存在、阶段 4 冻结、阶段 5 有 Intent-to-Code 映射与偏差、阶段 6 有七维验收与绑定最终候选的原生证据？`coverage.build.id` 与契约候选是否一致？
+8. `handoff/native-contract.json` 是否在 SG4 起草、SG5 两视角评审并冻结、SG5 有原生代表切片 Intent-to-Code 映射与偏差、SG6 有七维验收与绑定最终候选的原生证据？`coverage.build.id` 与契约候选是否一致？
