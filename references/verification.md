@@ -1,7 +1,7 @@
-# 验证：HTML 原型与原生 App 的证据链
+# 验证：设计稿、HTML 原型与原生 App 的证据链
 
-> **读这份文档的时机**：原型要交付、要出基准图、要判「这版能不能过」、或验证工具本身可疑时。
-> **一句话立场**：**没跑过的不能叫通过；跑过但没断言的只能叫观察。** 核心验收规则以 `SKILL.md` §2.2 阶段 6 为准；**完整真机验收矩阵以本文 §8 为准**，`app-visual-workflow.md` 只给空白表模板。本文给命令、判据与能力边界。
+> **读这份文档的时机**：SG3 设计稿创作、SG4 还原基线、SG5/SG6 原生实现要判「这版能不能过」、或验证工具本身可疑时。
+> **一句话立场**：**没跑过的不能叫通过；跑过但没断言的只能叫观察。** 核心验收规则以 `SKILL.md` SG6 为准；**完整真机验收矩阵以本文 §8 为准**，`app-visual-workflow.md` 只给空白表模板。本文给命令、判据与能力边界。
 
 ---
 
@@ -74,7 +74,7 @@ node scripts/check-ui.mjs --url <file:///...> --tap 48 --font-ignore '[data-dw-c
 
 ### 1.3 机械通过 ≠ 设计通过
 
-`check-ui` / 对比度 / 动效静态检查全部绿灯，只说明「没有坏」，不说明「设计对了」。阶段 3 结束前必须再用**当前版本真实渲染截图**（含弹层与空/错/大字体）做设计评审（`critique-guide.md`「原型设计评审」）；阶段 5–6 必须用旧版 / HTML / 新版三方真实证据判断落地。**不得把脚本退出码 0 写成设计验收通过。**
+`check-ui` / 对比度 / 动效静态检查全部绿灯，只说明「没有坏」，不说明「设计对了」。SG3 生成设计稿只按真实作品评审视觉创作与方向；SG5–SG6 必须用**当前原生候选的真实像素单屏与连续交互/设备证据**做同条件评审（`critique-guide.md`「设计稿与原生切片评审」），并用原版/竞品、选定设计稿/还原基线与新版真机三组真实证据判断落地。**不得把脚本退出码 0 写成设计验收通过。**
 
 ### 1.4 测试能力边界（哪些结论不能由哪类证据得出）
 
@@ -142,7 +142,7 @@ python3 scripts/check-deliverables.py --task-dir design-demos/<task> --stage 6
 python3 scripts/check-deliverables.py --task-dir design-demos/<task> --stage 3 --skip-artifacts   # 局部迭代：只校验已存在记录
 ```
 
-检查：阶段产物是否存在（`asset-manifest.json` 按「有素材才必需」处理，存在才校验）、`directions.md` / `direction-approved.md` 里的路径、截图与 sha256 是否对应真实文件、是否记录了用户选择原话或合法豁免、基线状态是否合法（实施基线唯一性**按当前任务判定**）、`asset-manifest.json`（复用 `asset_manifest.py verify`）、`prototype-notes.md` 记录的截图指纹、**`coverage.json` 结构与枚举**（id 唯一、`deferred-native` 有理由且 `native_verify=true`、`not-tested`/`fail` 有说明、`defects` 的条目合法且 `fixed` 带复验版本、地图与 coverage 的 id 集合一致）、阶段 6 是否分开给出双验收结论。退出码 0 只表示**机械一致**：一致 ≠ 设计通过，脚本不判断语义、不裁定对比度例外、不按修改时间猜「过期」；发现不一致由执行方改产物或记录，脚本不改任何文件。
+检查：阶段产物是否存在（`product-research.md`/`art-direction.md`/`design-system.md`；HTML 原型按需不强制）、`product-research.md`/`art-direction.md` 的具体可核来源引用（真实本地路径/合法 URL/`file:line`/摘要，拒绝仅时间或不存在路径）、`art-direction.md` 默认答案测试、`design-system.md` 逐项关键页/状态视觉还原基线（id + 路径 + 匹配 sha256，不被其他正常项掩盖）、`asset-manifest.json`（有素材才必需）、`directions.md` 候选设计与 Prompt/meta（`designwise-image-meta/v1`、status ok、request_id、prompt_sha256、model）/sha256 是否绑定真实成功生成、同作品不得跨方向复用、`direction-approved.md` 路径与 sha256 是否对应真实文件、是否记录了用户选择原话或合法豁免（局部复用只认可实施且自洽的采用/融合记录）、基线状态是否合法（实施基线唯一性**按当前任务判定**）、`asset-manifest.json`（复用 `asset_manifest.py verify`）、`prototype-notes.md` 记录的截图指纹、**`coverage.json` 结构与枚举**（id 唯一、`deferred-native` 有理由且 `native_verify=true`、`not-tested`/`fail` 有说明、`defects` 的条目合法且 `fixed` 带复验版本、地图与 coverage 的 id 集合一致、SG5 原生适用目标集合与代表切片证据）、SG6 是否分开给出双验收结论。退出码 0 只表示**机械一致**：一致 ≠ 设计通过，脚本不判断语义、不裁定对比度例外、不按修改时间猜「过期」；发现不一致由执行方改产物或记录，脚本不改任何文件。
 
 ### 2.6 动效与体验状态
 
@@ -192,12 +192,12 @@ node scripts/check-ui.mjs --url "file://$PWD/prototype/index.html" --shot protot
 - 证据：安装成功、冷启动、首屏截图、关键流程操作截图/录屏、`logcat` 无崩溃/ANR。
 - 字体缩放、深色模式、系统返回、安全区（刘海/手势条/键盘）逐项在真机看。
 - 设备不在线 → 标 `PARTIAL`/`BLOCKED`，**不写成通过**。
-- **构建/安装/启动成功不等于设计落地**：必须逐页说明结构、层级、交互如何实现或有依据保留，并用旧版 / HTML / 新版三方真实证据检查（`app-visual-workflow.md` 阶段 5「落地映射」）。只看首页不能推断次级页已落地。
+- **构建/安装/启动成功不等于设计落地**：必须逐页说明结构、层级、交互如何实现或有依据保留，并用原版/竞品、选定设计稿/还原基线（必要时的交互原型）与新版真机三组真实证据检查（`app-visual-workflow.md` SG5–SG6「Intent-to-Code 落地映射」）。只看首页不能推断次级页已落地。
 - 旧版基线缺失先复用既有截图/记录；**不得为补基线擅自降级安装、清数据或恢复旧包**；仍缺证如实标注。
 
 ### 5.1 工程验收与设计验收分开
 
-同一份 `verification-report.md` 给两条结论：工程验收（功能/业务规则/测试/构建/真实运行）与设计验收（产品目标/`P*`/`S*`/`X*` 完整/原则/原型意图/真机体验/三方对照）。**两项都达标才是整体 PASS**；一条未达标但可修 → `PARTIAL`。不得用代码修改量、视觉变化百分比、页面改动数量或测试数量替代设计结论。
+同一份 `verification-report.md` 给两条结论：工程验收（功能/业务规则/测试/构建/真实运行）与设计验收（产品目标/`P*`/`S*`/`X*` 完整/原则/原型意图/真机体验/四方对照）。**两项都达标才是整体 PASS**；一条未达标但可修 → `PARTIAL`。不得用代码修改量、视觉变化百分比、页面改动数量或测试数量替代设计结论。
 
 **跨页一致性是设计验收的一行结论**（不新增评分）：引用 `native-composition.md` §7 八轴，列代表页面与状态、必须保持的意图、可适配项、实际差异及原因、证据；单页变更只查受影响的共享组件。逐页合格但拼不成一个系统按重要缺陷处理；有理由的平台差异不算缺陷。
 
@@ -219,10 +219,10 @@ node scripts/check-ui.mjs --url "file://$PWD/prototype/index.html" --shot protot
 - 每个 `P*`/`S*`/`X*` 在 `coverage.json` 有记录，且 `native` 状态与真机实际一致。
 - `device.<scale>` 的取值与本轮矩阵逐项对应；**它只证明该档的布局事实**（裁切/重叠/溢出/字号/热区尺寸），不证明交互可达、内容口径或平台行为。`fail` 与 `not-tested` 必须有说明。
 - **已知缺陷不能只藏在 `notes` 里**：交互/内容/平台/视觉缺陷写入 `coverage.json` 顶层 `defects`（`id/item/scale/kind/summary/status`）。`open` 缺陷意味着整体只能 `PARTIAL`，不得写无保留 PASS；`fixed` 必须带复验证据与 `verified_version`（APK sha256 / 构建号 / 提交 / 截图集版本），不能用修复前的旧 PASS 充当复验；`accepted-risk` 只在**确有风险接受决定**（谁接受、接受范围、理由）时使用，不是把未决问题改写成 pass 的通道：未决问题保持 `open`，范围受限或证据不足用 `partial`；`invalid` 表示有反证证明问题不成立、未改代码，必须写 `evidence` 与 `reason`（仅一次未复现不算）。同一 item 可以同时有「布局 pass」与「交互 open」，但报告必须把两者分开写。
-- **证据与构建绑定**：`coverage.json` 顶层 `build.id` 指向被测产物；阶段 5 放宽的只是标 `reviewed` / `native: done` 项的**最低证据存在性**（有任一真实文件即可）；`device`/`native` 类型的具体证据从阶段 6（真机验收）起要求。**主动声明不享受放宽**：任何阶段把某档 `device` 记 `pass`，都必须有同档 `kind: device` 证据；`scale` 必须在本项 `device` 里声明过；声明 `proof` 的每类都有对应证据。阶段 6 的 `conclusion` 与缺陷/设备状态一致：`open`、设备 `fail`、`native` 未完成、范围内 `not-tested` 档位或适用设备档位没有一档 `pass` 时不能写 `pass`；**`device` 出现任一 `not-applicable` 档就必须有 `notes` 说明该档（或共同的）适用性依据**，另一档 `pass` 不能代替该理由；全部档位 `not-applicable` 即使有 `notes` 也只说明不适用，同样不能支撑 `pass`。`not-tested` 与 `not-applicable` 都不支撑 pass，但一个表示"本版没验"、一个表示"范围外"，报告要分别写。**缺陷级 `evidence`/`reason`/`verified_version` 与风险接受决定由人工核验内容，检查器只做字段与非空约束。**
+- **证据与构建绑定**：`coverage.json` 顶层 `build.id` 指向被测产物；SG5 对标 `reviewed` / `native: done` 项的逐项最低证据存在性仍放宽（有任一真实文件即可），但原生适用目标的 SG5 门另行强制当前构建原生单屏图像 + 同目标 `runtime_observation`（目标集合见 `SKILL.md` §6.3；缺证据报 `coverage-native-review-image-missing`/`coverage-native-review-runtime-missing`，纯 HTML/静态图不能替代）；`device`/`native` 类型的具体验收矩阵证据从 SG6 起要求。**主动声明不享受放宽**：任何阶段把某档 `device` 记 `pass`，都必须有同档 `kind: device` 证据；`scale` 必须在本项 `device` 里声明过；声明 `proof` 的每类都有对应证据。SG6 的 `conclusion` 与缺陷/设备状态一致：`open`、设备 `fail`、`native` 未完成、范围内 `not-tested` 档位或适用设备档位没有一档 `pass` 时不能写 `pass`；**`device` 出现任一 `not-applicable` 档就必须有 `notes` 说明该档（或共同的）适用性依据**，另一档 `pass` 不能代替该理由；全部档位 `not-applicable` 即使有 `notes` 也只说明不适用，同样不能支撑 `pass`。`not-tested` 与 `not-applicable` 都不支撑 pass，但一个表示"本版没验"、一个表示"范围外"，报告要分别写。SG6 保持完整验收门：SG5 代表切片之外的页面、全部核心 Intent 映射与验收证据仍须补齐，不能以 SG5 代表切片通过代替完整验收。**缺陷级 `evidence`/`reason`/`verified_version` 与风险接受决定由人工核验内容，检查器只做字段与非空约束。**
 - `deferred-native` 的项在交接里有 `native_verify` 义务，并在真机阶段被验证。
 - **报告里的页数、截图数、测试数，必须能数出来**（红线条 12）。
-- **阶段 6 状态自洽**（以 `SKILL.md` §6.3 为准，`check-deliverables.py` 会报错）：`native` 仍为 `todo` 时阶段 6 不通过（如实保持 `todo` + 整体 `PARTIAL`，不得改标 `not-applicable`）；`native: done` 必须有非空 `device`；适用档位（除 `not-applicable` 外）没有一档 `pass` 只能支撑 `PARTIAL`，全部 `not-applicable` 需说明依据且不算已验收。
+- **SG6 状态自洽**（以 `SKILL.md` §6.3 为准，`check-deliverables.py` 会报错）：`native` 仍为 `todo` 时 SG6 不通过（如实保持 `todo` + 整体 `PARTIAL`，不得改标 `not-applicable`）；`native: done` 必须有非空 `device`；适用档位（除 `not-applicable` 外）没有一档 `pass` 只能支撑 `PARTIAL`，全部 `not-applicable` 需说明依据且不算已验收。
 
 ### 5.4 动效与体验真机验证
 
@@ -438,13 +438,13 @@ AI 生成的界面经常：看起来对但交互有 bug；静态截图好但滚�
 
 | 情况 | 处理 |
 |---|---|
-| 评审不可用（无截图/无渲染） | 不得声称 SG3 通过；先补真实渲染，或如实标注缺口并保持 `PARTIAL` |
+| 评审不可用（无真实设计稿/无原生像素与运行证据） | 不得声称 SG3/SG5 通过；先补真实作品或原生证据，或如实标注缺口并保持 `PARTIAL` |
 | 候选已变但沿用旧评审/旧证据 | 旧记录标注历史或重新评审；`review.candidate` / `evidence.build` 必须等于本版 `build.id` |
 | 旧版基线缺失 | 复用既有截图/记录；**不得为补基线擅自降级安装、清数据或恢复旧包**；缺证如实标注 |
 | 原生工具链/真机不可用 | 设计交付照常，原生实现与真机验收标 `PARTIAL` / `BLOCKED`，写明缺什么 |
 | 未测试项留在范围内 | 写 `NOT TESTED` 与缺什么条件；整体不得写 `PASS`，只能 `PARTIAL` |
 | 只凭源码/静态图宣称通过 | 按红线条 1 判缺陷；补真实渲染/真机/录屏证据，不能用推断补位 |
-| `native-contract.json` 缺失/未冻结/缺核心 Intent/无理由 N/A | 阶段 2 起缺失或阶段 4 未冻结直接阻断交接；补契约并重跑 `check-deliverables.py`，不得用七件套占位 |
+| `native-contract.json` 缺失/未冻结/缺核心 Intent/无理由 N/A | SG4 起缺失或 SG5 未冻结直接阻断交接；补契约并重跑 `check-deliverables.py`，不得用 HTML/展示板占位 |
 | 真机已验证但原生体验不达标 | 如实记 `device_verified=verified` + `result=FAIL` + 失败证据/原因，不改成 PASS；按 `polish-loop.md` 归因修复并绑定新候选复验 |
 | 只有静态截图、HTML 截图或点击 JSON 想证明动效/触感/交互 | 机器拒绝（`native-contract-required-evidence-missing` / `native-contract-html-not-native-evidence`）；补录屏、关键帧、运行观察或触觉观察 |
 | 同条件不一致却宣称“新版更好” | 对齐设计义务/页面状态/数据/字体/设备/最终候选；不可比部分标局部参考或重拍，不归因 |

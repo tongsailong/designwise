@@ -120,7 +120,7 @@ AI设计里最容易掉进去的陷阱。这是一份「不做什么」的清单
 - 表面：材质语言 ≤2 种，层级不超过必要层数
 ```
 
-不停轮不等于不沟通：方向阶段用 2–3 个机制差异候选的真实证据（原生单屏/关键操作，或可选 HTML 表达）与 `direction-approved.md` 呈现并由用户选择（`directions.md`）；只有**业务规则冲突、范围变化、授权边界、关键业务取舍**需要用户拍板（`workflow.md` §3）。
+不停轮不等于不沟通：SG3 用真实 GPT Image 高保真设计稿（按需 1..N 个机制差异方向，不机械数量，记录 meta/prompt/sha256）与设计理念/取舍呈现并由用户选择（`directions.md` / `direction-approved.md`）；只有**业务规则冲突、范围变化、授权边界、关键业务取舍**需要用户拍板（`workflow.md` §3）。
 
 ## Scale 规范
 
@@ -160,7 +160,7 @@ HTML 原型可以用现代 CSS（`text-wrap`、container queries、`color-mix`�
 
 - 用单列/移动断点布局；不引入 sidebar、桌面 Dashboard 网格、hover 才出现的操作。
 - 设备外框与系统栏只用 `assets/ios_frame.jsx` / `assets/android_frame.jsx`，不手写。
-- CSS px 只用于原型；原生落地按 dp/pt 与平台 token 重述（`SKILL.md` 阶段 5）。
+- CSS px 只用于原型；原生落地按 dp/pt 与平台 token 重述（`SKILL.md` SG5–SG6）。
 - 动效必须可中断、尊重 `prefers-reduced-motion`，并跑 `scripts/check-motion.py`。
 
 ## 决策速查：当你犹豫时

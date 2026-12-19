@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""test_prompts_contract.py — test-prompts.json（人工验收清单）的 V6 口径契约测试。
+"""test_prompts_contract.py — test-prompts.json（人工验收清单）的 V7 口径契约测试。
 
 只校验「能被解析、字段完整、ID 连续、无已废止旧流程表述、阶段与文件引用可解析、
-V6 核心验收场景仍在」。它锁结构与字面，不判断语义；措辞是否准确由真实使用与独立复核确认。
+V7 核心验收场景仍在」。它锁结构与字面，不判断语义；措辞是否准确由真实使用与独立复核确认。
 """
 import json
 import os
@@ -34,6 +34,11 @@ DEPRECATED = (
     "每方向一轮打磨", "六张方向卡", "三逻辑各两候选", "三方向门",
     "最佳设计师×2", "现实参照×2", "秒数轮盘×2",
     "--ignore-layout 跳过",
+    # V6 流程表述已被 V7 取代：V7 以真实 GPT Image 设计稿主线、SG5 原生切片、SG5 两视角冻结。
+    "V6 已删除", "V6 的 SG3", "V6 采用", "V6 工具", "V6 在", "V6 修复", "V6 的 `SG3",
+    "默认 2–3 个可比较候选", "默认 2–3 候选", "2–3 可比较候选", "默认 2–3 个",
+    "SG3-A", "SG3-B", "体验成立后 SG4 才冻结", "SG4 提炼体系",
+    "SG5 按意图实现", "三份完整 HTML 初稿",
 )
 
 # 核心场景必须仍被覆盖：判据短语必须出现在某条 expected 中。
@@ -48,22 +53,34 @@ REQUIRED_COVERAGE = {
     "原生可行性前置": "原生可行性前置检查",
     "范围冻结": "范围冻结",
     "coverage 初版": "coverage.json",
-    # V6 原生优先与 HTML 可选
-    "原生代表任务切片优先": "原生代表任务切片优先",
-    "HTML 可选不强制": "HTML 可选不强制",
-    "单一流程不建平行流程": "不建平行 native workflow",
-    "原生运行条件核实": "核实工程/设备/数据/授权",
-    "SG3 同一组证据两视角": "同一组真实证据的两个视角",
-    "SG4 体验成立后冻结": "体验成立后 SG4 才冻结",
-    "原生不强制 HTML 七件套": "原生不强制 HTML 七件套/APK",
-    "native-runtime 声明": "native-runtime",
-    "deferred-native": "deferred-native",
-    "skip HTML artifacts": "native-first-artifacts-skipped",
-    # 方向选择
-    "默认 2–3 候选": "默认 2–3 个可比较候选",
-    "单方向依据": "单方向依据",
+    # SG1 / SG2 研究与艺术指导
+    "产品与竞品研究": "产品与竞品研究",
+    "真实截图机制学习": "从真实截图提炼机制",
+    "痛点爽点痒点": "痛点/爽点/痒点",
+    "设计理念与艺术指导": "设计理念与艺术指导",
+    "默认答案测试": "默认答案测试",
+    "视觉母题": "视觉母题",
+    # SG3 GPT Image 主导视觉创作
+    "真实 GPT Image": "真实 GPT Image",
+    "高保真 App UI 设计稿": "高保真 App UI 设计稿",
+    "创意探索": "创意探索",
+    "方向深化": "方向深化",
+    "精确制作": "精确制作",
+    "探索最小集": "最小集",
+    "不预写布局色值清单": "不预写具体布局",
+    "取消代码候选限制": "取消创作阶段必须先用代码制作候选的限制",
+    "按需 1..N": "1..N",
+    "meta 绑定": "designwise-image-meta/v1",
+    "成功状态": "status: ok",
+    "request_id": "request_id",
+    "prompt_sha256": "prompt_sha256",
+    "生成失败诚实": "失败如实记录",
+    "不得冒充生成": "不用代码绘制/HTML 候选/咨询记录冒充",
+    "按需交互原型": "交互差异需要验证时才按需补可交互原型",
+    # 方向选择门
     "机制差异": "机制差异",
     "颜色不算差异": "颜色/字体不算机制差异",
+    "不伪造方向": "不伪造多个方向",
     "用户选择停下": "停等用户选择原话",
     "不代选": "不代选",
     "direction-approved": "direction-approved",
@@ -71,6 +88,27 @@ REQUIRED_COVERAGE = {
     "同条件": "同数据同设备同初始态",
     "全部拒绝/融合": "拼图不是融合",
     "不伪造用户选择": "不把 ZCode/GPT 倾向写成用户选择",
+    # SG4 方向深化与体系
+    "视觉还原基线": "视觉还原基线",
+    "跨页视觉语言": "跨页视觉语言",
+    "生成图不替代业务事实": "生成图不替代业务事实",
+    "契约草稿": "native-contract.json",
+    # SG5 原生代表切片与同条件评审
+    "原生代表任务切片": "原生代表任务切片",
+    "体验成立后冻结": "体验成立后才冻结",
+    "SG5-A/SG5-B 同证据": "同一组真实证据",
+    "GPT 视觉诊断": "GPT 视觉诊断",
+    "HTML 可选不强制": "HTML 可选不强制",
+    "不建平行 native workflow": "不建平行 native workflow",
+    "原生运行条件核实": "核实工程/设备/数据/授权",
+    "原生不强制 HTML 七件套": "原生不强制 HTML 七件套/APK",
+    "native-runtime 声明": "native-runtime",
+    "deferred-native": "deferred-native",
+    "skip HTML artifacts": "native-first-artifacts-skipped",
+    "冻结字段": "status=frozen",
+    "十类规范域": "十类规范域",
+    "Intent 可观察条件": "observable_pass",
+    "动效基线": "requires_motion_demo=true",
     # 原生工艺
     "查看即完成": "查看即完成",
     "零主动作": "零主动作",
@@ -89,33 +127,30 @@ REQUIRED_COVERAGE = {
     "ignore-layout 弃用": "--ignore-layout 已弃用",
     "骨架始终比较": "骨架始终比较",
     "same-skeleton 信号": "same-skeleton",
-    "rounds 删除": "删除固定轮次与最伤三处配额",
     "打磨环": "问题→改动→同条件复看→保留或撤销",
     "design_lint compare": "design_lint.py compare",
     "ref_card compare": "ref_card.py compare",
-    # 评审/握手/验收
-    "六维与 App 三项": "六维 + App 三项",
-    "原生工艺四问": "原生工艺四问",
-    "SG4 冻结字段": "status=frozen",
-    "十类规范域": "十类规范域",
-    "Intent 可观察条件": "observable_pass",
-    "Intent-to-Code": "Intent-to-Code 映射",
+    "polish log 限记录": "polish.py log",
+    # SG6 实现与验收
+    "Intent-to-Code": "Intent-to-Code",
     "实现映射字段": "project_root",
+    "基线引用": "baseline_ref",
+    "代码引用": "code_refs[]",
     "impl_crosscheck": "impl_crosscheck.py",
     "token 换肤不算落地": "token 换肤不算落地",
     "七维验收": "七维验收",
     "四条事实轴": "四条事实轴",
     "targets 核销": "targets scope::observable",
-    "原生证据类型": "仅原生证据类型",
     "HTML 不作原生证据": "HTML 截图、静态源码不能充作原生验收证据",
     "动态不能以截图替代": "静态图不能证明点击/滚动/动效/触觉",
     "六类根因": "六类根因",
     "开放缺陷只能 PARTIAL": "open 缺陷只能 PARTIAL",
     "未验证如实保留": "NOT_VERIFIED",
+    "未测如实保留": "NOT_TESTED",
+    "部分状态": "PARTIAL",
     # 竞品、GPT、素材
-    "竞品机制学习": "从真实截图提炼机制",
     "看不到的交互": "看不到的交互 NOT_VERIFIED",
-    "GPT 原生页阶段诊断": "原生代表页阶段诊断",
+    "阶段诊断": "设计稿与原生切片视觉诊断",
     "真实像素": "真实像素单屏",
     "gpt-cognition-loop": "gpt-cognition-loop",
     "视觉核验": "visual_understanding_check",
@@ -126,7 +161,6 @@ REQUIRED_COVERAGE = {
     "完整优化版 Prompt": "完整优化版 Prompt",
     "素材能力分档": "materials.md",
     "真实图片网关": "zcode_image.py",
-    "T1/T0": "T0",
     "素材清单": "asset-manifest.json",
     "App Store 规格": "1320×2868",
     "App Store 渲染": "appstore_render.py",
@@ -191,14 +225,21 @@ class PromptsContractTests(unittest.TestCase):
             for phrase in DEPRECATED:
                 self.assertNotIn(phrase, blob, "id=%s 残留废止表述《%s》" % (entry["id"], phrase))
 
-    def test_04_v6_direction_gate_is_inherited(self):
-        for phrase in ("方向选择门", "可比较候选", "机制差异", "单方向依据",
-                       "direction-approved", "用户选择", "不代选", "豁免",
-                       "design_lint.py compare", "ref_card.py compare",
-                       "原生代表任务切片优先", "HTML 可选不强制"):
-            self.assertIn(phrase, self.blob, "缺少 V6 方向/路线判据：%s" % phrase)
-        for weak in ("按场景决定", "默认 3 个独立结构假设", "1 个最优方向"):
-            self.assertNotIn(weak, self.blob, "残留旧方向数策略：%s" % weak)
+    def test_04_v7_core_direction_and_generation_contract(self):
+        for phrase in ("GPT Image", "真实 GPT Image", "高保真 App UI 设计稿",
+                       "创意探索", "方向深化", "精确制作", "最小集",
+                       "不预写具体布局", "1..N", "designwise-image-meta/v1", "status: ok",
+                       "request_id", "prompt_sha256", "失败如实记录",
+                       "不用代码绘制/HTML 候选/咨询记录冒充", "方向选择门",
+                       "机制差异", "不伪造多个方向", "direction-approved",
+                       "用户选择", "不代选", "合法豁免", "design_lint.py compare",
+                       "ref_card.py compare", "原生代表任务切片", "体验成立后才冻结",
+                       "同一组真实证据", "SG5-A", "SG5-B", "视觉还原基线",
+                       "HTML 可选不强制"):
+            self.assertIn(phrase, self.blob, "缺少 V7 核心判据：%s" % phrase)
+        for weak in ("按场景决定", "默认 3 个独立结构假设", "1 个最优方向",
+                     "默认 2–3 个可比较候选", "SG3-A", "SG3-B"):
+            self.assertNotIn(weak, self.blob, "残留旧方向/阶段策略：%s" % weak)
 
     def test_05_stage_references_resolve(self):
         defined = stage_numbers_in_skill(self.skill)
@@ -228,7 +269,7 @@ class PromptsContractTests(unittest.TestCase):
 
     def test_08b_mechanical_pass_scenario_requires_native_review(self):
         entry = next(e for e in self.entries if "脚本也都绿了" in e["prompt"])
-        for phrase in ("七维验收", "四条事实轴", "原生证据仅限", "静态图不能证明点击/滚动/动效/触觉"):
+        for phrase in ("七维验收", "四条事实轴", "仅原生证据类型", "静态图不能证明点击/滚动/动效/触觉"):
             self.assertIn(phrase, entry["expected"])
 
     def test_09_coverage_vocabulary_matches_skill(self):

@@ -75,10 +75,10 @@ App 原型的**默认交付形态就一种，不要再问用户「要平铺还�
 | 维度 | 默认做法 |
 |------|---------|
 | **屏数** | 按覆盖矩阵决定：`coverage.json` 里每个 `rendered` 的 `P*`/`S*`/`X*` 都要有真实屏。整机/多页面重设计**不得先压成 4–6 个，再用「其余可通过 tab/导航到达」代替覆盖**；也不得把未渲染项写成已覆盖。屏数少（如 4–6 个）只在页面地图确实只有这么多，或其余已写 `deferred-native` + 理由 + 原生验证义务时成立。**局部迭代只要求本次受影响项真实渲染；未改动屏复用既有渲染与截图，不因本条重建。** |
-| **布局** | 多屏/多候选不要用展示板冒充单屏：V6 用单屏独立渲染或 `check-ui.mjs --screen <selector>` 采单屏证据；需要展示时 `assets/showboard.jsx` 仅作展示、不作单屏量测对象；每屏用 `assets/ios_frame.jsx` / `assets/android_frame.jsx` 独立设备框（按目标平台），上方一行小字标签说明这是哪个界面 |
+| **布局** | 多屏/多候选不要用展示板冒充单屏：V7 用单屏独立渲染或 `check-ui.mjs --screen <selector>` 采单屏证据；需要展示时 `assets/showboard.jsx` 仅作展示、不作单屏量测对象；每屏用 `assets/ios_frame.jsx` / `assets/android_frame.jsx` 独立设备框（按目标平台），上方一行小字标签说明这是哪个界面 |
 | **每台交互** | 每台都是独立的迷你状态机：tab bar 可切、界面内按钮/卡片/开关可点、能弹 modal——不是静态摆拍；点击与可达断言用 `check-ui.mjs` |
 
-**平铺只是展示方式，不是覆盖口径**：哪些页面/弹层/全局状态被真实渲染，以 `prototype-notes.md` 与 `coverage.json` 为准（`SKILL.md` §2.2 阶段 2、§6.3）。
+**平铺只是展示方式，不是覆盖口径**：哪些页面/弹层/全局状态被真实渲染，以 `prototype-notes.md` 与 `coverage.json` 为准（`SKILL.md` SG5 覆盖与 §6.3）。
 
 **只有两种特例才偏离默认**（用户明确说了才走，否则一律默认）：
 - 用户明确「只要静态截图 / 不用能点 / 就看 layout」→ 退回纯静态 overview（每台只渲染 `ScreenComponent`，不挂状态机）
@@ -213,8 +213,8 @@ node scripts/check-ui.mjs --url "file://$PWD/prototype/index.html" \
 | 情况 | 处理 |
 |---|---|
 | 原型覆盖不闭合 | 不得进入评审；补渲染或写 `deferred-native` + 结构化 `defer`（页面/原因/替代验证/风险/是否影响设计判断） |
-| 整机/多页任务全册 `deferred-native` | 按 `scope` 回阶段 2 补代表性原型或原生运行证据；不能把「直接改原生」当默认深度 |
+| 整机/多页任务全册 `deferred-native` | 按 `scope` 在 SG3/SG4 补代表性设计稿、SG5 补原生运行切片证据；不能把「直接改原生」当默认深度 |
 | 原型只有静态截图 | 补 `check-ui.mjs` 的 action/reach 真实交互证据；只有静态 render 时结论只能 `partial`，不得宣称 `pass` |
-| 原型仍像网页 | 回阶段 2/3 按 `native-composition.md` 先重搭屏幕原型与配重（首屏主角/主动作/等权块/空态/底栏），再按 `native-platform.md` 改导航/密度/触控/表面层级；不靠渐变/阴影解决 |
+| 原型仍像网页 | 回 SG1–SG3/SG5 按 `native-composition.md` 先重搭任务结构与视觉配重（首屏主角/查看即完成/等权块/空态/底栏），再按 `native-platform.md` 改导航/密度/触控/表面层级；不靠渐变/阴影解决 |
 | 最大字号下结构崩（原型侧） | 按缺陷修结构（改同行/多列为分行、去固定高度），不用缩小字号或裁剪掩盖；原生侧见 `android-implementation.md` |
 | 概念图含伪控件/编造数据/不可实现效果 | 按真实产品与平台规范修正，并把修正点写进 `prototype-notes.md` |

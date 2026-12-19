@@ -395,23 +395,23 @@ class NativeContractTest(unittest.TestCase):
 
     # --- base ---
     def test_01_valid_contract_passes_all_stages(self):
-        for stage in (2, 3, 4, 5, 6):
+        for stage in (4, 5, 6):
             with self.subTest(stage=stage):
                 rep = self.run_check(stage)
                 self.assertEqual(rep.errors, [], rep.errors)
 
-    def test_02_missing_contract_blocks_stage2_plus(self):
+    def test_02_missing_contract_blocks_stage4_plus(self):
         rep = Report()
-        nc.check_native_contract(ROOT, self.task, 2, rep)
+        nc.check_native_contract(ROOT, self.task, 4, rep)
         self.assertIn("native-contract-missing", rep.codes())
         rep0 = Report()
-        nc.check_native_contract(ROOT, self.task, 1, rep0)
+        nc.check_native_contract(ROOT, self.task, 3, rep0)
         self.assertEqual(rep0.errors, [])
 
     def test_03_schema_and_field_invalid(self):
-        rep = self.run_check(2, lambda d: d.update({"schema": "wrong"}))
+        rep = self.run_check(4, lambda d: d.update({"schema": "wrong"}))
         self.assertCode(rep, "native-contract-schema")
-        rep = self.run_check(2, lambda d: d.pop("direction_ref"))
+        rep = self.run_check(4, lambda d: d.pop("direction_ref"))
         self.assertCode(rep, "native-contract-field-missing")
 
     def test_04_na_requires_specific_reason(self):
@@ -425,14 +425,14 @@ class NativeContractTest(unittest.TestCase):
         rep = self.run_check(4, bad2)
         self.assertCode(rep, "native-contract-na-reason-missing")
 
-    def test_05_stage2_progressive_allows_partial_domains_stage4_blocks(self):
+    def test_05_stage4_requires_all_domains(self):
         def remove_domains(d):
             d["shared_rules"].pop("haptic_spec")
             for intent in d["intents"]:
                 intent["coverage_domains"] = [
                     x for x in intent["coverage_domains"] if x != "haptic_spec"]
-        rep2 = self.run_check(2, remove_domains)
-        self.assertNotIn("native-contract-domain-missing", rep2.codes())
+        rep3 = self.run_check(3, remove_domains)
+        self.assertEqual(rep3.errors, [])
         rep4 = self.run_check(4, remove_domains)
         self.assertCode(rep4, "native-contract-domain-missing")
 
@@ -447,19 +447,22 @@ class NativeContractTest(unittest.TestCase):
         self.assertCode(rep, "native-contract-ref-invalid")
 
     def test_07_motion_demo_decision_is_explicit(self):
-        rep = self.run_check(2, lambda d: d["intents"][0].pop("requires_motion_demo"))
+        rep = self.run_check(4, lambda d: d["intents"][0].pop("requires_motion_demo"))
         self.assertCode(rep, "native-contract-intent-field")
-        # true 时缺 baselines/motion 在 SG4 阻断
+        # true 时 SG4 草稿只声明义务不阻断；SG5 冻结前缺 baselines/motion 才阻断
         import shutil
         shutil.rmtree(self.task / "handoff" / "baselines" / "motion")
-        rep = self.run_check(4, lambda d: d["intents"][0].update({"requires_motion_demo": True}))
-        self.assertCode(rep, "native-contract-motion-demo-missing")
+        true_demo = lambda d: d["intents"][0].update({"requires_motion_demo": True})
+        rep = self.run_check(4, true_demo)
+        self.assertNotIn("native-contract-motion-demo-missing", rep.codes())
+        rep5 = self.run_check(5, true_demo)
+        self.assertCode(rep5, "native-contract-motion-demo-missing")
         # 空文件不算物化演示基线
         mdir = self.task / "handoff" / "baselines" / "motion"
         mdir.mkdir(parents=True, exist_ok=True)
         (mdir / "empty.md").write_text("", encoding="utf-8")
-        rep = self.run_check(4, lambda d: d["intents"][0].update({"requires_motion_demo": True}))
-        self.assertCode(rep, "native-contract-motion-demo-missing")
+        rep5 = self.run_check(5, true_demo)
+        self.assertCode(rep5, "native-contract-motion-demo-missing")
         # 冲突：motion_spec N/A 但 requires_motion_demo true
         def conflict(d):
             d["intents"][0]["requires_motion_demo"] = True
@@ -468,21 +471,23 @@ class NativeContractTest(unittest.TestCase):
         rep = self.run_check(4, conflict)
         self.assertCode(rep, "native-contract-motion-demo-conflict")
 
-    # --- SG3 A/B ---
-    def test_08_sg3_a_and_b_are_separate(self):
-        rep = self.run_check(3, lambda d: d["reviews"].pop("sg3_b"))
+    # --- SG5 两视角 ---
+    def test_08_sg5_a_and_b_are_separate(self):
+        rep = self.run_check(5, lambda d: d["reviews"].pop("sg3_b"))
         self.assertCode(rep, "native-contract-sg3-missing")
-        # A pass 不能替代 B；SG4 必须 B pass
+        # A pass 不能替代 B；SG5 必须 B pass（字段名兼容 sg3_a/sg3_b）
         def b_fail(d):
             d["reviews"]["sg3_b"]["status"] = "partial"
-        rep = self.run_check(3, b_fail)
+        rep = self.run_check(4, b_fail)
         self.assertNotIn("native-contract-sg3-b-not-pass", rep.codes())
-        rep4 = self.run_check(4, b_fail)
-        self.assertCode(rep4, "native-contract-sg3-b-not-pass")
+        rep5 = self.run_check(5, b_fail)
+        self.assertCode(rep5, "native-contract-sg3-b-not-pass")
 
-    def test_09_sg4_freeze_required(self):
+    def test_09_sg5_freeze_required(self):
         rep = self.run_check(4, lambda d: d.update({"status": "reviewed"}))
-        self.assertCode(rep, "native-contract-freeze-required")
+        self.assertNotIn("native-contract-freeze-required", rep.codes())
+        rep5 = self.run_check(5, lambda d: d.update({"status": "reviewed"}))
+        self.assertCode(rep5, "native-contract-freeze-required")
 
     # --- SG5 mapping ---
     def test_10_core_mapping_required(self):
@@ -670,6 +675,31 @@ class NativeContractTest(unittest.TestCase):
             d["acceptance"]["records"][0]["evidence"][0]["state"] = ""
         rep = self.run_check(6, empty_state)
         self.assertCode(rep, "native-contract-evidence-invalid")
+
+    def test_22b_sg5_impl_candidate_bound_and_sg6_keeps_final_binding(self):
+        """SG5 起 implementation.candidate 必须非空且等于 coverage.build.id；
+        SG6 换构建后旧实现/验收证据仍被拒绝。"""
+        def empty_impl(d):
+            d["implementation"]["candidate"] = ""
+
+        for stage in (5, 6):
+            with self.subTest(case="empty", stage=stage):
+                rep = self.run_check(stage, empty_impl)
+                self.assertCode(rep, "native-contract-field-missing")
+        for stage in (5, 6):
+            with self.subTest(case="mismatch", stage=stage):
+                rep = self.run_check(stage, lambda d: d["implementation"].update(
+                    {"candidate": "apk:sha256:" + "2" * 64}))
+                self.assertCode(rep, "native-contract-evidence-candidate-mismatch")
+        # SG6 换最终构建（coverage.build.id 变化）时旧 acceptance 证据候选不匹配仍阻断
+        cov = self.task / "coverage.json"
+        c = json.loads(cov.read_text(encoding="utf-8"))
+        c["build"]["id"] = "apk:sha256:" + "3" * 64
+        cov.write_text(json.dumps(c), encoding="utf-8")
+        def new_build(d):
+            d["implementation"]["candidate"] = c["build"]["id"]
+        rep = self.run_check(6, new_build)
+        self.assertCode(rep, "native-contract-evidence-candidate-mismatch")
 
     def test_23_coverage_pass_cannot_override_core_fail(self):
         def fail_but_pass(d):
@@ -892,6 +922,79 @@ class NativeContractTest(unittest.TestCase):
         nc.check_native_contract(ROOT, task, 6, rep)
         self.assertIn("native-contract-missing", rep.codes())
 
+
+    # --- V7 F15/F16: SG5 原生目标统一选择与代表范围 ---
+    def test_27_sg5_native_review_targets_canonical_selection(self):
+        """统一选目标：显式代表集纳入页面/弹层/状态；纯 HTML 代表不能替代；仅状态不能空过。"""
+        items = [
+            {"id": "P1", "kind": "page", "prototype": "deferred-native", "native": "done"},
+            {"id": "X6", "kind": "overlay", "prototype": "deferred-native", "native": "done"},
+            {"id": "P2", "kind": "page", "prototype": "rendered", "native": "not-applicable"},
+        ]
+        res = nc.sg5_native_review_targets({
+            "items": items,
+            "design_validation": {"representative": ["P1", "X6"]},
+        })
+        self.assertEqual(res["applicable"], ["P1", "X6"])
+        self.assertEqual(res["targets"], ["P1", "X6"])
+        self.assertEqual(res["problem"], "")
+
+        mixed_html_only = nc.sg5_native_review_targets({
+            "items": items,
+            "design_validation": {"representative": ["P2"]},
+        })
+        self.assertEqual(mixed_html_only["targets"], [])
+        self.assertIn("纯 HTML 代表项不能替代原生代表目标",
+                      mixed_html_only["problem"])
+        self.assertIn("X6", mixed_html_only["problem"])
+
+        only_state = nc.sg5_native_review_targets({
+            "items": [{"id": "X6", "kind": "state", "prototype": "rendered",
+                       "native": "done"}],
+        })
+        self.assertEqual(only_state["targets"], ["X6"])
+        self.assertEqual(only_state["problem"], "")
+
+        fallback_pages = nc.sg5_native_review_targets({"items": items})
+        self.assertEqual(fallback_pages["targets"], ["P1"])
+        pure_expr = nc.sg5_native_review_targets({
+            "items": [{"id": "P1", "kind": "page", "prototype": "rendered",
+                       "native": "not-applicable"}],
+        })
+        self.assertEqual(pure_expr["applicable"], [])
+        self.assertEqual(pure_expr["targets"], [])
+        self.assertEqual(pure_expr["problem"], "")
+
+    def test_28_sg5_mapping_target_matches_coverage_targets_and_sg6_keeps_all(self):
+        """SG5 契约映射/源码核验只要求当前代表目标对应核心 Intent；SG6 仍要求全部核心 Intent。"""
+        cov = {
+            "schema": "designwise-coverage/v1", "scope": "multi-page",
+            "build": {"id": BUILD}, "conclusion": "partial",
+            "items": [
+                {"id": "P01", "kind": "page", "prototype": "deferred-native",
+                 "native": "done"},
+                {"id": "P02", "kind": "page", "prototype": "rendered",
+                 "native": "not-applicable"},
+            ],
+            "design_validation": {
+                "medium": "mixed", "core": ["P01"], "representative": ["P01"],
+                "evidence": [{"item": "P01", "kind": "native",
+                              "path": "evidence/home-obs.json", "build": BUILD}],
+            },
+        }
+        (self.task / "coverage.json").write_text(
+            json.dumps(cov, ensure_ascii=False), encoding="utf-8")
+
+        def drop_stats_mapping(d):
+            d["implementation"]["mappings"] = [
+                mp for mp in d["implementation"]["mappings"]
+                if mp["intent_id"] != "I-STATS"
+            ]
+
+        rep5 = self.run_check(5, drop_stats_mapping)
+        self.assertNotIn("native-contract-mapping-missing", rep5.codes(), rep5)
+        rep6 = self.run_check(6, drop_stats_mapping)
+        self.assertIn("native-contract-mapping-missing", rep6.codes(), rep6)
 
     # --- 5.0 P0-2/P0-3/P0-4 正反例 ---
     def test_34_engineering_crosscheck_source_facts(self):

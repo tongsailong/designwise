@@ -1,6 +1,6 @@
 # 原生平台设计 · 平台语法、密度与反网页套路
 
-> **读这份文档的时机**：阶段 0 做原生可行性、阶段 1 写方向与提示词、阶段 2 做原型、阶段 3 评审、阶段 4 交接、阶段 5 实现。
+> **读这份文档的时机**：SG0 做原生可行性、SG1–SG3 做研究/艺术指导/真实设计稿 Prompt、SG4 体系与还原基线、SG5 原生代表切片与评审、SG6 实现验收。
 > **一句话立场**：**原生感不是把网页做小，而是按平台语法组织导航、密度、触控反馈、空间层级与系统行为。**
 > 本文只展开 `SKILL.md`；阶段与证据门以 `SKILL.md` 为准。默认以 Android（Material 3）为主，iOS 给对应差异；项目有明确规范时项目优先。
 
@@ -108,7 +108,7 @@
 | Pull to refresh | 下拉阈值、刷新指示、失败保留旧内容 | 可触发、有结果、失败可重试 |
 | Search | 进入即聚焦、取消返回、最近/建议、空结果 | 输入、提交、清空、空结果可达 |
 
-**禁止伪控件**：只画外观、点不动的按钮、假开关、假进度、假箭头都不合格（`SKILL.md` §2.2 阶段 2）。
+**禁止伪控件**：只画外观、点不动的按钮、假开关、假进度、假箭头都不合格（`SKILL.md` SG5 原生代表切片）。
 
 ### 4.5 原生交互设计深度（4.2 P1-6）
 
@@ -231,8 +231,8 @@
 
 ## 10. Native-first 与 Native Design Contract（4.1 起）
 
-- 平台语法是设计输入与验收依据，不是 SG5 的补救清单：SG2 起草契约时就应把 `platform_adaptation` / `navigation_back` / `interaction_behavior` / `typography_a11y` 写进 `handoff/native-contract.json` 的 `shared_rules` 或 Intent `overrides`；SG3-B 检查原生可行性与禁用替代；SG4 冻结前完成。
+- 平台语法是设计输入与验收依据，不是 SG5 原生切片实现后的补救清单：SG2 艺术指导、SG4 视觉体系与契约草稿阶段应把 `platform_adaptation` / `navigation_back` / `interaction_behavior` / `typography_a11y` 写进 `handoff/native-contract.json` 的 `shared_rules` 或 Intent `overrides`；SG5-B 检查原生可行性与禁用替代，SG5 体验成立后才冻结。
 - **不强制 Material Design 3**：Android 可用 Material、自定义 View、Canvas 或混合方案，由 ZCode 按产品定位、视觉语言与平台能力决定；但系统返回、insets、触控区、字体缩放、深色/减少动态、系统栏行为必须满足平台底线。不得为了「原生」把设计语言降级成默认控件堆叠，也不得为了「还原 HTML」忽略平台交互习惯。
 - 交接时在契约与 `states-interactions.md` 写清原生组件语义、自定义组件意图、禁止替代、系统返回/栈行为、键盘/insets 规则；SG5 映射需说明实现机制与偏差。
 - SG6 的 Native Feel、Interaction Craft、Device Adaptation 等维度必须有真机运行观察/录屏/多环境截图；静态截图与 HTML 模拟不能作为原生平台行为通过证据。
-- **4.2 P1-6**：交互深度进入 SG2 `states-interactions.md` / 契约 `interaction_behavior`、`navigation_back`、`state_matrix` 的共享规则或 Intent overrides；SG3-B 检查关键任务前/中/后与异常恢复是否可落地；SG4 冻结需求—行为—证据义务；SG6 用实际运行观察/录屏证明按压/取消/重复触发/返回/滚动/输入/恢复，不用静态截图补位。交互设计允许平台默认与 ZCode 原生实现自主权，不强制特定控件、手势或框架。
+- **4.2 P1-6**：交互深度进入 SG4 `states-interactions.md` / 契约草稿 `interaction_behavior`、`navigation_back`、`state_matrix` 的共享规则或 Intent overrides；SG5-B 检查关键任务前/中/后与异常恢复是否可落地；SG5 体验成立后冻结需求—行为—证据义务；SG6 用实际运行观察/录屏证明按压/取消/重复触发/返回/滚动/输入/恢复，不用静态截图补位。交互设计允许平台默认与 ZCode 原生实现自主权，不强制特定控件、手势或框架。

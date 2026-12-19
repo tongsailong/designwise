@@ -130,7 +130,7 @@ node scripts/check-ui.mjs --url "https://example.com" --width 390 --height 844 \
 用户执意要你做，按这个顺序做决策：
 
 ### 1. 按结构分歧定方向，不抽审美风格
-不要从“brutally minimal / editorial / brutalist / luxury”这类审美清单里抽一个当方向。先按 `directions.md` 走方向选择门（默认 2–3 个机制差异候选，或单方向依据；合法豁免才收缩），候选差异来自产品形态/任务关系/信息架构/交互机制，不以颜色/字体/风格名变化凑数。风格与气质服务于产品定位，不是方向本身。
+不要从“brutally minimal / editorial / brutalist / luxury”这类审美清单里抽一个当方向。先按 `directions.md` 走方向选择门（V7：SG3 真实 GPT Image 高保真设计稿按需 1..N，不机械数量；单方向依据；合法豁免才收缩），候选差异来自产品形态/任务关系/信息架构/交互机制/视觉论点，不以颜色/字体/风格名变化凑数。风格与气质服务于产品定位，不是方向本身。
 
 ### 2. 选目标平台设计系统作为骨架
 - iOS → Apple HIG 的导航、触控、状态与版式基线
